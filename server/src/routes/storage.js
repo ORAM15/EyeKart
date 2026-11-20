@@ -42,6 +42,7 @@
  */
 const crypto = require('crypto');
 const { requireAuth } = require('../middleware/auth');
+const { rateLimitStorage } = require('../middleware/rateLimit');
 const { getStorageProvider } = require('../services/storage');
 const { validateFileContent } = require('../services/storage/contentValidation');
 const { query } = require('../db/pool');
@@ -109,6 +110,9 @@ async function canAccessDocument(doc, user) {
 }
 
 async function storageRoutes(fastify, options) {
+  // Stage 2 slice F: 20/min/IP on all storage endpoints (upload intents
+  // and confirm-upload carry up to 10MB bodies and write documents).
+  fastify.addHook('preHandler', rateLimitStorage);
   // 1. POST /api/storage/upload-intent - Issue upload intent ticket
   fastify.post('/api/storage/upload-intent', { preHandler: requireAuth }, async (req, reply) => {
     const { purpose = 'PRESCRIPTION', fileName, mimeType, fileSize } = req.body || {};
