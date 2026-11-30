@@ -1,0 +1,470 @@
+/* EyeKart live 3D for every section — Saltmere-style "3D Feature Objects"
+ * generalised from the Atelier Shelf (free build, 2026-11-30).
+ *
+ * Saltmere puts a live interactive 3D object in nearly every section:
+ * specimens that turn slowly and respond to the pointer. This module is
+ * the same proven engine as the shelf, extended to any stage on the page:
+ * one SHARED transparent WebGL renderer draws each dirty, visible stage
+ * on a reusable canvas and copies the result to that stage's 2D canvas
+ * (drawImage). Each object keeps an independent camera and pose, the
+ * starting three-quarter pose lives on an inner group inside a neutral
+ * turntable pivot, and one lighting recipe is used across the set.
+ *
+ * Stages are plain markup: <div data-ek-3d data-model="…glb"
+ * data-tint="#202224" data-ek-3d-mode="turntable|drag"> with a
+ * <canvas data-ek-3d-canvas>, a <div data-ek-3d-fallback> and optional
+ * <button data-ek-3d-turn> step buttons inside. Modes:
+ *  - turntable: the frame turns slowly on its own (0.12 rad/s) and
+ *    speeds up while hovered (pointer x -> +/-0.7 rad yaw + 0.58 rad/s
+ *    drift, smoothing 1-exp(-10*dt), shortest-path return).
+ *  - drag: pointer drag rotates the frame (yaw + clamped pitch); it
+ *    turns slowly when untouched. Used by the hero specimen.
+ * A stage marked data-ek-3d-hero re-tints its frame when a hero finish
+ * dot (#hero-finish-dots .swatch-btn) is picked.
+ *
+ * Reduced motion: composed pose only, no auto-rotation; the step
+ * buttons (where present) turn the frame instantly. If WebGL or a
+ * stage's GLB fails, that stage shows its static fallback and the
+ * others keep working. DPR is capped at 2; offscreen stages are
+ * skipped via IntersectionObserver.
+ */
+(function (global) {
+  'use strict';
+
+  var BASE_YAW = -0.55; // starting three-quarter pose on the inner group
+  var POINTER_YAW = 0.7; // +/- radians mapped from pointer x in the stage
+  var DRIFT_RATE = 0.58; // rad/s of gentle rotation while hovered
+  var IDLE_RATE = 0.12; // rad/s of slow turn while merely visible
+  var SMOOTH = 10; // smoothing factor: 1 - exp(-10 * dt)
+  var STEP = 0.6; // radians per turn-button tap
+  var FOV = 45;
+  var MAX_DPR = 2;
+  var MAX_PITCH = 0.5; // radians of tilt allowed while dragging
+
+  // Catalog default finishes (same map as the shelf): the catalog's
+  // first variant is NOT always the default finish (EK-902's first
+  // variant is pale champagne; its default is Matte Obsidian Black).
+  var DEFAULT_TINTS = {
+    'EK-902': 0x202224, 'EK-804': 0xE5C158,
+    'EK-102': 0x6E3900, 'EK-915': 0xD4AF37
+  };
+
+  var REDUCED = false;
+  try {
+    REDUCED = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {
+    REDUCED = false;
+  }
+
+  function shortestAngle(a) {
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+
+  function clamp01(v) {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  // Same clock as the rAF timestamp (performance.now), so drag timing
+  // in tick() compares like with like. (Date.now is a different clock
+  // and would make the "recently dragged" check wrong forever.)
+  function nowMs() {
+    try {
+      return global.performance && global.performance.now ? global.performance.now() : Date.now();
+    } catch (e) {
+      return Date.now();
+    }
+  }
+
+  // Parse a CSS colour ("#202224" or "rgb(32, 34, 36)") to a hex int.
+  function parseHexColour(s) {
+    if (!s) return null;
+    s = String(s).trim();
+    var m = s.match(/^#([0-9a-fA-F]{6})$/);
+    if (m) return parseInt(m[1], 16);
+    m = s.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
+    if (m) return (parseInt(m[1], 10) << 16) | (parseInt(m[2], 10) << 8) | parseInt(m[3], 10);
+    return null;
+  }
+
+  // The finish colour of a hero dot. The dots carry it in a Tailwind
+  // class (bg-[#E5D7B7]), not an inline style — el.style.background is
+  // empty for class-based colours, so read the class first, then the
+  // computed style, then any inline style / data-color.
+  function dotColour(btn) {
+    var m = /bg-\[#([0-9a-fA-F]{6})\]/.exec(btn.className || '');
+    if (m) return parseInt(m[1], 16);
+    var cs = null;
+    try { cs = global.getComputedStyle(btn).backgroundColor; } catch (e) { /* no computed style */ }
+    var hex = parseHexColour(cs || '');
+    if (hex !== null) return hex;
+    return parseHexColour(btn.style.background || btn.getAttribute('data-color') || '');
+  }
+
+  function init() {
+    var shared = global.EyeKartThree;
+    if (!shared) return; // shared loader tag missing — stages stay static
+    var stageEls = document.querySelectorAll('[data-ek-3d]');
+    if (!stageEls.length) return;
+
+    var stages = [];
+    for (var i = 0; i < stageEls.length; i++) {
+      var el = stageEls[i];
+      var url = el.getAttribute('data-model') || '';
+      if (!url) continue;
+      var canvas2d = el.querySelector('[data-ek-3d-canvas]');
+      if (!canvas2d) continue;
+      var tintAttr = el.getAttribute('data-tint') || '';
+      var tint = tintAttr ? parseHexColour(tintAttr) : null;
+      stages.push({
+        el: el,
+        url: shared.resolveAssetUrl(url),
+        tint: tint,
+        mode: el.getAttribute('data-ek-3d-mode') === 'drag' ? 'drag' : 'turntable',
+        hero: el.hasAttribute('data-ek-3d-hero'),
+        canvas2d: canvas2d,
+        ctx2d: null,
+        fallback: el.querySelector('[data-ek-3d-fallback]'),
+        turnBtns: el.querySelectorAll('[data-ek-3d-turn]'),
+        scene: null,
+        camera: null,
+        pivot: null,
+        model: null,
+        yaw: 0,
+        pitch: 0,
+        nudge: 0,
+        pointerYaw: 0,
+        drift: 0,
+        dragging: false,
+        lastDragAt: 0,
+        hovered: false,
+        visible: true,
+        ready: false,
+        failed: false,
+        dirty: true,
+        w: 0,
+        h: 0
+      });
+    }
+    if (!stages.length) return;
+
+    // Turn buttons work even when 3D never loads: in reduced-motion mode
+    // they are the only way to turn a frame, and they also serve
+    // keyboard/touch users in normal mode.
+    stages.forEach(function (stage) {
+      for (var b = 0; b < stage.turnBtns.length; b++) {
+        (function (btn) {
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var dir = parseFloat(btn.getAttribute('data-ek-3d-turn') || '1') || 1;
+            stage.nudge += dir * STEP;
+            if (REDUCED) {
+              stage.yaw = stage.nudge;
+              if (stage.pivot) stage.pivot.rotation.y = stage.yaw;
+              stage.dirty = true;
+            }
+            wake();
+          });
+        })(stage.turnBtns[b]);
+      }
+    });
+
+    // Hero specimen: re-tint the live frame when a finish dot is picked.
+    var heroStage = null;
+    stages.forEach(function (stage) { if (stage.hero) heroStage = stage; });
+    if (heroStage) {
+      var dots = document.getElementById('hero-finish-dots');
+      if (dots) {
+        dots.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('.swatch-btn') : null;
+          if (!btn) return;
+          var hex = dotColour(btn);
+          if (hex === null) return;
+          heroStage.tint = hex;
+          if (heroStage.model && shared.tintFrameMaterials) {
+            try { shared.tintFrameMaterials(heroStage.model, hex); } catch (err) { /* keep the old tint */ }
+            heroStage.dirty = true;
+            wake();
+          }
+        });
+      }
+    }
+
+    shared.load().then(function (THREE) {
+      if (!THREE) {
+        stages.forEach(showFallback);
+        return;
+      }
+      var renderer = null;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          preserveDrawingBuffer: true // drawImage must read a kept buffer
+        });
+      } catch (e) {
+        renderer = null;
+      }
+      if (!renderer) {
+        stages.forEach(showFallback);
+        return;
+      }
+      renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
+      renderer.setClearColor(0x000000, 0); // transparent: stage bg shows through
+
+      stages.forEach(function (stage) {
+        try {
+          stage.ctx2d = stage.canvas2d.getContext('2d');
+        } catch (e) {
+          stage.ctx2d = null;
+        }
+        bindPointer(stage);
+        observeVisibility(stage);
+        observeResize(stage);
+        resizeStage(stage);
+        shared.loadGlb(stage.url).then(function (model) {
+          if (!model) {
+            showFallback(stage);
+            return;
+          }
+          if (stage.tint !== null && shared.tintFrameMaterials) {
+            try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
+          }
+          buildStageScene(THREE, renderer, stage, model);
+        });
+      });
+      wake();
+    });
+
+    // ---- render loop: runs only while a visible stage is animating ----
+    var rafId = null;
+    var lastNow = 0;
+
+    function wake() {
+      if (rafId !== null) return;
+      lastNow = 0;
+      rafId = global.requestAnimationFrame(tick);
+    }
+
+    function tick(now) {
+      rafId = null;
+      var dt = lastNow ? Math.min((now - lastNow) / 1000, 0.05) : 0.016;
+      lastNow = now;
+      var keepGoing = false;
+      for (var i = 0; i < stages.length; i++) {
+        var stage = stages[i];
+        if (!stage.ready || stage.failed || !stage.visible) continue;
+        var target = stage.nudge;
+        if (!REDUCED) {
+          // Slow idle turn always; faster while hovered (turntable) or
+          // while untouched for a while (drag).
+          var rate = stage.hovered ? DRIFT_RATE : IDLE_RATE;
+          if (stage.mode === 'drag' && (stage.dragging || now - stage.lastDragAt < 2000)) rate = 0;
+          stage.drift += rate * dt;
+          target = stage.nudge + stage.pointerYaw + stage.drift;
+        }
+        var delta = shortestAngle(target - stage.yaw);
+        if (Math.abs(delta) > 0.0005 || stage.hovered || !REDUCED) {
+          stage.yaw += delta * (1 - Math.exp(-SMOOTH * dt));
+          stage.pivot.rotation.y = stage.yaw;
+          stage.pivot.rotation.x = stage.pitch;
+          stage.dirty = true;
+        }
+        if (stage.dirty) {
+          renderStage(stage);
+          stage.dirty = false;
+        }
+        // Keep the loop alive while any visible stage is still turning.
+        if (!REDUCED && stage.visible) keepGoing = true;
+      }
+      if (keepGoing) {
+        rafId = global.requestAnimationFrame(tick);
+      } else {
+        lastNow = 0;
+      }
+    }
+
+    var rendererRef = { current: null }; // the shared renderer, once created
+    function renderStage(stage) {
+      var renderer = rendererRef.current;
+      if (!renderer || !stage.ctx2d) return;
+      try {
+        renderer.setSize(stage.w, stage.h, false);
+        renderer.render(stage.scene, stage.camera);
+        stage.ctx2d.drawImage(renderer.domElement, 0, 0, stage.canvas2d.width, stage.canvas2d.height);
+      } catch (e) {
+        showFallback(stage);
+      }
+    }
+
+    function buildStageScene(THREE, renderer, stage, model) {
+      rendererRef.current = renderer;
+      var scene = new THREE.Scene();
+      // One lighting recipe across the set — slightly stronger than the
+      // shelf's, so thin frames read against the dark frosted cards.
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      var key = new THREE.DirectionalLight(0xffffff, 1.45);
+      key.position.set(4, 6, 6);
+      scene.add(key);
+      var edge = new THREE.DirectionalLight(0xdfe8ff, 0.95);
+      edge.position.set(-5, 3, -6);
+      scene.add(edge);
+      var fill = new THREE.DirectionalLight(0xffffff, 0.35);
+      fill.position.set(-3, -2, 4);
+      scene.add(fill);
+      var rim = new THREE.DirectionalLight(0xc7d2fe, 0.5);
+      rim.position.set(0, 4, -7);
+      scene.add(rim);
+      shared.applyEnvironment(renderer, scene);
+
+      var camera = new THREE.PerspectiveCamera(FOV, stage.w / Math.max(stage.h, 1), 0.1, 100);
+      var framed = shared.frameObject(model, camera, FOV, 1.12);
+      if (!framed) {
+        showFallback(stage);
+        return;
+      }
+      camera.position.set(0, 0, framed.distance);
+      camera.lookAt(0, 0, 0);
+
+      // Starting three-quarter pose on an inner group, inside a neutral
+      // turntable pivot that carries the pointer/drag yaw.
+      var pivot = new THREE.Group();
+      var inner = new THREE.Group();
+      inner.rotation.y = BASE_YAW;
+      inner.add(model);
+      pivot.add(inner);
+      scene.add(pivot);
+
+      stage.scene = scene;
+      stage.camera = camera;
+      stage.pivot = pivot;
+      stage.model = model;
+      stage.ready = true;
+      stage.dirty = true;
+      wake();
+    }
+
+    function resizeStage(stage) {
+      var w = stage.el.clientWidth;
+      var h = stage.el.clientHeight;
+      if (w < 2 || h < 2) return;
+      var dpr = Math.min(global.devicePixelRatio || 1, MAX_DPR);
+      stage.w = w;
+      stage.h = h;
+      stage.canvas2d.width = Math.round(w * dpr);
+      stage.canvas2d.height = Math.round(h * dpr);
+      if (stage.camera) {
+        stage.camera.aspect = w / h;
+        stage.camera.updateProjectionMatrix();
+      }
+      stage.dirty = true;
+    }
+
+    function bindPointer(stage) {
+      if (stage.mode === 'drag') {
+        // Drag to rotate: pointer down captures the drag; horizontal
+        // movement turns the frame, vertical movement tilts it (clamped).
+        // The stage keeps touch-action: pan-y so a vertical swipe still
+        // scrolls the page.
+        stage.el.addEventListener('pointerdown', function (e) {
+          if (REDUCED) return;
+          stage.dragging = true;
+          stage.lastDragAt = nowMs();
+          stage.dragX = e.clientX;
+          stage.dragY = e.clientY;
+          stage.dragYaw = stage.yaw;
+          stage.dragPitch = stage.pitch;
+          try { stage.el.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ }
+          wake();
+        });
+        stage.el.addEventListener('pointermove', function (e) {
+          if (!stage.dragging || REDUCED) return;
+          var rect = stage.el.getBoundingClientRect();
+          if (!rect.width) return;
+          stage.yaw = stage.dragYaw + ((e.clientX - stage.dragX) / rect.width) * 2.4;
+          stage.pitch = clamp(stage.dragPitch + ((e.clientY - stage.dragY) / Math.max(rect.height, 1)) * 1.2, -MAX_PITCH, MAX_PITCH);
+          stage.nudge = stage.yaw;
+          stage.drift = 0;
+          stage.lastDragAt = nowMs();
+          stage.dirty = true;
+          wake();
+        });
+        function endDrag() {
+          if (!stage.dragging) return;
+          stage.dragging = false;
+          stage.lastDragAt = nowMs();
+          stage.pointerYaw = 0;
+          wake();
+        }
+        stage.el.addEventListener('pointerup', endDrag);
+        stage.el.addEventListener('pointercancel', endDrag);
+        return;
+      }
+      // Turntable: hover maps pointer x to yaw and speeds the drift.
+      if (REDUCED) return; // composed pose only; turn buttons do the turning
+      stage.el.addEventListener('pointerenter', function () {
+        stage.hovered = true;
+        wake();
+      });
+      stage.el.addEventListener('pointermove', function (e) {
+        var rect = stage.el.getBoundingClientRect();
+        if (!rect.width) return;
+        var u = clamp01((e.clientX - rect.left) / rect.width);
+        stage.pointerYaw = (u - 0.5) * 2 * POINTER_YAW;
+      });
+      function leave() {
+        stage.hovered = false;
+        stage.pointerYaw = 0;
+        wake();
+      }
+      stage.el.addEventListener('pointerleave', leave);
+      stage.el.addEventListener('pointercancel', leave);
+    }
+
+    function observeVisibility(stage) {
+      if (typeof IntersectionObserver === 'undefined') return;
+      var io = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          stage.visible = !!entries[i].isIntersecting;
+          if (stage.visible && stage.dirty) wake();
+        }
+      });
+      io.observe(stage.el);
+    }
+
+    function observeResize(stage) {
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          resizeStage(stage);
+          wake();
+        });
+        ro.observe(stage.el);
+        return;
+      }
+      global.addEventListener('resize', function () {
+        resizeStage(stage);
+        wake();
+      });
+    }
+
+    function showFallback(stage) {
+      if (stage.failed) return;
+      stage.failed = true;
+      stage.ready = false;
+      if (stage.canvas2d) stage.canvas2d.style.display = 'none';
+      for (var b = 0; b < stage.turnBtns.length; b++) {
+        stage.turnBtns[b].style.display = 'none';
+      }
+      if (stage.fallback) {
+        stage.fallback.classList.remove('hidden');
+        stage.fallback.classList.add('flex');
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})(typeof window !== 'undefined' ? window : this);

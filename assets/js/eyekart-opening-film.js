@@ -20,13 +20,24 @@
  * ("A new perspective."). Then the overlay fades out.
  *
  * Safety first: the film must never block the site. Loading failure,
- * missing WebGL, or a missing GLB removes the overlay immediately and
- * the site shows normally. A "Skip" button (bottom-right) and the Esc
- * key end the film at once. prefers-reduced-motion skips it entirely.
+ * missing WebGL, or a missing GLB removes the overlay and the site
+ * shows normally. A "Skip" button (bottom-right) and the Esc key end
+ * the film at once. prefers-reduced-motion skips it entirely.
  * It plays once per full page load of the homepage and never loops.
- * GLBs load only after the page's own load event, through the shared
- * loader (already loaded by the Atelier Shelf), with devicePixelRatio
- * capped at 2.
+ *
+ * Mount timing (fixed 2026-11-30 — the film was never observed live):
+ * the overlay used to go up at DOMContentLoaded and then wait for the
+ * window 'load' event before loading any GLB, while a 13s safety clock
+ * was already ticking from DOMContentLoaded. On a slow load the clock
+ * ate the film before the shots ever started, and a browser that only
+ * looks after 'load' + settle never saw it at all. So now: the overlay
+ * mounts synchronously the moment this script runs (it sits at the end
+ * of <body>, so document.body exists), GLB loading starts at once
+ * instead of waiting for 'load', and the 13s film clock starts only
+ * when the shots actually begin. A separate 20s loading watchdog
+ * covers GLBs that never arrive. A failed film still shows the
+ * loading state for at least ~1.5s (so a fast failure cannot flash
+ * and vanish before anyone can see it), unless Skip/Esc ends it.
  */
 (function (global) {
   'use strict';
@@ -34,7 +45,9 @@
   var SHOT1_MS = 5000;
   var SHOT2_MS = 5000;
   var FADE_MS = 800;
-  var SAFETY_MS = 13000; // wall-clock deadline: the film can never hang
+  var SAFETY_MS = 13000; // wall-clock deadline from when the shots start
+  var LOAD_TIMEOUT_MS = 20000; // watchdog: GLBs that never arrive
+  var MIN_VISIBLE_MS = 1500; // a failed film still shows loading briefly
   var MAX_DPR = 2;
 
   // The four EK-902 finishes, shown at once in the grid (catalog variants).
@@ -71,12 +84,24 @@
   var ended = false;
   var rafId = null;
   var safetyTimer = null;
+  var loadWatchdog = null;
+  var mountedAt = 0;
+  var removalPending = false;
   var renderer = null;
 
-  function removeOverlay() {
+  // `force` (Skip / Esc) removes at once. Any other removal waits until
+  // the loading state has been visible for MIN_VISIBLE_MS, so a fast
+  // failure cannot flash the overlay away before anyone sees it.
+  function removeOverlay(force) {
     if (ended) return;
+    if (!force && mountedAt && Date.now() - mountedAt < MIN_VISIBLE_MS && !removalPending) {
+      removalPending = true;
+      setTimeout(function () { removeOverlay(true); }, MIN_VISIBLE_MS - (Date.now() - mountedAt));
+      return;
+    }
     ended = true;
     if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+    if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
     if (rafId !== null) { try { global.cancelAnimationFrame(rafId); } catch (e) {} rafId = null; }
     if (renderer) {
       try { renderer.dispose(); } catch (e) {}
@@ -90,7 +115,7 @@
   }
 
   function onKey(e) {
-    if (e && (e.key === 'Escape' || e.key === 'Esc')) removeOverlay();
+    if (e && (e.key === 'Escape' || e.key === 'Esc')) removeOverlay(true);
   }
 
   // Build the DOM shell: black overlay, loading bar + text, light shafts,
@@ -112,7 +137,7 @@
       '<button type="button" data-ek-film-skip style="position:absolute;right:24px;bottom:24px;z-index:2;padding:10px 18px;border:1px solid rgba(255,255,255,0.35);border-radius:9999px;background:rgba(0,0,0,0.55);color:#fff;font-family:\'Plus Jakarta Sans\',sans-serif;font-size:13px;letter-spacing:.12em;cursor:pointer;">Skip</button>';
     doc.body.appendChild(overlay);
     var skip = overlay.querySelector('[data-ek-film-skip]');
-    if (skip) skip.addEventListener('click', removeOverlay);
+    if (skip) skip.addEventListener('click', function () { removeOverlay(true); });
     global.addEventListener('keydown', onKey);
     return overlay;
   }
@@ -177,22 +202,19 @@
     if (captionEl) { captionEl.innerHTML = ''; captionEl.style.opacity = '1'; }
   }
 
-  // Start the film once the page itself has loaded.
+  // Mount the overlay at once and start loading the GLBs right away.
+  // Nothing here waits for the window 'load' event: the film's clock
+  // starts when the shots begin (in playFilm), not while the page is
+  // still loading, and a slow 'load' can no longer eat the film.
   function start() {
     if (ended) return;
-    safetyTimer = setTimeout(removeOverlay, SAFETY_MS);
     var shared = global.EyeKartThree;
     if (!shared) { removeOverlay(); return; }
+    mountedAt = Date.now();
     buildOverlay();
     captionEl = overlay.querySelector('[data-ek-film-caption]');
-    if (global.document.readyState === 'complete') {
-      loadAndPlay(shared);
-    } else {
-      global.addEventListener('load', function onLoad() {
-        global.removeEventListener('load', onLoad);
-        loadAndPlay(shared);
-      });
-    }
+    loadWatchdog = setTimeout(removeOverlay, LOAD_TIMEOUT_MS);
+    loadAndPlay(shared);
   }
 
   function loadAndPlay(shared) {
@@ -220,6 +242,9 @@
 
   function playFilm(THREE, shared, heroModel, getGridModels) {
     if (ended) return;
+    // The film clock starts HERE, when the shots begin — not at mount.
+    if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+    safetyTimer = setTimeout(removeOverlay, SAFETY_MS);
     hideLoader();
     var doc = global.document;
     var w = global.innerWidth || 1024;
@@ -401,15 +426,27 @@
     rafId = global.requestAnimationFrame(tick);
   }
 
-  // Entry: reduced motion skips the film entirely; otherwise the overlay
-  // goes up at once (loading state) and the film starts after page load.
+  // Entry: reduced motion skips the film entirely. Otherwise the
+  // overlay mounts synchronously the moment this script runs — this
+  // tag sits at the end of <body>, so document.body already exists
+  // and the black screen is up before first paint of the page below.
+  // (The DOMContentLoaded fallback only covers a script tag moved
+  // into <head>; it never waits for the window 'load' event.)
   if (REDUCED) return;
-  if (global.document.readyState === 'loading') {
+  var started = false;
+  function startOnce() {
+    if (started) return;
+    started = true;
+    start();
+  }
+  if (global.document.body) {
+    startOnce();
+  } else if (global.document.readyState === 'loading') {
     global.document.addEventListener('DOMContentLoaded', function onDom() {
       global.document.removeEventListener('DOMContentLoaded', onDom);
-      start();
+      startOnce();
     });
   } else {
-    start();
+    startOnce();
   }
 })(typeof window !== 'undefined' ? window : this);
