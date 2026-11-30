@@ -147,6 +147,9 @@
       }, { threshold: 0.08 });
     }
     for (var k = 0; k < sections.length; k++) {
+      // Skip sections already revealed (or already being revealed) so a
+      // re-run never makes a visible section fade in a second time.
+      if (sections[k].classList.contains('ek-reveal') || sections[k].classList.contains('ek-reveal-visible')) continue;
       sections[k].classList.add('ek-reveal');
       revealObserver.observe(sections[k]);
     }
@@ -217,6 +220,16 @@
   apply(resolve());
   if (docReady()) mount();
   else global.document.addEventListener('DOMContentLoaded', mount);
+
+  // Re-run the reveal after DOMContentLoaded: sections injected at load
+  // (the Find-your-shape / Material-stories / Try @ Home sections built
+  // by eyekart-lenskart-sections.js) are not in the document when the
+  // first setupReveal runs during parsing. This listener registers
+  // after that file's, so the injected sections exist by the time it
+  // fires; already-revealed sections are skipped (see setupReveal).
+  try {
+    global.document.addEventListener('DOMContentLoaded', function () { setupReveal(); });
+  } catch (e) { /* no DOM events — the first run already covered it */ }
 
   function docReady() {
     return global.document.readyState !== 'loading';
