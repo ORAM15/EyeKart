@@ -745,6 +745,31 @@
         } else toast("Couldn't identify this frame to compare it.", 'info');
         break;
       }
+      case 'quick-compare': {
+        // 2026-11-30: this button was dead (no case existed, so the click did
+        // nothing). It now does the same real thing as 'compare-add': add the
+        // frame to the Technical Spec Matrix (max 4 frames, kept on this
+        // device). The store shows its own toast confirming add/remove.
+        var skuQ = resolveSku(btn);
+        if (!skuQ) {
+          var headQ = cardHeading(btn);
+          var frQ = headQ ? findFrameByName(headQ.textContent) : null;
+          if (frQ) skuQ = frQ.sku;
+        }
+        if (skuQ && store) {
+          // toggleCompare returns true only when the frame was added (false
+          // on remove or when the 4-frame limit blocks it). The store shows
+          // its own toast for remove/limit; this one replaces the store's
+          // "Added" toast with the count and where to see the comparison
+          // (the toast is a single slot, so only one message shows).
+          var addedQ = store.toggleCompare(skuQ);
+          if (addedQ) {
+            var nQ = store.getComparison().length;
+            toast('In the Technical Spec Matrix (' + nQ + ' of 4). Open Compare to see them side by side.', 'compare_arrows');
+          }
+        } else toast("Couldn't identify this frame to compare it.", 'info');
+        break;
+      }
       case 'swatch': {
         var finish = btn.getAttribute('data-ek-finish') || '';
         if (store) store.setActiveVariant(finish);
