@@ -1,0 +1,362 @@
+/* EyeKart Atelier Shelf — Saltmere-style "3D Feature Objects" (free build).
+ *
+ * Follows the open-sourced Saltmere interaction skill (MengTo/Skills,
+ * 3d-feature-objects): each card keeps its heading, price and actions in
+ * the DOM and shows one lit 3D frame in a bounded 2D canvas. One SHARED
+ * WebGL renderer draws each dirty, visible card on a reusable transparent
+ * WebGL canvas and copies the result to that card's 2D canvas
+ * (drawImage). Each object keeps an independent camera and pose: the
+ * starting three-quarter pose lives on an inner group inside a neutral
+ * turntable pivot, and one lighting recipe (broad key, cooler edge light,
+ * low fill) is used across the set. The camera is fitted for the
+ * narrowest card with room left for the longest diagonal during a turn.
+ *
+ * Turntable (per the skill): pointer movement inside a card's artwork
+ * rectangle maps to about +/-0.7 radians of yaw; while hovered, a gentle
+ * 0.58 rad/s rotation is added so the frame still moves when the pointer
+ * pauses; the yaw smooths toward its target with 1-exp(-10*dt); on
+ * leave/cancel the frame returns along the shortest angular path
+ * (atan2(sin(delta), cos(delta))). Rendering stops once angles settle.
+ * Reduced motion: composed pose only, no auto-rotation; the ‹ › buttons
+ * step the yaw instantly (they also serve keyboard/touch users).
+ * If WebGL or a card's GLB fails, that card shows its static fallback and
+ * the other cards keep working.
+ */
+(function (global) {
+  'use strict';
+
+  var BASE_YAW = -0.55; // starting three-quarter pose on the inner group
+  var POINTER_YAW = 0.7; // +/- radians mapped from pointer x in the stage
+  var DRIFT_RATE = 0.58; // rad/s of gentle rotation while hovered
+  var SMOOTH = 10; // smoothing factor: 1 - exp(-10 * dt)
+  var STEP = 0.6; // radians per turn-button tap
+  var FOV = 45;
+  var MAX_DPR = 2;
+
+  // Real catalog frames, used only when CatalogService is unavailable.
+  var FALLBACK_FRAMES = {
+    'EK-902': { name: 'Kibera Minimalist Titanium', price: 18500, modelUrl: '/assets/models/ek902.glb' },
+    'EK-804': { name: 'The Westlands Octagonal', price: 13800, modelUrl: '/assets/models/ek804.glb' },
+    'EK-102': { name: 'The Karen Round Acetate', price: 11200, modelUrl: '/assets/models/ek102.glb' },
+    'EK-915': { name: 'The Safari Aviator Wire', price: 15200, modelUrl: '/assets/models/ek915.glb' }
+  };
+
+  var REDUCED = false;
+  try {
+    REDUCED = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {
+    REDUCED = false;
+  }
+
+  function shortestAngle(a) {
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  }
+
+  function clamp01(v) {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
+
+  function init() {
+    var shared = global.EyeKartThree;
+    if (!shared) return; // shared loader tag missing — shelf stays static
+    var section = document.getElementById('atelier-shelf');
+    if (!section) return;
+    var cardEls = section.querySelectorAll('[data-ek-shelf-card]');
+    if (!cardEls.length) return;
+
+    var cards = [];
+    var svc = global.CatalogService;
+    for (var i = 0; i < cardEls.length; i++) {
+      var el = cardEls[i];
+      var sku = el.getAttribute('data-sku') || el.getAttribute('data-ek-shelf-card') || '';
+      var frame = FALLBACK_FRAMES[sku] || null;
+      if (svc && svc.getBySku) {
+        try {
+          var prod = svc.getBySku(sku);
+          if (prod) {
+            frame = {
+              name: prod.name || (frame && frame.name) || sku,
+              price: prod.price,
+              modelUrl: prod.asset3D && prod.asset3D.modelUrl ? prod.asset3D.modelUrl : (frame && frame.modelUrl)
+            };
+          }
+        } catch (e) {
+          /* keep the fallback frame */
+        }
+      }
+      if (!frame || !frame.modelUrl) continue;
+      var stage = el.querySelector('[data-ek-shelf-stage]');
+      var canvas2d = stage ? stage.querySelector('[data-ek-shelf-canvas]') : null;
+      if (!stage || !canvas2d) continue;
+      cards.push({
+        sku: sku,
+        url: shared.resolveAssetUrl(frame.modelUrl),
+        el: el,
+        stage: stage,
+        canvas2d: canvas2d,
+        ctx2d: null,
+        fallback: stage.querySelector('[data-ek-shelf-fallback]'),
+        turnBtns: stage.querySelectorAll('[data-ek-shelf-turn]'),
+        scene: null,
+        camera: null,
+        pivot: null,
+        yaw: 0, // current turntable yaw on the pivot
+        nudge: 0, // resting yaw set by the turn buttons
+        pointerYaw: 0, // yaw from the pointer position, +/-0.7
+        drift: 0, // accumulated gentle rotation while hovered
+        hovered: false,
+        visible: true,
+        ready: false,
+        failed: false,
+        dirty: true,
+        w: 0,
+        h: 0
+      });
+    }
+    if (!cards.length) return;
+
+    // Turn buttons work even when 3D never loads: in reduced-motion mode
+    // they are the only way to turn a frame, and they also serve
+    // keyboard/touch users in normal mode.
+    cards.forEach(function (card) {
+      for (var b = 0; b < card.turnBtns.length; b++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var dir = parseFloat(btn.getAttribute('data-ek-shelf-turn') || '1') || 1;
+            card.nudge += dir * STEP;
+            if (REDUCED) {
+              card.yaw = card.nudge;
+              if (card.pivot) card.pivot.rotation.y = card.yaw;
+              card.dirty = true;
+            }
+            wake();
+          });
+        })(card.turnBtns[b]);
+      }
+    });
+
+    shared.load().then(function (THREE) {
+      if (!THREE) {
+        cards.forEach(showFallback);
+        return;
+      }
+      var renderer = null;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          preserveDrawingBuffer: true // drawImage must read a kept buffer
+        });
+      } catch (e) {
+        renderer = null;
+      }
+      if (!renderer) {
+        cards.forEach(showFallback);
+        return;
+      }
+      renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
+      renderer.setClearColor(0x000000, 0); // transparent: card bg shows through
+
+      cards.forEach(function (card) {
+        try {
+          card.ctx2d = card.canvas2d.getContext('2d');
+        } catch (e) {
+          card.ctx2d = null;
+        }
+        bindPointer(card);
+        observeVisibility(card);
+        observeResize(card);
+        resizeCard(card);
+        shared.loadGlb(card.url).then(function (model) {
+          if (!model) {
+            showFallback(card);
+            return;
+          }
+          buildCardScene(THREE, renderer, card, model);
+        });
+      });
+      wake();
+    });
+
+    // ---- render loop: runs only while a visible card is dirty/hovered ----
+    var rafId = null;
+    var lastNow = 0;
+
+    function wake() {
+      if (rafId !== null) return;
+      lastNow = 0;
+      rafId = global.requestAnimationFrame(tick);
+    }
+
+    function tick(now) {
+      rafId = null;
+      var dt = lastNow ? Math.min((now - lastNow) / 1000, 0.05) : 0.016;
+      lastNow = now;
+      var keepGoing = false;
+      for (var i = 0; i < cards.length; i++) {
+        var card = cards[i];
+        if (!card.ready || card.failed || !card.visible) continue;
+        var target = card.nudge;
+        if (card.hovered && !REDUCED) {
+          card.drift += DRIFT_RATE * dt;
+          target = card.nudge + card.pointerYaw + card.drift;
+        }
+        var delta = shortestAngle(target - card.yaw);
+        if (Math.abs(delta) > 0.0005 || card.hovered) {
+          card.yaw += delta * (1 - Math.exp(-SMOOTH * dt));
+          card.pivot.rotation.y = card.yaw;
+          card.dirty = true;
+        }
+        if (card.dirty) {
+          renderCard(card);
+          card.dirty = false;
+        }
+        if (card.hovered || Math.abs(shortestAngle(target - card.yaw)) > 0.0005) {
+          keepGoing = true;
+        }
+      }
+      if (keepGoing) {
+        rafId = global.requestAnimationFrame(tick);
+      } else {
+        lastNow = 0;
+      }
+    }
+
+    var rendererRef = { current: null }; // the shared renderer, once created
+    function renderCard(card) {
+      var renderer = rendererRef.current;
+      if (!renderer || !card.ctx2d) return;
+      try {
+        renderer.setSize(card.w, card.h, false);
+        renderer.render(card.scene, card.camera);
+        card.ctx2d.drawImage(renderer.domElement, 0, 0, card.canvas2d.width, card.canvas2d.height);
+      } catch (e) {
+        showFallback(card);
+      }
+    }
+
+    function buildCardScene(THREE, renderer, card, model) {
+      rendererRef.current = renderer;
+      var scene = new THREE.Scene();
+      // One lighting recipe across the set: broad key, cooler edge light,
+      // low fill, plus a soft ambient base.
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      var key = new THREE.DirectionalLight(0xffffff, 1.2);
+      key.position.set(4, 6, 6);
+      scene.add(key);
+      var edge = new THREE.DirectionalLight(0xdfe8ff, 0.8);
+      edge.position.set(-5, 3, -6);
+      scene.add(edge);
+      var fill = new THREE.DirectionalLight(0xffffff, 0.35);
+      fill.position.set(-3, -2, 4);
+      scene.add(fill);
+      shared.applyEnvironment(renderer, scene);
+
+      var camera = new THREE.PerspectiveCamera(FOV, card.w / Math.max(card.h, 1), 0.1, 100);
+      var framed = shared.frameObject(model, camera, FOV, 1.12);
+      if (!framed) {
+        showFallback(card);
+        return;
+      }
+      camera.position.set(0, 0, framed.distance);
+      camera.lookAt(0, 0, 0);
+
+      // Starting three-quarter pose on an inner group, inside a neutral
+      // turntable pivot that carries the pointer/drift yaw.
+      var pivot = new THREE.Group();
+      var inner = new THREE.Group();
+      inner.rotation.y = BASE_YAW;
+      inner.add(model);
+      pivot.add(inner);
+      scene.add(pivot);
+
+      card.scene = scene;
+      card.camera = camera;
+      card.pivot = pivot;
+      card.ready = true;
+      card.dirty = true;
+      wake();
+    }
+
+    function resizeCard(card) {
+      var w = card.stage.clientWidth;
+      var h = card.stage.clientHeight;
+      if (w < 2 || h < 2) return;
+      var dpr = Math.min(global.devicePixelRatio || 1, MAX_DPR);
+      card.w = w;
+      card.h = h;
+      card.canvas2d.width = Math.round(w * dpr);
+      card.canvas2d.height = Math.round(h * dpr);
+      if (card.camera) {
+        card.camera.aspect = w / h;
+        card.camera.updateProjectionMatrix();
+      }
+      card.dirty = true;
+    }
+
+    function bindPointer(card) {
+      if (REDUCED) return; // composed pose only; turn buttons do the turning
+      card.stage.addEventListener('pointerenter', function () {
+        card.hovered = true;
+        wake();
+      });
+      card.stage.addEventListener('pointermove', function (e) {
+        var rect = card.stage.getBoundingClientRect();
+        if (!rect.width) return;
+        var u = clamp01((e.clientX - rect.left) / rect.width);
+        card.pointerYaw = (u - 0.5) * 2 * POINTER_YAW;
+      });
+      function leave() {
+        card.hovered = false;
+        card.pointerYaw = 0;
+        card.drift = 0;
+        wake(); // ease back to the resting yaw along the shortest path
+      }
+      card.stage.addEventListener('pointerleave', leave);
+      card.stage.addEventListener('pointercancel', leave);
+    }
+
+    function observeVisibility(card) {
+      if (typeof IntersectionObserver === 'undefined') return;
+      var io = new IntersectionObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          card.visible = !!entries[i].isIntersecting;
+          if (card.visible && card.dirty) wake();
+        }
+      });
+      io.observe(card.stage);
+    }
+
+    function observeResize(card) {
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          resizeCard(card);
+          wake();
+        });
+        ro.observe(card.stage);
+        return;
+      }
+      global.addEventListener('resize', function () {
+        resizeCard(card);
+        wake();
+      });
+    }
+
+    function showFallback(card) {
+      if (card.failed) return;
+      card.failed = true;
+      card.ready = false;
+      if (card.canvas2d) card.canvas2d.style.display = 'none';
+      for (var b = 0; b < card.turnBtns.length; b++) {
+        card.turnBtns[b].style.display = 'none';
+      }
+      if (card.fallback) {
+        card.fallback.classList.remove('hidden');
+        card.fallback.classList.add('flex');
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})(typeof window !== 'undefined' ? window : this);
