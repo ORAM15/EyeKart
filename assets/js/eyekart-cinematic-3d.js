@@ -534,39 +534,13 @@
     }
 
     _bindInteractions() {
-      // Mouse move tilt on hero stage
-      const stage = document.getElementById('eyekart-hero-canvas-stage');
-      if (stage) {
-        stage.addEventListener('mousemove', (e) => {
-          const rect = stage.getBoundingClientRect();
-          const x = (e.clientX - rect.left) / rect.width - 0.5;
-          const y = (e.clientY - rect.top) / rect.height - 0.5;
-          this.targetMouse.x = x * 2;
-          this.targetMouse.y = y * 2;
-        });
-
-        stage.addEventListener('mouseleave', () => {
-          this.targetMouse.x = 0;
-          this.targetMouse.y = 0;
-        });
-
-        // Touch drag interaction for mobile
-        let touchStartX = 0;
-        stage.addEventListener('touchstart', (e) => {
-          if (e.touches.length > 0) touchStartX = e.touches[0].clientX;
-        }, { passive: true });
-
-        stage.addEventListener('touchmove', (e) => {
-          if (e.touches.length > 0) {
-            const deltaX = (e.touches[0].clientX - touchStartX) / window.innerWidth;
-            this.targetMouse.x = deltaX * 3;
-          }
-        }, { passive: true });
-
-        stage.addEventListener('touchend', () => {
-          this.targetMouse.x = 0;
-        }, { passive: true });
-      }
+      // Disabled 2026-11-30 per Oram: mouse / touch tilt on the hero
+      // stage removed. Moving the mouse over the front section no longer
+      // tilts the 3D frame (targetMouse stays 0). The scroll-driven
+      // choreography in _startLoop still rotates the frame on scroll;
+      // the swatch finish and lighting buttons below still work.
+      // (The removed listeners were: stage mousemove / mouseleave /
+      // touchstart / touchmove / touchend that set targetMouse.)
 
       // Swatch Finish Buttons Real-Time 3D Material Sync
       const swatches = document.querySelectorAll('.swatch-btn, [data-finish]');
@@ -637,6 +611,10 @@
     }
 
     _bindProductCardTilt() {
+      // Disabled 2026-11-30 per Oram: hover tilt on optical cards removed.
+      // Cards render flat; no perspective rotateX/rotateY on mousemove,
+      // no specular sheen element. Reversible: delete this return.
+      return;
       // 3D Perspective Tilt for all optical cards
       const cards = document.querySelectorAll('.group.bg-optical-white, .eyekart-tilt-card');
 
