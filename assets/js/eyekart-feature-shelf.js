@@ -34,11 +34,16 @@
   var MAX_DPR = 2;
 
   // Real catalog frames, used only when CatalogService is unavailable.
+  // tint: each frame's catalog default finish (first variant colorHex),
+  // so the frame reads clearly on the white card. EK-902's baked GLB
+  // colour is pale champagne and was faint on white; its default finish
+  // is Matte Obsidian Black (#202224), the same dark finish the hero
+  // film uses.
   var FALLBACK_FRAMES = {
-    'EK-902': { name: 'Kibera Minimalist Titanium', price: 18500, modelUrl: '/assets/models/ek902.glb' },
-    'EK-804': { name: 'The Westlands Octagonal', price: 13800, modelUrl: '/assets/models/ek804.glb' },
-    'EK-102': { name: 'The Karen Round Acetate', price: 11200, modelUrl: '/assets/models/ek102.glb' },
-    'EK-915': { name: 'The Safari Aviator Wire', price: 15200, modelUrl: '/assets/models/ek915.glb' }
+    'EK-902': { name: 'Kibera Minimalist Titanium', price: 18500, modelUrl: '/assets/models/ek902.glb', tint: 0x202224 },
+    'EK-804': { name: 'The Westlands Octagonal', price: 13800, modelUrl: '/assets/models/ek804.glb', tint: 0xE5C158 },
+    'EK-102': { name: 'The Karen Round Acetate', price: 11200, modelUrl: '/assets/models/ek102.glb', tint: 0x6E3900 },
+    'EK-915': { name: 'The Safari Aviator Wire', price: 15200, modelUrl: '/assets/models/ek915.glb', tint: 0xD4AF37 }
   };
 
   var REDUCED = false;
@@ -77,7 +82,12 @@
             frame = {
               name: prod.name || (frame && frame.name) || sku,
               price: prod.price,
-              modelUrl: prod.asset3D && prod.asset3D.modelUrl ? prod.asset3D.modelUrl : (frame && frame.modelUrl)
+              modelUrl: prod.asset3D && prod.asset3D.modelUrl ? prod.asset3D.modelUrl : (frame && frame.modelUrl),
+              // Keep the shelf tint from FALLBACK_FRAMES on purpose: the
+              // catalog's first variant is NOT always the default finish
+              // (EK-902's first variant is pale champagne; its default is
+              // Matte Obsidian Black, the finish the hero shows).
+              tint: frame && frame.tint
             };
           }
         } catch (e) {
@@ -91,6 +101,7 @@
       cards.push({
         sku: sku,
         url: shared.resolveAssetUrl(frame.modelUrl),
+        tint: frame.tint || null, // catalog default finish colour
         el: el,
         stage: stage,
         canvas2d: canvas2d,
@@ -171,6 +182,11 @@
           if (!model) {
             showFallback(card);
             return;
+          }
+          // Show the frame in its catalog default finish so it reads
+          // clearly on the white card (EK-902's baked colour is pale).
+          if (card.tint && shared.tintFrameMaterials) {
+            try { shared.tintFrameMaterials(model, card.tint); } catch (e) { /* keep the baked colour */ }
           }
           buildCardScene(THREE, renderer, card, model);
         });
