@@ -22,20 +22,16 @@ services:
         value: 0.0.0.0
       - key: TRUST_PROXY
         value: true
+      # Neon (free, Frankfurt) replaced the expired Render free database
+      # 2026-11-30. The pooled connection string is set in the Render
+      # dashboard only (sync: false) and must never be committed here.
+      # Tables were created in Neon via the SQL Editor (88 CREATEs).
       - key: DATABASE_URL
-        fromDatabase:
-          name: eyekart-db
-          property: connectionString
+        sync: false
       - key: DB_SSL
         value: true
-      # Render's internal Postgres presents a self-signed certificate, so
-      # strict verification (rejectUnauthorized: true) kills boot with
-      # "[DB Fatal] self-signed certificate". The internal connection stays
-      # inside Render's private network; this flag is the codebase's own
-      # loudly-named bypass for exactly this case. Remove it if the DB
-      # moves to an externally-verifiable endpoint.
-      - key: DB_SSL_INSECURE_SKIP_VERIFY
-        value: 'true'
+      # No DB_SSL_INSECURE_SKIP_VERIFY: Neon presents a publicly
+      # verifiable certificate, so strict verification works.
       - key: STORAGE_PROVIDER
         value: DISABLED # Preview mode: boots without an S3/R2 bucket; uploads fail loudly until S3 is configured
       - key: S3_REGION
@@ -53,10 +49,5 @@ services:
       - key: CORS_ORIGIN
         sync: false # Set to production domain (e.g. https://eyekart.onrender.com)
 
-databases:
-  - name: eyekart-db
-    databaseName: eyekart_prod
-    user: eyekart_admin
-    plan: free
-    region: frankfurt
-    ipAllowList: [] # Only internal services can connect
+# No databases block: the Render free database eyekart-db expired
+# 2026-11-24 and is gone. The database is Neon (see DATABASE_URL above).
