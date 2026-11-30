@@ -49,6 +49,12 @@
     }
 
     init() {
+      // Disabled 2026-11-30 per Oram: hover tilt + scroll fold removed.
+      // Cards and sections now render flat, with no rotateX/rotateY on
+      // hover or on scroll. The file is kept (and still loaded by the
+      // homepage + catalog pages) so this is reversible, and so the
+      // real 3D (ThreeUI island) can replace it later.
+      return;
       const doc = global.document;
       if (!doc || doc.getElementById('ek-motion-3d-css')) return;
       const style = doc.createElement('style');
