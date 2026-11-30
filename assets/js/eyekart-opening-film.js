@@ -38,6 +38,21 @@
  * covers GLBs that never arrive. A failed film still shows the
  * loading state for at least ~1.5s (so a fast failure cannot flash
  * and vanish before anyone can see it), unless Skip/Esc ends it.
+ *
+ * Diagnostic (added 2026-11-30 — the film STILL was not observed in
+ * the cloud browser after the timing fix, on four loads, and no code
+ * review found a definite cause): the film records its state machine
+ * in a `data-ek-film` attribute on <html>, updated synchronously at
+ * every transition, so a browser task can read it and tell us exactly
+ * where the film stops. States: `mounted` (overlay appended),
+ * `loading` (GLB loading started), `playing` (shots started),
+ * `done` (film finished and faded out), `skipped-reduced-motion`
+ * (reduced-motion path), `skipped-user` (Skip button or Esc), and
+ * `failed:<reason>` for every failure path (no-shared-loader,
+ * three-load-failed, hero-glb-failed, renderer-failed, render-error,
+ * load-timeout, film-timeout, grid-timeout). The attribute lives on
+ * <html>, not on the overlay, so it survives the overlay being
+ * removed. Setting it changes no timing, shot, or behaviour.
  */
 (function (global) {
   'use strict';
@@ -89,6 +104,18 @@
   var removalPending = false;
   var renderer = null;
 
+  // Diagnostic state machine: records where the film stops, on <html>
+  // (not on the overlay, so it survives the overlay being removed).
+  // Set synchronously at every transition, before any async work.
+  // removeOverlay() itself never sets the state — the call sites do,
+  // so a late timer cannot overwrite a state that is already final
+  // (e.g. the safety timer firing after a normal finish).
+  function setState(s) {
+    try {
+      global.document.documentElement.setAttribute('data-ek-film', s);
+    } catch (e) { /* no document — nothing to record */ }
+  }
+
   // `force` (Skip / Esc) removes at once. Any other removal waits until
   // the loading state has been visible for MIN_VISIBLE_MS, so a fast
   // failure cannot flash the overlay away before anyone sees it.
@@ -115,7 +142,10 @@
   }
 
   function onKey(e) {
-    if (e && (e.key === 'Escape' || e.key === 'Esc')) removeOverlay(true);
+    if (e && (e.key === 'Escape' || e.key === 'Esc')) {
+      setState('skipped-user');
+      removeOverlay(true);
+    }
   }
 
   // Build the DOM shell: black overlay, loading bar + text, light shafts,
@@ -137,7 +167,10 @@
       '<button type="button" data-ek-film-skip style="position:absolute;right:24px;bottom:24px;z-index:2;padding:10px 18px;border:1px solid rgba(255,255,255,0.35);border-radius:9999px;background:rgba(0,0,0,0.55);color:#fff;font-family:\'Plus Jakarta Sans\',sans-serif;font-size:13px;letter-spacing:.12em;cursor:pointer;">Skip</button>';
     doc.body.appendChild(overlay);
     var skip = overlay.querySelector('[data-ek-film-skip]');
-    if (skip) skip.addEventListener('click', function () { removeOverlay(true); });
+    if (skip) skip.addEventListener('click', function () {
+      setState('skipped-user');
+      removeOverlay(true);
+    });
     global.addEventListener('keydown', onKey);
     return overlay;
   }
@@ -209,24 +242,45 @@
   function start() {
     if (ended) return;
     var shared = global.EyeKartThree;
-    if (!shared) { removeOverlay(); return; }
+    if (!shared) {
+      setState('failed:no-shared-loader');
+      removeOverlay();
+      return;
+    }
     mountedAt = Date.now();
     buildOverlay();
+    setState('mounted');
     captionEl = overlay.querySelector('[data-ek-film-caption]');
-    loadWatchdog = setTimeout(removeOverlay, LOAD_TIMEOUT_MS);
+    // The watchdog records its own reason and never overwrites a state
+    // that is already final (a load that already ended).
+    loadWatchdog = setTimeout(function () {
+      if (!ended) {
+        setState('failed:load-timeout');
+        removeOverlay();
+      }
+    }, LOAD_TIMEOUT_MS);
     loadAndPlay(shared);
   }
 
   function loadAndPlay(shared) {
     if (ended) return;
+    setState('loading');
     setLoading(25);
     shared.load().then(function (THREE) {
       if (ended) return;
-      if (!THREE) { removeOverlay(); return; }
+      if (!THREE) {
+        setState('failed:three-load-failed');
+        removeOverlay();
+        return;
+      }
       setLoading(45);
       shared.loadGlb('/assets/models/ek902.glb').then(function (heroModel) {
         if (ended) return;
-        if (!heroModel) { removeOverlay(); return; }
+        if (!heroModel) {
+          setState('failed:hero-glb-failed');
+          removeOverlay();
+          return;
+        }
         setLoading(70);
         // Load the grid models in the background; the film starts on the
         // hero alone if the grid is still loading, and the grid shot
@@ -244,7 +298,16 @@
     if (ended) return;
     // The film clock starts HERE, when the shots begin — not at mount.
     if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
-    safetyTimer = setTimeout(removeOverlay, SAFETY_MS);
+    setState('playing');
+    // Like the watchdog, the safety timer never overwrites a state
+    // that is already final (the normal finish clears `ended` first
+    // via removeOverlay, so a late fire is a no-op).
+    safetyTimer = setTimeout(function () {
+      if (!ended) {
+        setState('failed:film-timeout');
+        removeOverlay();
+      }
+    }, SAFETY_MS);
     hideLoader();
     var doc = global.document;
     var w = global.innerWidth || 1024;
@@ -252,6 +315,7 @@
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch (e) {
+      setState('failed:renderer-failed');
       removeOverlay();
       return;
     }
@@ -382,7 +446,11 @@
             var m2 = getGridModels();
             if (m2 && m2.some(function (m) { return !!m; })) buildGrid(m2);
             if (!gridReady) {
-              if (now > gridWaitUntil) { removeOverlay(); return; }
+              if (now > gridWaitUntil) {
+                setState('failed:grid-timeout');
+                removeOverlay();
+                return;
+              }
               renderer.render(scene1, cam1);
               rafId = global.requestAnimationFrame(tick);
               return;
@@ -405,11 +473,15 @@
           renderer.render(scene2, cam2);
         }
       } catch (e) {
+        setState('failed:render-error');
         removeOverlay();
         return;
       }
-      // End of the film: fade the overlay out, then remove it.
+      // End of the film: fade the overlay out, then remove it. The
+      // film has finished playing at this point, so record `done`
+      // before the fade — the attribute survives the removal.
       if (elapsed >= SHOT1_MS + SHOT2_MS) {
+        setState('done');
         overlay.style.transition = 'opacity ' + FADE_MS + 'ms ease';
         overlay.style.opacity = '0';
         setTimeout(removeOverlay, FADE_MS + 60);
@@ -432,7 +504,7 @@
   // and the black screen is up before first paint of the page below.
   // (The DOMContentLoaded fallback only covers a script tag moved
   // into <head>; it never waits for the window 'load' event.)
-  if (REDUCED) return;
+  if (REDUCED) { setState('skipped-reduced-motion'); return; }
   var started = false;
   function startOnce() {
     if (started) return;

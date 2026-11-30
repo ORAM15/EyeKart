@@ -136,6 +136,7 @@
         yaw: 0,
         pitch: 0,
         nudge: 0,
+        lastNudgeAt: 0, // last turn-button tap (ms clock) — keeps taps responsive
         pointerYaw: 0,
         drift: 0,
         dragging: false,
@@ -161,6 +162,7 @@
             e.stopPropagation();
             var dir = parseFloat(btn.getAttribute('data-ek-3d-turn') || '1') || 1;
             stage.nudge += dir * STEP;
+            stage.lastNudgeAt = nowMs();
             if (REDUCED) {
               stage.yaw = stage.nudge;
               if (stage.pivot) stage.pivot.rotation.y = stage.yaw;
@@ -239,6 +241,29 @@
       wake();
     });
 
+    // ---- scroll throttle (added 2026-11-30 — scrolling was heavy with
+    // ~18 live stages all rendering at 60fps): while the page is
+    // scrolling, idle turntable stages freeze (no drift, no render) so
+    // the main thread is free for the scroll; ~150ms after scrolling
+    // settles they resume. Idle stages also render every other frame
+    // (30fps) when they are not hovered, dragged, or just tapped —
+    // the drift is dt-based, so their turning speed does not change,
+    // only the frame rate. Hover, drag and step buttons stay live at
+    // full rate. Reduced motion is untouched (its renders are already
+    // on-demand only, so there is nothing to throttle).
+    var scrolling = false;
+    var scrollTimer = null;
+    var frameCount = 0;
+    global.addEventListener('scroll', function () {
+      scrolling = true;
+      if (scrollTimer) { try { global.clearTimeout(scrollTimer); } catch (e) {} }
+      scrollTimer = setTimeout(function () {
+        scrolling = false;
+        scrollTimer = null;
+        wake();
+      }, 150);
+    }, { passive: true });
+
     // ---- render loop: runs only while a visible stage is animating ----
     var rafId = null;
     var lastNow = 0;
@@ -251,12 +276,33 @@
 
     function tick(now) {
       rafId = null;
+      frameCount++;
       var dt = lastNow ? Math.min((now - lastNow) / 1000, 0.05) : 0.016;
       lastNow = now;
       var keepGoing = false;
+      // This frame, idle stages rest (every other frame) — active
+      // stages (hovered, dragged, just tapped) render every frame.
+      var restFrame = (frameCount % 2 === 0);
       for (var i = 0; i < stages.length; i++) {
         var stage = stages[i];
         if (!stage.ready || stage.failed || !stage.visible) continue;
+        // Keep the loop alive while any visible stage is still turning.
+        if (!REDUCED && stage.visible) keepGoing = true;
+        // Active = the user is interacting with this stage right now,
+        // or just did: a drag that just ended still needs its final
+        // frames (the pivot catching up to the dragged yaw), and a tap
+        // needs its smoothing to complete. Active stages render at full
+        // rate even while the page scrolls; every other stage freezes.
+        // (lastDragAt is 0 until the first drag, so the > 0 guard keeps
+        // a never-dragged stage from counting as "just dragged".)
+        var active = stage.dragging || stage.hovered ||
+          (now - (stage.lastNudgeAt || 0) < 800) ||
+          (stage.mode === 'drag' && stage.lastDragAt > 0 && now - stage.lastDragAt < 2000);
+        // Scrolling: idle stages freeze — no drift, no render, no lost
+        // work (dirty stays set, so they re-render when scrolling ends).
+        if (!REDUCED && scrolling && !active) continue;
+        // Idle stages render every other frame; active stages every frame.
+        if (!REDUCED && !active && restFrame) continue;
         var target = stage.nudge;
         if (!REDUCED) {
           // Slow idle turn always; faster while hovered (turntable) or
@@ -277,8 +323,6 @@
           renderStage(stage);
           stage.dirty = false;
         }
-        // Keep the loop alive while any visible stage is still turning.
-        if (!REDUCED && stage.visible) keepGoing = true;
       }
       if (keepGoing) {
         rafId = global.requestAnimationFrame(tick);
