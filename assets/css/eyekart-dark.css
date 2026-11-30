@@ -1,10 +1,23 @@
-/* EyeKart dark mode layer.
+/* EyeKart dark mode layer — Saltmere style (2026-11-30).
  *
  * The site already ships Tailwind with darkMode:"class" on every panel,
  * but no panel authors any dark: variant — so toggling .dark alone
  * changed nothing. This file is the actual dark theme: it re-maps the
  * site's named theme colours (from each panel's Tailwind config) to
  * dark surfaces under .dark, which eyekart-theme.js toggles on <html>.
+ * Dark is the default theme (eyekart-theme.js + the inline anti-flash
+ * script); light is the opt-in.
+ *
+ * Saltmere tokens (from threeui.com/saltmere): near-black page
+ * (#05070d) with deep navy sections (#0b1220), white headings and
+ * light-grey body text, periwinkle/cornflower-blue accent (#8fa3ff),
+ * pale lavender-blue highlights (#c7d2fe), cyan-blue glows, silver-blue
+ * 3D objects. Frosted dark-glass cards (translucent, blurred, hairline
+ * light border, soft corners). Headings in clean bold sans (Plus
+ * Jakarta Sans) instead of the serif display face. Section eyebrows as
+ * small grey-blue spaced capitals. Sections fade/slide in on scroll
+ * (.ek-reveal, added by eyekart-theme.js) and a fixed starfield canvas
+ * (#ek-starfield) drifts tiny glowing dots behind the content.
  *
  * Why this works despite the Tailwind Play CDN: every rule below is
  * `.dark .<utility>` (specificity 0,2,0), which beats the CDN's
@@ -22,13 +35,20 @@ html.dark {
 
 /* ---- Page + text ---- */
 .dark body {
-  background-color: #0b1220;
+  background-color: #05070d;
   color: #e8edf5;
 }
 .dark .bg-surface,
 .dark .bg-background,
 .dark .bg-surface-bright {
-  background-color: #0b1220;
+  background-color: #05070d;
+}
+/* Saltmere headings: clean bold sans, not the serif display face. */
+.dark h1,
+.dark h2,
+.dark h3,
+.dark h4 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
 }
 .dark .text-on-surface,
 .dark .text-on-background,
@@ -55,7 +75,7 @@ html.dark {
 }
 .dark .text-secondary,
 .dark .text-on-secondary-container {
-  color: #5ec8dd;
+  color: #8fa3ff;
 }
 .dark .text-outline {
   color: #8b93a3;
@@ -70,10 +90,10 @@ html.dark {
   color: #2a6a80;
 }
 .dark .text-secondary-fixed {
-  color: #a5f3fc;
+  color: #c7d2fe;
 }
 .dark .text-cyan-accent {
-  color: #22d3ee;
+  color: #67e8f9;
 }
 .dark .text-mpesa-green {
   color: #34d399;
@@ -84,10 +104,10 @@ html.dark {
   color: #f87171;
 }
 .dark .text-on-secondary-fixed {
-  color: #a5f3fc;
+  color: #c7d2fe;
 }
 .dark .text-on-secondary-fixed-variant {
-  color: #67e8f9;
+  color: #93c5fd;
 }
 .dark .text-on-tertiary-container {
   color: #fbbf24;
@@ -106,27 +126,32 @@ html.dark {
 }
 
 /* ---- Surfaces / cards ---- */
+/* Saltmere frosted glass: translucent deep navy, blurred, with a
+ * hairline light border. (The cards' own rounded corners stay.) */
 .dark .bg-optical-white,
 .dark .bg-surface-container-lowest,
 .dark .bg-surface-ivory {
-  background-color: #131a26;
+  background-color: rgba(13, 20, 38, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .dark .bg-surface-container-low {
-  background-color: #16202f;
+  background-color: #0d1426;
 }
 .dark .bg-surface-container {
-  background-color: #1a2436;
+  background-color: #111a2e;
 }
 .dark .bg-surface-container-high,
 .dark .bg-surface-variant {
-  background-color: #1e2c44;
+  background-color: #16223a;
 }
 .dark .bg-surface-container-highest {
-  background-color: #24344f;
+  background-color: #1a2740;
 }
 .dark .bg-surface-cream,
 .dark .bg-surface-subtle {
-  background-color: #141b29;
+  background-color: #0b1220;
 }
 .dark .bg-surface-dim {
   background-color: #22304a;
@@ -146,14 +171,14 @@ html.dark {
   background-color: #1a2233;
 }
 .dark .bg-secondary {
-  background-color: #155e75;
+  background-color: #3d4f9e;
 }
 .dark .bg-secondary-fixed,
 .dark .bg-secondary-container {
-  background-color: #16495a;
+  background-color: #1e2a52;
 }
 .dark .bg-secondary-fixed-dim {
-  background-color: #2a6a80;
+  background-color: #2c3d75;
 }
 .dark .bg-tertiary {
   background-color: #f5f5f5;
@@ -180,17 +205,20 @@ html.dark {
   background-color: #0891b2;
 }
 
-/* Translucent variants collapse to their solid dark equivalent. */
+/* Translucent variants collapse to their dark equivalent (frosted too). */
 .dark .bg-optical-white\/95,
 .dark .bg-optical-white\/90,
 .dark .bg-optical-white\/80,
 .dark .bg-optical-white\/20 {
-  background-color: #131a26;
+  background-color: rgba(13, 20, 38, 0.72);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .dark .bg-surface-cream\/50,
 .dark .bg-surface-cream\/70,
 .dark .bg-surface-ivory\/60 {
-  background-color: #141b29;
+  background-color: #0b1220;
 }
 .dark .bg-graphite\/90 {
   background-color: #1a2233;
@@ -225,10 +253,37 @@ html.dark {
 
 /* ---- Editorial + flow layers ---- */
 .dark .ek-warm {
-  background-color: #0e1523;
+  background-color: #0b1220;
 }
+/* Saltmere eyebrows: small grey-blue spaced capitals. */
 .dark .ek-eyebrow {
-  color: #8b93a3;
+  color: #93a4d8;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* ---- Saltmere scroll fade-in + starfield (driven by eyekart-theme.js) ---- */
+#ek-starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.dark .ek-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.dark .ek-reveal.ek-reveal-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dark .ek-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 
 /* ---- Forms ---- */
