@@ -7,6 +7,7 @@ const { getPaymentProvider, demoInstance, darajaInstance } = require('../service
 const { getPaymentStatus, expirePendingPayments } = require('../services/payment/paymentService');
 const { requireAuth } = require('../middleware/auth');
 const { query } = require('../db/pool');
+const { rateLimitPayments } = require('../middleware/rateLimit');
 
 /**
  * Minimal attempt summary safe for API responses. The client only needs the
@@ -23,6 +24,10 @@ function summarizeAttempt(attempt) {
 }
 
 async function paymentRoutes(fastify, options) {
+  // Stage 2 slice F: 30/min/IP on all payment endpoints (initiation hits
+  // the Daraja gateway; status polling included). M-PESA webhook
+  // callbacks are deliberately NOT limited (see rateLimit.js).
+  fastify.addHook('preHandler', rateLimitPayments);
   // 1. POST /api/payments/initiate - Unified payment initiation endpoint
   fastify.post('/api/payments/initiate', { preHandler: requireAuth }, async (req, reply) => {
     const idempotencyKey = req.headers['idempotency-key'] || req.body?.idempotencyKey || null;
