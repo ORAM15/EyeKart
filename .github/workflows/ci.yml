@@ -1,0 +1,64 @@
+# EyeKart CI — Stage 5 regression gate (first step).
+#
+# What this checks (all verified locally 2026-11-30 before adding it):
+#   1. Server dependencies install cleanly from the lockfile (npm ci).
+#   2. Every JavaScript file parses (node --check over server/src,
+#      assets/js and threeui-island/src — 92 files).
+#   3. The ThreeUI island builds cleanly and the committed bundle matches
+#      the island source (a rebuild that differs fails the build, so a
+#      changed island can never ship with a stale bundle again).
+#
+# Deliberately NOT in this first workflow (follow-ups, not forgotten):
+#   - npm audit: blocked from this VM by the egress proxy; runs fine on a
+#     GitHub runner and should be added once its findings are triaged.
+#   - Database integration test (migrate + boot + /health against a
+#     Postgres service container): the server exits if the DB is
+#     unreachable, so this needs a real Postgres in CI. Add it with a
+#     postgres service container and verify its first run.
+#   - Browser E2E / device checks: no headless browser or device here;
+#     those stay manual (owner hard-refresh click-through, Baseline Kit).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            threeui-island/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci --ignore-scripts
+        working-directory: server
+
+      - name: Syntax-check all JavaScript
+        run: |
+          fail=0
+          for f in $(find server/src assets/js threeui-island/src -name "*.js" -not -path "*node_modules*"); do
+            node --check "$f" || fail=1
+          done
+          exit $fail
+
+      - name: Install ThreeUI island dependencies
+        run: npm ci --ignore-scripts
+        working-directory: threeui-island
+
+      - name: Build ThreeUI island
+        run: npx vite build
+        working-directory: threeui-island
+
+      - name: Committed bundle must match island source
+        run: git diff --exit-code assets/threeui/
