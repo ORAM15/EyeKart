@@ -12,6 +12,12 @@ yarn-error.log*
 # Database
 .pgdata/
 *.log
+*.dump
+*.sql
+
+# Secrets and private keys — never commit these (Stage 5 secret-scan hardening)
+*.pem
+*.key
 
 # OS
 .DS_Store
