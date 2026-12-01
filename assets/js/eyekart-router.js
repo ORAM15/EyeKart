@@ -51,7 +51,8 @@
     'spatial-master': 'eyekart_integrated_spatial_optical_master_experience',
     'ai-frame-finder': 'eyekart_optical_catalog_faceted_filters?mode=ai',
     'privacy-policy': 'eyekart_customer_account_orders_prescriptions_management?tab=privacy',
-    'terms-conditions': 'eyekart_customer_account_orders_prescriptions_management?tab=terms'
+    'terms-conditions': 'eyekart_customer_account_orders_prescriptions_management?tab=terms',
+    'warranty-protocol': 'eyekart_customer_account_orders_prescriptions_management?tab=warranty'
   };
 
   class Router {

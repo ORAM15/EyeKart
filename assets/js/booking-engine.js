@@ -24,9 +24,59 @@
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.booking) || {};
 
       this._bindClinicSelection(DOM);
+      this._bindClinicRadios();
       this._bindDateSelection(DOM);
       this._bindTimeSlots(DOM);
       this._bindBookingConfirmation(DOM);
+    }
+
+    /**
+     * Clinic radio cards (homepage / spatial booking forms) carry the choice in
+     * `input[name="clinic_location"]`. Nothing else reads those radios, so the
+     * dispatcher (`gatherBooking` in eyekart-actions.js) used to fall back to
+     * 'Sarit Centre Precision Clinic' no matter which card was picked. The
+     * dispatcher reads its clinic from localStorage key `eyekart-clinic`
+     * (via savedClinic()), so a radio pick is written to that same key here —
+     * and the checked radio is honoured on load when no clinic was saved yet
+     * (e.g. via the header location picker, which must keep winning).
+     */
+    _bindClinicRadios() {
+      const radios = document.querySelectorAll('input[name="clinic_location"]');
+      if (!radios.length) return;
+
+      const clinicNameFromRadio = (radio) => {
+        const card = radio.closest('.clinic-radio-card') || radio.closest('div');
+        const nameEl = card ? card.querySelector('h3, h4, .font-bold') : null;
+        return nameEl ? nameEl.textContent.trim() : '';
+      };
+
+      const saveRadioClinic = (radio) => {
+        const name = clinicNameFromRadio(radio);
+        if (!name) return;
+        this.selectedClinic.name = name;
+        const card = radio.closest('.clinic-radio-card') || radio.closest('div');
+        const addrEl = card ? card.querySelector('p') : null;
+        if (addrEl) this.selectedClinic.address = addrEl.textContent.trim();
+        try { global.localStorage.setItem('eyekart-clinic', name); } catch (e) { /* ignore */ }
+        this._syncToStore();
+      };
+
+      radios.forEach(radio => {
+        if (radio.__eyekart_bound) return;
+        radio.__eyekart_bound = true;
+        radio.addEventListener('change', () => {
+          if (radio.checked) saveRadioClinic(radio);
+        });
+      });
+
+      // Honour the radio that is already checked on load, but only when no
+      // clinic was saved before (a header-picker choice must not be undone).
+      let saved = null;
+      try { saved = global.localStorage.getItem('eyekart-clinic'); } catch (e) { /* ignore */ }
+      if (!saved) {
+        const checked = document.querySelector('input[name="clinic_location"]:checked');
+        if (checked) saveRadioClinic(checked);
+      }
     }
 
     _bindClinicSelection(dom) {
@@ -79,6 +129,11 @@
     }
 
     _syncToStore() {
+      // The dispatcher reads the booking clinic from localStorage key
+      // `eyekart-clinic` (via savedClinic()), so every clinic/date/time pick
+      // the engine records is mirrored there — otherwise a clinic card picked
+      // on the booking page would not be the clinic named in the confirmation.
+      try { global.localStorage.setItem('eyekart-clinic', this.selectedClinic.name); } catch (e) { /* ignore */ }
       if (global.EyeKartStore && global.EyeKartStore.state) {
         if (!global.EyeKartStore.state.appointment) {
           global.EyeKartStore.state.appointment = {};

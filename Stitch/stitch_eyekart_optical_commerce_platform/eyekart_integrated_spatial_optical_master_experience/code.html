@@ -258,7 +258,7 @@
 <button class="p-2 text-on-surface-variant hover:text-primary bg-surface-subtle/70 rounded hover:bg-surface-subtle transition-colors" id="btn-lighting-toggle" title="Toggle Studio Lighting (5400K / 3200K)" type="button" data-ek-action="light-toggle">
 <span class="material-symbols-outlined text-[18px]">light_mode</span>
 </button>
-<button class="p-2 text-on-surface-variant hover:text-primary bg-surface-subtle/70 rounded hover:bg-surface-subtle transition-colors" id="btn-dimension-hud" title="Toggle Caliper HUD Blueprint" type="button" data-ek-action="dim-hud">
+<button class="p-2 text-on-surface-variant hover:text-primary bg-surface-subtle/70 rounded hover:bg-surface-subtle transition-colors" id="btn-dim-toggle" title="Toggle Caliper HUD Blueprint" type="button" data-ek-action="dim-hud">
 <span class="material-symbols-outlined text-[18px]">square_foot</span>
 </button>
 </div>
@@ -309,10 +309,10 @@
 </div>
 <!-- Finish Swatches -->
 <div class="flex items-center gap-2.5">
-<button class="swatch-btn w-7 h-7 rounded-full bg-[#D4AF37] ring-2 ring-primary ring-offset-2 transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Champagne Gold &amp; Obsidian Acetate" data-price="KSh 18,500" data-sku="WESTLANDS OCTAGONAL • SERIE 01" title="Champagne Gold" type="button"></button>
-<button class="swatch-btn w-7 h-7 rounded-full bg-[#94a3b8] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Raw Satin Japanese Titanium" data-price="KSh 21,500" data-sku="WESTLANDS OCTAGONAL • SERIE 02" title="Raw Titanium" type="button"></button>
-<button class="swatch-btn w-7 h-7 rounded-full bg-[#111418] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Milled Obsidian Midnight Black" data-price="KSh 17,900" data-sku="WESTLANDS OCTAGONAL • SERIE 03" title="Obsidian Black" type="button"></button>
-<button class="swatch-btn w-7 h-7 rounded-full bg-[#78350F] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Amber Rift Havana Tortoise" data-price="KSh 19,800" data-sku="WESTLANDS OCTAGONAL • SERIE 04" title="Havana Tortoise" type="button"></button>
+<button class="swatch-btn w-7 h-7 rounded-full bg-[#D4AF37] ring-2 ring-primary ring-offset-2 transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Champagne Gold &amp; Obsidian Acetate" data-price="KSh 18,500" data-sku="WESTLANDS OCTAGONAL • SERIE 01" data-ek-action="swatch" data-ek-finish="Champagne Gold" title="Champagne Gold" type="button"></button>
+<button class="swatch-btn w-7 h-7 rounded-full bg-[#94a3b8] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Raw Satin Japanese Titanium" data-price="KSh 21,500" data-sku="WESTLANDS OCTAGONAL • SERIE 02" data-ek-action="swatch" data-ek-finish="Raw Satin Japanese Titanium" title="Raw Titanium" type="button"></button>
+<button class="swatch-btn w-7 h-7 rounded-full bg-[#111418] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Milled Obsidian Midnight Black" data-price="KSh 17,900" data-sku="WESTLANDS OCTAGONAL • SERIE 03" data-ek-action="swatch" data-ek-finish="Matte Obsidian" title="Obsidian Black" type="button"></button>
+<button class="swatch-btn w-7 h-7 rounded-full bg-[#78350F] ring-1 ring-outline-variant transition-transform hover:scale-110 shadow-sm color-btn" data-finish="Amber Rift Havana Tortoise" data-price="KSh 19,800" data-sku="WESTLANDS OCTAGONAL • SERIE 04" data-ek-action="swatch" data-ek-finish="Tokyo Tortoise" title="Havana Tortoise" type="button"></button>
 </div>
 </div>
 <!-- In-Clinic Try-On Callout Footer -->
@@ -1184,13 +1184,13 @@
 </div>
 <button class="w-full h-12 bg-primary text-on-primary font-label-lg text-label-lg rounded hover:bg-graphite transition-all shadow-md flex items-center justify-center gap-2" type="submit">
 <span class="material-symbols-outlined text-[20px]">verified</span>
-<span>Confirm Appointment via SMS • Complimentary Exam</span>
+<span>Request Appointment — Clinic Confirms by Phone • Complimentary Exam</span>
 </button>
 </form>
 <div class="flex items-center justify-between text-xs text-outline pt-2">
 <span class="flex items-center gap-1">
 <span class="material-symbols-outlined text-[16px] text-mpesa-green">verified_user</span>
-<span>Instant SMS &amp; WhatsApp calendar confirmation</span>
+<span>Calendar confirmation by phone &amp; WhatsApp</span>
 </span>
 <span>No pre-payment required</span>
 </div>
@@ -1251,6 +1251,8 @@
             </div>
 <div>
 <h4 class="font-title-md text-title-md text-primary font-bold">Amina Warsame</h4></div></div></div></div></div></section></div></main>
+<!-- Site footer — matches the homepage footer (same links, same legal routes, same Join Inner Circle), styled for this page's dark theme -->
+<footer class="w-full bg-graphite text-on-primary pt-16 pb-12"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="/assets/images/eyekart-logo.svg"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-primary/80 max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 font-label-md text-label-md"><span class="material-symbols-outlined text-[18px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-primary/70"><li><a class="hover:text-white transition-colors font-medium text-on-primary" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-on-primary/50 text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-white transition-colors font-medium text-on-primary" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-on-primary/50 text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-white transition-colors font-medium text-on-primary" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-on-primary/50 text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-white transition-colors font-medium text-on-primary" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-on-primary/50 text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-primary/70"><li><a class="hover:text-white transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-white transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-white transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-white transition-colors" data-path="vto-calibration" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-white transition-colors" data-path="contact-lenses" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-white transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-primary/70 mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-white/10 text-on-primary rounded font-body-sm text-body-sm placeholder:text-on-primary/50 focus:outline-none" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-optical-white hover:bg-surface-container-low text-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-white/15 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-primary/70"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-primary"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-on-primary/50">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-white" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-white" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-white" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>
@@ -1265,4 +1267,25 @@
 <script src="/assets/js/eyekart-runtime.js"></script>
 <script src="/assets/js/eyekart-theme.js"></script>
 <script src="/assets/js/eyekart-actions.js"></script>
+<script>
+  (function () {
+    // Clinic Radio Selection visual highlighting — copied from the homepage inline script:
+    // clicking a card body highlights that card and checks its radio.
+    var clinicCards = document.querySelectorAll('.clinic-radio-card');
+    clinicCards.forEach(function (card) {
+      card.addEventListener('click', function () {
+        clinicCards.forEach(function (c) {
+          c.classList.remove('bg-surface-container-low');
+          c.classList.add('bg-optical-white');
+          var r = c.querySelector('input[type="radio"]');
+          if (r) r.checked = false;
+        });
+        card.classList.remove('bg-optical-white');
+        card.classList.add('bg-surface-container-low');
+        var radio = card.querySelector('input[type="radio"]');
+        if (radio) radio.checked = true;
+      });
+    });
+  })();
+</script>
 </body></html>

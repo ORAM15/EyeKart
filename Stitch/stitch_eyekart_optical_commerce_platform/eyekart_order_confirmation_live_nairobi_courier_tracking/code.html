@@ -17,12 +17,13 @@
 <span class="w-2 h-2 rounded-full bg-mpesa-green animate-pulse"></span>
 <span class="font-label-sm text-label-sm uppercase tracking-widest text-on-surface">Order Ref: #EK-78420-NB</span>
 <span class="text-on-surface-variant font-label-sm">•</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant">Placed Today at 14:24 EAT</span>
+<span id="ek-placed" class="font-body-sm text-body-sm text-on-surface-variant">Placed Today at 14:24 EAT</span>
 </div>
 <div class="flex items-center gap-space-xs bg-surface-container-high px-space-md py-1.5 rounded text-secondary font-label-sm text-label-sm">
 <span class="material-symbols-outlined text-[16px]">schedule</span>
-<span>Guaranteed Doorstep Handover: Today by 17:30 EAT</span>
+<span id="ek-handover">Guaranteed Doorstep Handover: Today by 17:30 EAT</span>
 </div>
+<span id="ek-demo-note" class="flex items-center gap-space-xs bg-tertiary-fixed px-space-md py-1.5 rounded text-on-tertiary-fixed font-label-sm text-label-sm"><span class="material-symbols-outlined text-[16px]">info</span><span>Demo preview — sample order shown, no live order placed yet</span></span>
 </div>
 <!-- Main Confirmed Headline & Financial Pill Strip -->
 <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
@@ -42,7 +43,7 @@
 <div class="flex flex-wrap items-center gap-space-xs">
 <button class="flex items-center gap-space-xs px-space-md py-2.5 bg-primary text-optical-white rounded font-label-md text-label-md hover:bg-graphite transition-all shadow-sm" type="button" data-ek-action="download" data-ek-download="taxinvoice" data-ek-ref="EK-78420-NB">
 <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
-<span>Clinical Tax Invoice (PDF)</span>
+<span>Download tax invoice summary (.txt)</span>
 </button>
 <button class="flex items-center gap-space-xs px-space-md py-2.5 bg-mpesa-green text-optical-white rounded font-label-md text-label-md hover:opacity-90 transition-all shadow-sm" type="button" data-ek-action="wa-track" data-ek-ref="EK-78420-NB">
 <span class="material-symbols-outlined text-[16px]">chat</span>
@@ -62,11 +63,11 @@
 </div>
 <div class="flex flex-col">
 <div class="flex items-center gap-space-xs">
-<span class="font-title-md text-title-md text-primary">Safaricom M-PESA STK Verified</span>
+<span class="font-title-md text-title-md text-primary">Demo Order — Payment Pending (Till 889211)</span>
 <span class="px-space-xs py-0.5 rounded bg-surface-container-high text-secondary font-label-sm text-[10px]">LIPA NA M-PESA</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant">
-              Receipt No: <strong class="text-on-surface font-label-md">QHK92837L1</strong> • Instant settlement confirmed to Till <strong>889211 (EyeKart Optical Ltd)</strong>
+              Receipt No: <strong class="text-on-surface font-label-md">QHK92837L1</strong> • Demo reference — no payment made; pay at the clinic or via Till <strong>889211 (EyeKart Optical Ltd)</strong>
 </p>
 </div>
 </div>
@@ -108,7 +109,7 @@
 </div>
 <div class="bg-primary/85 backdrop-blur-md px-space-md py-2 rounded text-secondary-fixed font-data-metric text-label-lg shadow-md flex items-center gap-space-xs">
 <span class="material-symbols-outlined text-[16px] text-cyan-accent">timer</span>
-<span>ETA 24 Mins (16:14 EAT)</span>
+<span id="ek-eta">ETA 24 Mins (16:14 EAT)</span>
 </div>
 </div>
 <!-- In-Map Animated Route Simulation Vector -->
@@ -186,7 +187,7 @@
 <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Traceability Log</span>
 <h3 class="font-headline-sm text-headline-sm text-primary">Precision Lens &amp; Courier Milestones</h3>
 </div>
-<span class="px-space-md py-1 bg-surface-container-high text-secondary rounded font-label-sm text-label-sm">
+<span id="ek-stage-pill" class="px-space-md py-1 bg-surface-container-high text-secondary rounded font-label-sm text-label-sm">
               Stage 8 of 10 Active
             </span>
 </div>
@@ -195,29 +196,29 @@
 <!-- Background Spine Line -->
 <div class="absolute left-2.5 top-3 bottom-4 w-0.5 bg-surface-container-high"></div>
 <!-- Stage 1 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="1">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
-<h4 class="font-title-md text-title-md text-primary">Stage 1: Order &amp; M-PESA STK Payment Confirmed</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">14:24 EAT</span>
+<h4 class="font-title-md text-title-md text-primary">Stage 1: Order Confirmed — Payment Pending (Till 889211)</h4>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="1">14:24 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Direct clearance via Safaricom Till 889211. Transaction record verified by Nairobi Treasury node.
+                  Demo order — no payment taken online. Pay at the clinic or via M-PESA Till 889211.
                 </p>
 </div>
 </div>
 <!-- Stage 2 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="2">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 2: Digital Prescription Clearance Passed</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">14:31 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="2">14:31 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Reviewed and certified by <strong>Dr. Farida Maina, OD</strong> (OCK Reg: 0482/2018). Confirmed parameters: OD -4.25 / -0.75 x 95°, OS -3.75 / -0.50 x 85°, Monocular PD: 31.75 / 31.75mm.
@@ -225,14 +226,14 @@
 </div>
 </div>
 <!-- Stage 3 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="3">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 3: German CNC Free-Form Lens Edging</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">14:52 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="3">14:52 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   1.67 MR-7 Mitsui monomer tailored via 5-axis computer-controlled diamond bevel cutter at Westlands Central Lab.
@@ -240,14 +241,14 @@
 </div>
 </div>
 <!-- Stage 4 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="4">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 4: Crizal-Grade Hydrophobic &amp; UV420 Vacuum Coating</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">15:10 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="4">15:10 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Multi-layer dielectric anti-reflective molecular bond with dual oleophobic oil-repellent sealant chamber cured.
@@ -255,14 +256,14 @@
 </div>
 </div>
 <!-- Stage 5 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="5">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 5: Dual Laser Pupillometer Alignment &amp; QA</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">15:25 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="5">15:25 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   28-point clinical inspection passed with 0.00 dioptre prism distortion tolerance. Optical centration locked.
@@ -270,14 +271,14 @@
 </div>
 </div>
 <!-- Stage 6 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="6">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 6: Ultrasonic Cleaning &amp; Hand-Buffing</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">15:35 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="6">15:35 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Pure titanium chassis immersed in 42kHz botanical degreasing bath; manually burnished with high-density microfiber.
@@ -285,14 +286,14 @@
 </div>
 </div>
 <!-- Stage 7 -->
-<div class="relative flex items-start gap-space-md">
+<div class="relative flex items-start gap-space-md" data-ek-stage="7">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center">
 <span class="material-symbols-outlined text-[14px]">check</span>
 </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary">Stage 7: Atelier Casing &amp; Tamper-Evident Security Seal</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">15:42 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="7">15:42 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Placed into magnetic Italian calfskin hard case. Encased with serialized holographic seal <strong>#EK-9921</strong>.
@@ -300,7 +301,7 @@
 </div>
 </div>
 <!-- Stage 8 (CURRENT ACTIVE) -->
-<div class="relative flex items-start gap-space-md p-space-sm rounded bg-surface-container-high/60">
+<div class="relative flex items-start gap-space-md p-space-sm rounded bg-surface-container-high/60" data-ek-stage="8">
 <div class="absolute -left-6 top-1 w-5 h-5 rounded-full bg-primary text-optical-white flex items-center justify-center">
 <span class="w-2.5 h-2.5 rounded-full bg-cyan-accent animate-ping"></span>
 </div>
@@ -308,9 +309,9 @@
 <div class="flex items-baseline justify-between gap-space-xs">
 <div class="flex items-center gap-space-xs">
 <h4 class="font-title-md text-title-md text-primary font-bold">Stage 8: Handed to Dedicated Nairobi Express Rider</h4>
-<span class="px-space-xs py-0.5 rounded bg-cyan-accent text-primary font-label-sm text-[10px] font-bold uppercase">Active</span>
+<span id="ek-active-badge" class="px-space-xs py-0.5 rounded bg-cyan-accent text-primary font-label-sm text-[10px] font-bold uppercase">Active</span>
 </div>
-<span class="font-label-sm text-label-sm text-primary font-bold">15:50 EAT</span>
+<span class="font-label-sm text-label-sm text-primary font-bold" data-ek-stage-time="8">15:50 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface mt-0.5">
                   Rider Juma Kamau departed Westlands Central Lab Hub with climate-controlled suspension case.
@@ -318,14 +319,14 @@
 </div>
 </div>
 <!-- Stage 9 (NEXT) -->
-<div class="relative flex items-start gap-space-md opacity-60">
+<div class="relative flex items-start gap-space-md opacity-60" data-ek-stage="9">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">
                 9
               </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-on-surface">Stage 9: Out for Final Delivery to Riverside Drive</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">Est. 16:14 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="9">Est. 16:14 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Arrival at Riverside Green Suites Security Gatehouse. Immediate SMS &amp; buzzer chime dispatch.
@@ -333,14 +334,14 @@
 </div>
 </div>
 <!-- Stage 10 (FINAL) -->
-<div class="relative flex items-start gap-space-md opacity-60">
+<div class="relative flex items-start gap-space-md opacity-60" data-ek-stage="10">
 <div class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm">
                 10
               </div>
 <div class="flex-1">
 <div class="flex items-baseline justify-between gap-space-xs">
 <h4 class="font-title-md text-title-md text-on-surface">Stage 10: In-Person Custom Fitting &amp; Nose-Pad Adjustment</h4>
-<span class="font-label-sm text-label-sm text-on-surface-variant">Est. 16:20 EAT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" data-ek-stage-time="10">Est. 16:20 EAT</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
                   Complimentary 3-minute ergonomic facial alignment, temple angle tune-up, and patient sign-off.
@@ -531,11 +532,11 @@
 </div>
 </div>
 </section>
-</div></main><footer class="w-full bg-surface-cream text-on-surface pt-space-xl pb-space-lg"><div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin"><div class="bg-optical-white rounded p-space-lg lg:p-space-xl mb-space-xl shadow-[0_1px_3px_rgba(17,20,24,0.04)] flex flex-col lg:flex-row items-center justify-between gap-space-lg"><div class="max-w-xl"><span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Optical Intelligence</span><h3 class="font-headline-md text-headline-md text-primary mt-1">Subscribe to The Nairobi Optical Gazette</h3><p class="font-body-md text-body-md text-on-surface-variant mt-2">Curated ophthalmic breakthroughs, seasonal frame drops from Milan and Tokyo, and priority clinical booking slots in Nairobi.</p></div><div class="w-full lg:w-auto flex flex-col sm:flex-row gap-space-xs"><input class="px-space-md py-3 rounded bg-surface-ivory text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:bg-optical-white min-w-[280px]" placeholder="Enter your personal or clinical email" type="email"/><button class="px-space-lg py-3 rounded bg-primary text-optical-white font-label-lg text-label-lg hover:bg-graphite transition-colors" type="button" data-ek-action="subscribe">Subscribe</button></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl mb-space-xl"><div class="flex flex-col gap-space-sm"><div class="flex items-center gap-space-xs mb-space-xs"><img alt="Brand logo. - Primary color: #111418
+</div></main><footer class="w-full bg-surface-cream text-on-surface pt-space-xl pb-space-lg"><div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin"><div class="bg-optical-white rounded p-space-lg lg:p-space-xl mb-space-xl shadow-[0_1px_3px_rgba(17,20,24,0.04)] flex flex-col lg:flex-row items-center justify-between gap-space-lg"><div class="max-w-xl"><span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Optical Intelligence</span><h3 class="font-headline-md text-headline-md text-primary mt-1">Subscribe to The Nairobi Optical Gazette</h3><p class="font-body-md text-body-md text-on-surface-variant mt-2">Curated ophthalmic breakthroughs, seasonal frame drops from Milan and Tokyo, and priority clinical booking slots in Nairobi.</p></div><div class="w-full lg:w-auto flex flex-col sm:flex-row gap-space-xs"><input class="px-space-md py-3 rounded bg-surface-ivory text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:bg-optical-white min-w-[280px]" placeholder="Enter your personal or clinical email" type="email"/><button class="px-space-lg py-3 rounded bg-primary text-optical-white font-label-lg text-label-lg hover:bg-graphite transition-colors" type="button" data-ek-action="subscribe">Get updates on WhatsApp</button></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl mb-space-xl"><div class="flex flex-col gap-space-sm"><div class="flex items-center gap-space-xs mb-space-xs"><img alt="Brand logo. - Primary color: #111418
 - Font: playfairDisplay
 - Mode: light
 - Roundness: rounded-sm
-" class="h-6 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm text-primary tracking-tight">EYEKART NAIROBI</span></div><p class="font-body-md text-body-md text-on-surface-variant">Pioneering high-precision clinical optometry fused with architectural eyewear craftsmanship across East Africa.</p><div class="mt-space-sm"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Direct Care Hotline</p><p class="font-data-metric text-data-metric text-primary mt-1">+254 700 393 527</p><p class="font-body-sm text-body-sm text-on-surface-variant">Mon – Sat: 8:30 AM – 7:30 PM EAT</p></div></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Nairobi Flagship Clinics</h4><div class="space-y-space-sm text-body-sm font-body-sm text-on-surface-variant"><div><p class="font-label-md text-label-md text-primary">Westlands Square Clinic</p><p>2nd Floor, Ring Rd Parklands • Full Diagnostics</p></div><div><p class="font-label-md text-label-md text-primary">Sarit Centre Atelier</p><p>Ground Floor, New Wing • 3D Precision Lens Lab</p></div><div><p class="font-label-md text-label-md text-primary">The Junction Mall</p><p>1st Floor, Ngong Road • Pediatric &amp; Family Care</p></div><div><p class="font-label-md text-label-md text-primary">Village Market Suite</p><p>Courtyard Level, Limuru Road • Luxury Bespoke Salon</p></div></div></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Clinical Diagnostics</h4><nav class="flex flex-col gap-space-xs font-body-md text-body-md" data-active-classes="text-primary font-bold"><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="book-clinic-test" href="#">Comprehensive Eye Exams</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Digital Retinal Imaging (OCT)</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Pediatric Vision Assessments</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="contact-lenses" href="#">Corneal Topography &amp; Lenses</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Glaucoma Screening Clinic</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="try-on-studio" href="#">Virtual Biometric Fitting</a></nav></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Licensed Accreditations</h4><div class="p-space-md rounded bg-optical-white flex flex-col gap-space-sm shadow-[0_1px_3px_rgba(17,20,24,0.04)]"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-mpesa-green text-[20px]">verified</span><div><p class="font-label-md text-label-md text-primary">Ministry of Health Kenya</p><p class="font-body-sm text-[11px] text-on-surface-variant">Approved Ophthalmic Provider</p></div></div><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[20px]">health_and_safety</span><div><p class="font-label-md text-label-md text-primary">Optometry Council of Kenya</p><p class="font-body-sm text-[11px] text-on-surface-variant">Certified Clinical Practitioners</p></div></div><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-cyan-accent text-[20px]">medical_services</span><div><p class="font-label-md text-label-md text-primary">PPB Kenya License</p><p class="font-body-sm text-[11px] text-on-surface-variant">Pharmacy &amp; Poisons Board Ocular Care</p></div></div></div><div class="mt-space-xs p-space-sm rounded bg-surface-ivory"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase">M-PESA Buy Goods Till</p><p class="font-data-metric text-data-metric text-mpesa-green">889211</p><p class="font-body-sm text-[11px] text-on-surface-variant">EyeKart Optical Kenya Ltd</p></div></div></div><div class="pt-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md"><div class="flex flex-col sm:flex-row items-center gap-space-md text-body-sm font-body-sm text-on-surface-variant"><p>© 2025 EyeKart Kenya Ltd. All optical rights reserved.</p><div class="flex items-center gap-space-md"><a class="hover:text-on-surface transition-colors" data-path="privacy-policy" href="#">Privacy &amp; Patient Records</a><a class="hover:text-on-surface transition-colors" data-path="terms-conditions" href="#">Prescription Warranty</a><a class="hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Store Locator</a></div></div><div class="flex items-center gap-space-md font-label-sm text-label-sm text-on-surface-variant"><span class="px-space-sm py-1 rounded bg-optical-white text-mpesa-green font-bold">M-PESA Verified</span><span class="px-space-sm py-1 rounded bg-optical-white text-primary">VISA Verified</span><span class="px-space-sm py-1 rounded bg-optical-white text-primary">Mastercard ID Check</span></div></div></div></footer>
+" class="h-6 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm text-primary tracking-tight">EYEKART NAIROBI</span></div><p class="font-body-md text-body-md text-on-surface-variant">Pioneering high-precision clinical optometry fused with architectural eyewear craftsmanship across East Africa.</p><div class="mt-space-sm"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Direct Care Hotline</p><p class="font-data-metric text-data-metric text-primary mt-1">+254 700 393 527</p><p class="font-body-sm text-body-sm text-on-surface-variant">Mon – Sat: 8:30 AM – 7:30 PM EAT</p></div></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Nairobi Flagship Clinics</h4><div class="space-y-space-sm text-body-sm font-body-sm text-on-surface-variant"><div><p class="font-label-md text-label-md text-primary">Westlands Square Clinic</p><p>2nd Floor, Ring Rd Parklands • Full Diagnostics</p></div><div><p class="font-label-md text-label-md text-primary">Sarit Centre Atelier</p><p>Ground Floor, New Wing • 3D Precision Lens Lab</p></div><div><p class="font-label-md text-label-md text-primary">The Junction Mall</p><p>1st Floor, Ngong Road • Pediatric &amp; Family Care</p></div><div><p class="font-label-md text-label-md text-primary">Village Market Suite</p><p>Courtyard Level, Limuru Road • Luxury Bespoke Salon</p></div></div></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Clinical Diagnostics</h4><nav class="flex flex-col gap-space-xs font-body-md text-body-md" data-active-classes="text-primary font-bold"><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="book-clinic-test" href="#">Comprehensive Eye Exams</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Digital Retinal Imaging (OCT)</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Pediatric Vision Assessments</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="contact-lenses" href="#">Corneal Topography &amp; Lenses</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Glaucoma Screening Clinic</a><a class="text-on-surface-variant hover:text-on-surface transition-colors" data-path="try-on-studio" href="#">Virtual Biometric Fitting</a></nav></div><div class="flex flex-col gap-space-xs"><h4 class="font-title-md text-title-md text-primary mb-space-xs">Licensed Accreditations</h4><div class="p-space-md rounded bg-optical-white flex flex-col gap-space-sm shadow-[0_1px_3px_rgba(17,20,24,0.04)]"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-mpesa-green text-[20px]">verified</span><div><p class="font-label-md text-label-md text-primary">Ministry of Health Kenya</p><p class="font-body-sm text-[11px] text-on-surface-variant">Approved Ophthalmic Provider</p></div></div><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[20px]">health_and_safety</span><div><p class="font-label-md text-label-md text-primary">Optometry Council of Kenya</p><p class="font-body-sm text-[11px] text-on-surface-variant">Certified Clinical Practitioners</p></div></div><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-cyan-accent text-[20px]">medical_services</span><div><p class="font-label-md text-label-md text-primary">PPB Kenya License</p><p class="font-body-sm text-[11px] text-on-surface-variant">Pharmacy &amp; Poisons Board Ocular Care</p></div></div></div><div class="mt-space-xs p-space-sm rounded bg-surface-ivory"><p class="font-label-sm text-label-sm text-on-surface-variant uppercase">M-PESA Buy Goods Till</p><p class="font-data-metric text-data-metric text-mpesa-green">889211</p><p class="font-body-sm text-[11px] text-on-surface-variant">EyeKart Optical Kenya Ltd</p></div></div></div><div class="pt-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md"><div class="flex flex-col sm:flex-row items-center gap-space-md text-body-sm font-body-sm text-on-surface-variant"><p>© 2025 EyeKart Kenya Ltd. All optical rights reserved.</p><div class="flex items-center gap-space-md"><a class="hover:text-on-surface transition-colors" data-path="privacy-policy" href="#">Privacy &amp; Patient Records</a><a class="hover:text-on-surface transition-colors" data-path="warranty-protocol" href="#">Prescription Warranty</a><a class="hover:text-on-surface transition-colors" data-path="clinics-nairobi" href="#">Store Locator</a></div></div><div class="flex items-center gap-space-md font-label-sm text-label-sm text-on-surface-variant"><span class="px-space-sm py-1 rounded bg-optical-white text-mpesa-green font-bold">M-PESA Verified</span><span class="px-space-sm py-1 rounded bg-optical-white text-primary">VISA Verified</span><span class="px-space-sm py-1 rounded bg-optical-white text-primary">Mastercard ID Check</span></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>
@@ -550,4 +551,139 @@
 <script src="/assets/js/eyekart-runtime.js"></script>
 <script src="/assets/js/eyekart-theme.js"></script>
 <script src="/assets/js/eyekart-actions.js"></script>
+<!-- Live order tracker (demo): ETA + timeline stages are computed from the
+     stored order's creation time and tick down as time passes. When no order
+     is stored, the hardcoded sample values above stay as a labelled demo. -->
+<script>
+(function () {
+  'use strict';
+  var STAGES = 10;
+
+  function fmtTime(ms) {
+    try {
+      return new Date(ms).toLocaleTimeString('en-KE', { timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch (e) { return ''; }
+  }
+  function fmtDay(ms) {
+    try {
+      return new Date(ms).toLocaleDateString('en-KE', { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short' });
+    } catch (e) { return ''; }
+  }
+  function isTodayNairobi(ms) {
+    return fmtDay(ms) === fmtDay(Date.now());
+  }
+  function readOrder() {
+    try {
+      if (window.EyeKartStore && EyeKartStore.state && Array.isArray(EyeKartStore.state.orders) && EyeKartStore.state.orders[0]) {
+        return EyeKartStore.state.orders[0];
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      var raw = localStorage.getItem('eyekart_store_state_v1_1');
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s && Array.isArray(s.orders) && s.orders[0]) return s.orders[0];
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  var etaEl = document.getElementById('ek-eta');
+  var pillEl = document.getElementById('ek-stage-pill');
+  var placedEl = document.getElementById('ek-placed');
+  var handoverEl = document.getElementById('ek-handover');
+  var demoNote = document.getElementById('ek-demo-note');
+  var order = readOrder();
+
+  // No stored order: keep the hardcoded sample values and leave the
+  // "Demo preview" note visible so they are not mistaken for a live order.
+  if (!order) return;
+  if (demoNote) demoNote.style.display = 'none';
+
+  var created = Date.parse(order.date) || Date.now();
+  // Demo journey length: the order's own ETA when the store recorded one,
+  // otherwise 45 minutes (the store's frame-only default).
+  var totalMin = (order.tracking && order.tracking.etaMinutes) || 45;
+  var totalMs = totalMin * 60000;
+  var stageRows = Array.prototype.slice.call(document.querySelectorAll('[data-ek-stage]'));
+
+  function stageTime(n) { return created + ((n - 1) / STAGES) * totalMs; }
+
+  function setRowState(row, n, current, delivered) {
+    var icon = row.querySelector('div.absolute.-left-6');
+    var timeEl = row.querySelector('[data-ek-stage-time]');
+    var h4 = row.querySelector('h4');
+    var badge = document.getElementById('ek-active-badge');
+    var done = delivered || n < current;
+    if (done) {
+      row.classList.remove('opacity-60', 'p-space-sm', 'rounded', 'bg-surface-container-high/60');
+      if (icon) {
+        icon.className = 'absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-secondary text-optical-white flex items-center justify-center';
+        icon.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span>';
+      }
+      if (timeEl) timeEl.textContent = fmtTime(stageTime(n)) + ' EAT';
+      if (delivered && n === STAGES && badge) {
+        badge.textContent = 'Delivered';
+        if (h4 && h4.parentNode && badge.parentNode !== h4.parentNode) h4.parentNode.appendChild(badge);
+      }
+    } else if (n === current) {
+      row.classList.remove('opacity-60');
+      row.classList.add('p-space-sm', 'rounded', 'bg-surface-container-high/60');
+      if (icon) {
+        icon.className = 'absolute -left-6 top-1 w-5 h-5 rounded-full bg-primary text-optical-white flex items-center justify-center';
+        icon.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-cyan-accent animate-ping"></span>';
+      }
+      if (timeEl) timeEl.textContent = fmtTime(stageTime(n)) + ' EAT';
+      if (badge) {
+        badge.textContent = delivered ? 'Delivered' : 'Active';
+        if (h4 && h4.parentNode && badge.parentNode !== h4.parentNode) h4.parentNode.appendChild(badge);
+      }
+    } else {
+      row.classList.remove('p-space-sm', 'rounded', 'bg-surface-container-high/60');
+      row.classList.add('opacity-60');
+      if (icon) {
+        icon.className = 'absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm';
+        icon.textContent = String(n);
+      }
+      if (timeEl) timeEl.textContent = 'Est. ' + fmtTime(stageTime(n)) + ' EAT';
+    }
+  }
+
+  function tick() {
+    var now = Date.now();
+    var elapsed = Math.max(0, now - created);
+    var delivered = elapsed >= totalMs;
+    var remainingMin = Math.max(0, Math.ceil((totalMs - elapsed) / 60000));
+    var frac = Math.min(1, elapsed / totalMs);
+    var current = delivered ? STAGES : Math.min(STAGES, Math.floor(frac * STAGES) + 1);
+
+    if (etaEl) {
+      if (delivered) etaEl.textContent = 'Delivered — handed over at ' + fmtTime(created + totalMs) + ' EAT';
+      else if (remainingMin <= 1) etaEl.textContent = 'Arriving now';
+      else etaEl.textContent = 'ETA ' + remainingMin + ' Mins (' + fmtTime(now + remainingMin * 60000) + ' EAT)';
+    }
+    if (pillEl) {
+      pillEl.textContent = delivered ? 'Stage 10 of 10 — Delivered' : 'Stage ' + current + ' of 10 Active';
+    }
+    if (placedEl) {
+      placedEl.textContent = isTodayNairobi(created)
+        ? 'Placed Today at ' + fmtTime(created) + ' EAT'
+        : 'Placed ' + fmtDay(created) + ' at ' + fmtTime(created) + ' EAT';
+    }
+    if (handoverEl) {
+      var handover = created + totalMs;
+      handoverEl.textContent = isTodayNairobi(handover)
+        ? 'Guaranteed Doorstep Handover: Today by ' + fmtTime(handover) + ' EAT'
+        : 'Guaranteed Doorstep Handover: by ' + fmtDay(handover) + ' ' + fmtTime(handover) + ' EAT';
+    }
+    stageRows.forEach(function (row) {
+      var n = parseInt(row.getAttribute('data-ek-stage'), 10);
+      if (n) setRowState(row, n, current, delivered);
+    });
+  }
+
+  tick();
+  setInterval(tick, 30000);
+})();
+</script>
 </body></html>

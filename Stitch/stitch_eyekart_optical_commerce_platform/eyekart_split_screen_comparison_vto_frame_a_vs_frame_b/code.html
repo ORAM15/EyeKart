@@ -163,11 +163,11 @@
 </div>
 <!-- Studio View Modes -->
 <div class="flex items-center bg-surface-container-highest p-1 rounded-lg">
-<button class="px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-label-sm text-label-sm font-bold flex items-center gap-1" type="button" data-ek-action="view-mode" data-ek-mode="split">
+<button class="px-2.5 py-1 rounded bg-surface-container-lowest text-primary shadow-sm font-label-sm text-label-sm font-bold flex items-center gap-1" type="button" id="btn-split" data-ek-action="view-mode" data-ek-mode="split">
 <span class="material-symbols-outlined text-[16px]">splitscreen</span>
 <span>Split A/B</span>
 </button>
-<button class="px-2.5 py-1 text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex items-center gap-1 transition-colors" type="button" data-ek-action="view-mode" data-ek-mode="fade">
+<button class="px-2.5 py-1 text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex items-center gap-1 transition-colors" type="button" id="btn-fade" data-ek-action="view-mode" data-ek-mode="fade">
 <span class="material-symbols-outlined text-[16px]">layers</span>
 <span>Fade</span>
 </button>
@@ -520,17 +520,17 @@
 <h3 class="font-headline-sm text-headline-sm text-primary font-bold">Swap Frame B with Trending Nairobi Silhouettes</h3>
 </div>
 <div class="flex items-center gap-2">
-<button class="p-2 rounded bg-surface-container-high text-on-surface hover:bg-graphite hover:text-on-primary transition-colors" title="Scroll Previous" type="button" data-ek-action="scroll-tray" data-ek-dir="prev">
+<button class="p-2 rounded bg-surface-container-high text-on-surface hover:bg-graphite hover:text-on-primary transition-colors" title="Scroll Previous" type="button" data-ek-action="scroll-tray" data-ek-dir="prev" data-ek-tray="ek-frame-tray">
 <span class="material-symbols-outlined text-[18px]">chevron_left</span>
 </button>
-<button class="p-2 rounded bg-surface-container-high text-on-surface hover:bg-graphite hover:text-on-primary transition-colors" title="Scroll Next" type="button" data-ek-action="scroll-tray" data-ek-dir="next">
+<button class="p-2 rounded bg-surface-container-high text-on-surface hover:bg-graphite hover:text-on-primary transition-colors" title="Scroll Next" type="button" data-ek-action="scroll-tray" data-ek-dir="next" data-ek-tray="ek-frame-tray">
 <span class="material-symbols-outlined text-[18px]">chevron_right</span>
 </button>
 </div>
 </div>
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+<div id="ek-frame-tray" class="flex gap-4 overflow-x-auto pb-2 snap-x">
 <!-- Frame 1 -->
-<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer">
+<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer shrink-0 w-80 snap-start" data-ek-action="tray-swap">
 <div class="flex items-start justify-between mb-2">
 <span class="px-2 py-0.5 rounded bg-surface-container font-label-sm text-[10px] text-on-surface">Geometric</span>
 <span class="text-mpesa-green font-label-sm text-[10px] font-bold">96% Fit</span>
@@ -550,7 +550,7 @@
 </div>
 </div>
 <!-- Frame 2 -->
-<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer">
+<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer shrink-0 w-80 snap-start" data-ek-action="tray-swap">
 <div class="flex items-start justify-between mb-2">
 <span class="px-2 py-0.5 rounded bg-surface-container font-label-sm text-[10px] text-on-surface">Soft Round</span>
 <span class="text-mpesa-green font-label-sm text-[10px] font-bold">92% Fit</span>
@@ -563,14 +563,14 @@
 <p class="font-body-sm text-body-sm text-outline">48-21-140mm • Nairobi Savannah Tortoise</p>
 <div class="flex items-center justify-between mt-3 pt-2">
 <span class="font-data-metric text-data-metric text-primary">KSh 11,200</span>
-<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap">
+<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap" data-ek-sku="EK-102">
               Swap In
             </button>
 </div>
 </div>
 </div>
 <!-- Frame 3 -->
-<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer">
+<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer shrink-0 w-80 snap-start" data-ek-action="tray-swap">
 <div class="flex items-start justify-between mb-2">
 <span class="px-2 py-0.5 rounded bg-surface-container font-label-sm text-[10px] text-on-surface">Clubmaster</span>
 <span class="text-mpesa-green font-label-sm text-[10px] font-bold">97% Fit</span>
@@ -583,14 +583,14 @@
 <p class="font-body-sm text-body-sm text-outline">52-19-145mm • Espresso &amp; Gold</p>
 <div class="flex items-center justify-between mt-3 pt-2">
 <span class="font-data-metric text-data-metric text-primary">KSh 14,500</span>
-<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap">
+<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap" data-ek-sku="EK-505">
               Swap In
             </button>
 </div>
 </div>
 </div>
 <!-- Frame 4 -->
-<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer">
+<div class="p-4 rounded-xl bg-surface-container-lowest hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer shrink-0 w-80 snap-start" data-ek-action="tray-swap">
 <div class="flex items-start justify-between mb-2">
 <span class="px-2 py-0.5 rounded bg-surface-container font-label-sm text-[10px] text-on-surface">Modern Square</span>
 <span class="text-mpesa-green font-label-sm text-[10px] font-bold">94% Fit</span>
@@ -603,7 +603,7 @@
 <p class="font-body-sm text-body-sm text-outline">53-18-145mm • Piano Jet Black</p>
 <div class="flex items-center justify-between mt-3 pt-2">
 <span class="font-data-metric text-data-metric text-primary">KSh 13,200</span>
-<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap">
+<button class="px-2.5 py-1 rounded bg-secondary/10 hover:bg-secondary hover:text-on-primary text-secondary font-label-sm text-label-sm font-bold transition-colors" type="button" data-ek-action="tray-swap" data-ek-sku="EK-420">
               Swap In
             </button>
 </div>
@@ -632,7 +632,7 @@
 <!-- Action Button Group -->
 <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
 <!-- Add Both to Try-On Box -->
-<button class="px-4 py-2.5 rounded bg-surface-container-high hover:bg-surface-container-highest text-primary font-label-lg text-label-lg font-bold transition-colors flex items-center gap-2" type="button" data-ek-action="homebox">
+<button class="px-4 py-2.5 rounded bg-surface-container-high hover:bg-surface-container-highest text-primary font-label-lg text-label-lg font-bold transition-colors flex items-center gap-2" type="button" data-ek-action="homebox" data-ek-sku="EK-902,EK-804">
 <span class="material-symbols-outlined text-[18px]">inventory_2</span>
 <span>Add Both to Home Box (2/4)</span>
 </button>
@@ -662,7 +662,7 @@
       }
     });
   }
-</script></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="contact-lenses" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Warranty Protocol</a></div></div></div></footer>
+</script></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="contact-lenses" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>

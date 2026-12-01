@@ -25,6 +25,9 @@
       this.faceLandmarker = null;
       this.isModelLoaded = false;
       this.modelLoading = false;
+      // PD measurement state (PD calibration page only)
+      this._pdMeasuring = false;
+      this._pdStream = null;
       this.lastVideoTime = -1;
       this.lastInferenceTime = 0;
       this.animFrameId = null;
@@ -80,6 +83,12 @@
       if (!hasUrlSku && global.EyeKartStore) {
         this.activeSku = global.EyeKartStore.getSelectedSku() || 'EK-902';
       }
+      // If a measured PD was saved earlier (PD calibration page), use it
+      // instead of the 63.5 mm default estimate.
+      if (global.EyeKartStore && typeof global.EyeKartStore.getMeasuredPD === 'function') {
+        const measured = global.EyeKartStore.getMeasuredPD();
+        if (measured && measured.pd) this.calibratedPd = measured.pd;
+      }
       if (!activeVariant && global.EyeKartStore) {
         activeVariant = global.EyeKartStore.getActiveVariant();
       }
@@ -111,8 +120,18 @@
       // Sync initial right-hand product panel to match selected SKU
       this._updateProductPanel(this.activeSku);
 
-      // 4. Start Camera feed immediately
-      this.startCamera();
+      // 4. Start Camera feed immediately — ONLY when this page actually
+      // has a camera viewport stage/video element. The mobile, split-A/B
+      // and PD pages have no viewport: requesting a camera there would
+      // prompt for permission and hold a stream nobody can see.
+      // (EyeKart click audit 2026-12-01, §3 engine finding 1.)
+      const hasViewport = !!document.querySelector(DOM.viewportStage || '#vtoViewportStage');
+      this._hasViewport = hasViewport;
+      if (hasViewport) {
+        this.startCamera();
+      } else {
+        this.cameraStatus = 'IDLE';
+      }
 
       // 5. Lazy-load MediaPipe Face Landmarker runtime in background
       this._initMediaPipe().catch(err => {
@@ -754,6 +773,12 @@
 
       const activateBare = () => {
         this.isBareFaceActive = true;
+        // Real behaviour (audit 2026-12-01 §3.5): hide the eyewear overlay
+        // canvas itself while held, so the frames genuinely disappear —
+        // not just a dimming scrim over the top of them. _processFrame
+        // also skips drawing while this flag is set; hiding the canvas
+        // covers the case where the render loop is stalled.
+        if (this.overlayCanvas) this.overlayCanvas.style.visibility = 'hidden';
         if (bareFaceNotice) {
           bareFaceNotice.classList.remove('hidden');
           bareFaceNotice.classList.add('flex');
@@ -761,6 +786,7 @@
       };
       const deactivateBare = () => {
         this.isBareFaceActive = false;
+        if (this.overlayCanvas) this.overlayCanvas.style.visibility = '';
         if (bareFaceNotice) {
           bareFaceNotice.classList.add('hidden');
           bareFaceNotice.classList.remove('flex');
@@ -1042,17 +1068,235 @@
     }
 
     _bindBiometricCalibrator(dom) {
-      const calibBtns = document.querySelectorAll('#toggleCalibrationHelp, [data-action="pd-calibration"]');
-      calibBtns.forEach(btn => {
-        if (btn.__eyekart_bound) return;
-        btn.__eyekart_bound = true;
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          if (global.EyeKartStore) {
-            global.EyeKartStore.showToast(`Calibrated Fitting PD: ~${this.calibratedPd} mm (Non-clinical optical estimate)`, 'info');
-          }
-        });
+      // Deliberately a no-op since 2026-12-01 (click audit §3, VTO-LIVE
+      // L146): the old binding toasted a PD value (~63.5 mm) that was
+      // never measured. The Measurement Protocol Info button now navigates
+      // to the real PD measurement page via data-path="vto-calibration"
+      // (router), and this engine must never state a PD that was not
+      // measured. Kept as an empty method so init() stays unchanged.
+    }
+
+    /* ---------------- PD measurement (PD calibration page) ----------------
+     * Real camera-based pupillary-distance measurement.
+     * How it works: the MediaPipe Face Landmarker (478 points) finds the
+     * centre of each iris (landmarks 468 = right iris centre, 473 = left
+     * iris centre). The distance between the two iris centres, in video
+     * pixels, is the PD in pixels. Pixels are converted to millimetres
+     * using the wearer's own iris diameter in the SAME frame as the scale
+     * reference: the average human iris is ~11.7 mm across, so
+     *   mm per pixel = 11.7 / measured iris diameter in pixels
+     *   PD (mm)     = iris-centre distance in pixels x mm per pixel
+     * Monocular PDs (OD/OS) are the horizontal distances from each iris
+     * centre to the nasion (landmark 168, the bridge of the nose).
+     * Several frames are sampled over up to ~5 seconds and the median
+     * sample is used, so one bad frame cannot skew the result. This is
+     * a non-clinical estimate, not a clinical measurement.
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Pure measurement math, kept separate from camera handling so it can
+     * be unit-tested with stubbed landmarks. `landmarks` are MediaPipe
+     * normalized coordinates (0..1 of the video frame); `videoWidth` /
+     * `videoHeight` are the frame size in pixels. Returns
+     * { pdMm, odMm, osMm, irisDiameterPx } (all rounded to 0.5 mm / 0.1 px)
+     * or null when the landmarks are unusable (no face, iris too small to
+     * trust as a scale, or a result outside the plausible human range).
+     */
+    computePdFromLandmarks(landmarks, videoWidth, videoHeight) {
+      if (!landmarks || landmarks.length < 478 || !videoWidth || !videoHeight) return null;
+      const px = (i) => {
+        const p = landmarks[i];
+        if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return null;
+        return { x: p.x * videoWidth, y: p.y * videoHeight };
+      };
+      const dist = (a, b) => (a && b) ? Math.hypot(a.x - b.x, a.y - b.y) : NaN;
+      const rightCentre = px(468); // right iris centre
+      const leftCentre = px(473); // left iris centre
+      const nasion = px(168); // bridge of the nose (monocular-PD midline)
+      if (!rightCentre || !leftCentre || !nasion) return null;
+      // Iris diameters: right iris boundary 469-472, left iris 474-477.
+      // Each diameter is the mean of its horizontal and vertical spans,
+      // so the scale does not depend on which pair is horizontal.
+      const rightIris = (dist(px(469), px(471)) + dist(px(470), px(472))) / 2;
+      const leftIris = (dist(px(474), px(476)) + dist(px(475), px(477))) / 2;
+      const irisPx = (rightIris + leftIris) / 2;
+      if (!irisPx || !(irisPx >= 4) || Number.isNaN(irisPx)) return null;
+      const mmPerPx = 11.7 / irisPx; // average human iris diameter = 11.7 mm
+      const pdMm = dist(rightCentre, leftCentre) * mmPerPx;
+      const odMm = Math.abs(rightCentre.x - nasion.x) * mmPerPx;
+      const osMm = Math.abs(leftCentre.x - nasion.x) * mmPerPx;
+      // Plausibility guard: reject frames where the face is too far, too
+      // close, turned away, or the landmarks are garbage.
+      if (!(pdMm >= 45 && pdMm <= 85)) return null;
+      if (!(odMm >= 20 && odMm <= 45 && osMm >= 20 && osMm <= 45)) return null;
+      const roundHalf = (v) => Math.round(v * 2) / 2;
+      return {
+        pdMm: roundHalf(pdMm),
+        odMm: roundHalf(odMm),
+        osMm: roundHalf(osMm),
+        irisDiameterPx: Math.round(irisPx * 10) / 10
+      };
+    }
+
+    _waitForPdVideo(video, timeoutMs) {
+      return new Promise((resolve, reject) => {
+        const deadline = Date.now() + (timeoutMs || 8000);
+        const check = () => {
+          if (video.readyState >= 2 && video.videoWidth > 0) return resolve();
+          if (Date.now() > deadline) return reject(new Error('Camera video did not start'));
+          setTimeout(check, 100);
+        };
+        check();
       });
+    }
+
+    _stopPdStream() {
+      if (this._pdStream) {
+        this._pdStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+        this._pdStream = null;
+      }
+    }
+
+    /**
+     * Run a real PD measurement on the PD calibration page. Called from
+     * the page's "Dual AI Iris Calibrator" tab and its "Start iris scan"
+     * button. Shows a live "measuring…" state, then writes the measured
+     * PD into the page and the store. On ANY failure — camera denied,
+     * no camera, MediaPipe failed to load, or no clear view of both eyes
+     * — it stops the camera, restores the portrait, and falls back to the
+     * manual-entry form, leaving the 63.5 mm labelled as an estimate
+     * ("Estimate — not measured"). It never reports a made-up PD.
+     */
+    async startPdMeasurement() {
+      if (this._pdMeasuring) return;
+      if (typeof document === 'undefined') return;
+      const video = document.getElementById('pdCameraFeed');
+      const portrait = document.getElementById('pdPortraitImg');
+      if (!video) {
+        // Not on the PD page (or the page has no camera view): do nothing.
+        return;
+      }
+      this._pdMeasuring = true;
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      try {
+        setText('pdScanStatusTitle', 'Measuring your PD…');
+        setText('pdScanStatusText', 'Starting the camera — look straight at the camera and hold still.');
+        await this._initMediaPipe();
+        // _initMediaPipe() returns at once if a load is already in
+        // progress (started by init()); wait for that load to finish.
+        let waitedMs = 0;
+        while (!this.faceLandmarker && this.modelLoading && waitedMs < 20000) {
+          await new Promise(r => setTimeout(r, 250));
+          waitedMs += 250;
+        }
+        if (!this.faceLandmarker) throw new Error('Face landmark model did not load');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Camera is not available in this browser');
+        }
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+          });
+        } catch (constraintErr) {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
+        this._pdStream = stream;
+        video.srcObject = stream;
+        if (portrait) portrait.classList.add('hidden');
+        video.classList.remove('hidden');
+        try { await video.play(); } catch (playErr) { /* autoplay policy: stream still runs muted */ }
+        await this._waitForPdVideo(video);
+
+        setText('pdScanStatusText', 'Hold still and look straight at the camera — measuring both eyes…');
+        const samples = [];
+        const startedAt = performance.now();
+        while (performance.now() - startedAt < 5000 && samples.length < 12) {
+          await new Promise(r => setTimeout(r, 120));
+          if (!video.videoWidth) continue;
+          try {
+            const results = this.faceLandmarker.detectForVideo(video, performance.now());
+            const m = (results && results.faceLandmarks && results.faceLandmarks[0])
+              ? this.computePdFromLandmarks(results.faceLandmarks[0], video.videoWidth, video.videoHeight)
+              : null;
+            if (m) samples.push(m);
+          } catch (inferErr) { /* transient frame drop — keep sampling */ }
+        }
+        this._stopPdStream();
+        video.classList.add('hidden');
+        video.srcObject = null;
+        if (portrait) portrait.classList.remove('hidden');
+        if (samples.length < 5) {
+          throw new Error('Could not get a clear view of both eyes. Try again in brighter light, facing the camera, with glasses off.');
+        }
+        samples.sort((a, b) => a.pdMm - b.pdMm);
+        const median = samples[Math.floor(samples.length / 2)];
+        this._applyMeasuredPd(median);
+        setText('pdScanStatusTitle', 'PD measured');
+        setText('pdScanStatusText', 'Measured ' + median.pdMm.toFixed(1) + ' mm from your camera, using your iris size as the scale. This is a non-clinical estimate — confirm it with an optometrist before ordering prescription lenses.');
+      } catch (err) {
+        this._stopPdStream();
+        video.classList.add('hidden');
+        try { video.srcObject = null; } catch (e) {}
+        if (portrait) portrait.classList.remove('hidden');
+        const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+        setText('pdScanStatusTitle', 'Camera measurement unavailable');
+        setText('pdScanStatusText', (denied
+          ? 'Camera access was denied, so no measurement ran. '
+          : 'Camera measurement could not run (' + (err && err.message ? err.message : 'unknown error') + '). ')
+          + 'Enter your PD by hand below — the 63.5 mm shown is an estimate, not a measurement.');
+        this._showManualPdFallback();
+        console.info('[EyeKart VTO] PD measurement unavailable:', err && (err.name || err.message));
+      } finally {
+        this._pdMeasuring = false;
+      }
+    }
+
+    // Write a measured PD into the page readouts and the store, and flip
+    // every "Estimate — not measured" label to "Measured".
+    _applyMeasuredPd(m) {
+      this.calibratedPd = m.pdMm;
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = String(v);
+      };
+      setText('displayPdTotal', m.pdMm.toFixed(1));
+      setText('pdOdReadout', m.odMm.toFixed(1) + ' mm');
+      setText('pdOsReadout', m.osMm.toFixed(1) + ' mm');
+      setText('pdSvgOdText', 'OD: ' + m.odMm.toFixed(1) + 'mm');
+      setText('pdSvgOsText', 'OS: ' + m.osMm.toFixed(1) + 'mm');
+      setText('pdSvgPdText', 'PD ' + m.pdMm.toFixed(1) + ' mm');
+      setText('pdFloorText', 'Total PD: ' + m.pdMm.toFixed(1) + ' mm — measured');
+      setText('pdFloorBadge', 'Measured');
+      setText('pdConfidenceBadge', 'Measured');
+      setText('pdMeasureState', 'Measured from camera');
+      setVal('binocularPdInput', m.pdMm.toFixed(1));
+      setVal('odInput', m.odMm.toFixed(1));
+      setVal('osInput', m.osMm.toFixed(1));
+      if (global.EyeKartStore && typeof global.EyeKartStore.saveMeasuredPD === 'function') {
+        global.EyeKartStore.saveMeasuredPD(m.pdMm, m.odMm, m.osMm);
+      }
+      if (global.EyeKartStore) {
+        global.EyeKartStore.showToast('PD measured: ' + m.pdMm.toFixed(1) + ' mm (OD ' + m.odMm.toFixed(1) + ' / OS ' + m.osMm.toFixed(1) + ')', 'straighten');
+      }
+    }
+
+    // Camera/measurement unavailable: show the manual-entry form (which
+    // already works) and keep the 63.5 mm labelled as an estimate.
+    _showManualPdFallback() {
+      if (typeof window !== 'undefined' && typeof window.switchMode === 'function') {
+        try { window.switchMode('manual'); } catch (e) {}
+      } else {
+        const manualBox = document.getElementById('manualPdBox');
+        if (manualBox) manualBox.classList.remove('hidden');
+      }
     }
 
     _bindActionButtons(dom) {

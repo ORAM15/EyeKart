@@ -27,6 +27,11 @@
       od: { sph: "0.00", cyl: "0.00", axis: "0", add: "0.00" },
       os: { sph: "0.00", cyl: "0.00", axis: "0", add: "0.00" },
       pd: 63,
+      // Measured PD (camera iris measurement on the PD calibration page).
+      // null until a real measurement runs; 63 above stays the default
+      // estimate and must never be presented as measured.
+      measuredPd: null,
+      pdSource: 'estimate', // 'estimate' | 'manual' | 'measured'
       verified: false
     },
     lensConfig: {
@@ -81,6 +86,8 @@
             od: this.state.prescription?.od || {},
             os: this.state.prescription?.os || {},
             pd: this.state.prescription?.pd || 63,
+            measuredPd: this.state.prescription?.measuredPd || null,
+            pdSource: this.state.prescription?.pdSource || 'estimate',
             verified: this.state.prescription?.verificationStatus === 'OPTOMETRIST_VERIFIED'
           },
           appointments: this.state.appointments || [],
@@ -140,6 +147,38 @@
       if (!clean) return;
       this.state.activeVariant = clean;
       this.notify('activeVariant');
+    }
+
+    // --- Measured PD (camera iris measurement, PD calibration page) ---
+    // No suitable method existed, so this is the one new store method.
+    // Saves a genuinely measured PD (total + monocular OD/OS) and marks
+    // it as 'measured'; the default 63 mm estimate must never be saved
+    // through here. Returns the saved record, or null for bad input.
+    saveMeasuredPD(pd, od, os) {
+      const total = Number(pd);
+      if (!Number.isFinite(total) || total < 45 || total > 85) return null;
+      if (!this.state.prescription) this.state.prescription = {};
+      const clean = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 20 && n <= 45 ? Math.round(n * 2) / 2 : null;
+      };
+      this.state.prescription.pd = Math.round(total * 2) / 2;
+      this.state.prescription.measuredPd = {
+        pd: Math.round(total * 2) / 2,
+        od: clean(od),
+        os: clean(os),
+        measuredAt: new Date().toISOString()
+      };
+      this.state.prescription.pdSource = 'measured';
+      this.notify('prescription');
+      return this.state.prescription.measuredPd;
+    }
+
+    // Returns the last genuinely measured PD record, or null when no
+    // real measurement has ever run (the 63 mm default is NOT a
+    // measurement and is never returned here).
+    getMeasuredPD() {
+      return (this.state.prescription && this.state.prescription.measuredPd) || null;
     }
 
     // --- Cart Management ---

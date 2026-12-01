@@ -172,7 +172,7 @@
 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-mpesa-green opacity-75"></span>
 <span class="relative inline-flex rounded-full h-3 w-3 bg-mpesa-green"></span>
 </span>
-<span class="font-label-md text-label-md text-on-surface font-bold">STK Push Dispatched</span>
+<span class="font-label-md text-label-md text-on-surface font-bold">Demo — No STK Push Sent</span>
 </div>
 <div class="flex items-center gap-1 text-on-surface-variant">
 <span class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
@@ -186,7 +186,7 @@
 <span class="font-label-sm text-[10px] text-outline-variant font-mono">SIM 1</span>
 </div>
 <p class="font-body-sm text-[12px] leading-relaxed text-on-primary">
-          Do you want to pay <span class="font-bold text-mpesa-green">KES 23,000</span> to <span class="font-bold">EYEKART OPTICAL LTD</span> Till <span class="font-bold">889211</span>?
+          Demo preview — no payment requested. To pay <span class="font-bold text-mpesa-green">KES 23,000</span> to <span class="font-bold">EYEKART OPTICAL LTD</span>, use M-PESA Till <span class="font-bold">889211</span> at the clinic.
         </p>
 <!-- PIN Field Simulator -->
 <div class="flex flex-col items-center gap-1.5 py-1">
@@ -209,7 +209,7 @@
 <span class="text-on-surface-variant">Didn't see the prompt?</span>
 <button class="text-mpesa-green font-bold hover:underline flex items-center gap-0.5" type="button" data-ek-action="pay-pending">
 <span class="material-symbols-outlined text-[14px]">replay</span>
-            Resend STK Push
+            Save pending order
           </button>
 </div>
 <div class="bg-surface-container-lowest p-2 rounded text-[11px] text-on-surface-variant flex items-center justify-between">
@@ -221,9 +221,7 @@
 <!-- Main Payment Verification CTA -->
 <div class="flex flex-col gap-space-xs">
 <button class="w-full h-12 bg-primary hover:bg-graphite text-on-primary rounded-lg font-label-lg text-label-lg flex items-center justify-center gap-2 active:scale-[0.99] transition-all shadow-md" type="button" data-ek-action="pay-pending">
-<span>I Have Entered My PIN</span>
-<span class="text-outline-variant">•</span>
-<span class="text-mpesa-green font-bold">KSh 23,000</span>
+<span>Save pending order</span>
 </button>
 <button class="w-full py-2 text-center font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()" type="button">
         Cancel &amp; Return to Bag
@@ -268,26 +266,7 @@
 </a>
 </div>
 </div>
-<!-- Inline Countdown Timer Script -->
-<script>
-  (function() {
-    let duration = 102; // 1 minute 42 seconds
-    const timerDisplay = document.getElementById('countdownTimer');
-    if (!timerDisplay) return;
-    
-    const interval = setInterval(() => {
-      if (duration <= 0) {
-        clearInterval(interval);
-        timerDisplay.textContent = '00:00';
-        return;
-      }
-      duration--;
-      const minutes = String(Math.floor(duration / 60)).padStart(2, '0');
-      const seconds = String(duration % 60).padStart(2, '0');
-      timerDisplay.textContent = `${minutes}:${seconds}`;
-    }, 1000);
-  })();
-</script></main><footer class="w-full bg-surface-container-lowest/90 backdrop-blur-xl px-margin-mobile py-space-md shadow-[0_-2px_12px_rgba(0,0,0,0.03)] pb-safe mt-auto"><div class="max-w-md mx-auto flex flex-col gap-space-xs"><div class="flex items-center justify-center gap-space-sm text-on-surface-variant"><span class="material-symbols-outlined text-mpesa-green text-[16px]">lock</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">256-Bit Encrypted Optical Checkout</span></div><div class="flex items-center justify-center gap-space-md"><div class="flex items-center gap-1"><span class="material-symbols-outlined text-mpesa-green text-[14px]">check_circle</span><span class="font-label-sm text-label-sm text-on-surface-variant">M-PESA Express</span></div><span class="text-outline-variant font-label-sm">•</span><div class="flex items-center gap-1"><span class="material-symbols-outlined text-secondary text-[14px]">shield</span><span class="font-label-sm text-label-sm text-on-surface-variant">Board of Optometry Kenya</span></div></div></div></footer>
+<!-- Countdown is ticked by EyeKartMPESA in /assets/js/mpesa-service.js (single timer for #countdownTimer). --></main><footer class="w-full bg-surface-container-lowest/90 backdrop-blur-xl px-margin-mobile py-space-md shadow-[0_-2px_12px_rgba(0,0,0,0.03)] pb-safe mt-auto"><div class="max-w-md mx-auto flex flex-col gap-space-xs"><div class="flex items-center justify-center gap-space-sm text-on-surface-variant"><span class="material-symbols-outlined text-mpesa-green text-[16px]">lock</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">256-Bit Encrypted Optical Checkout</span></div><div class="flex items-center justify-center gap-space-md"><div class="flex items-center gap-1"><span class="material-symbols-outlined text-mpesa-green text-[14px]">check_circle</span><span class="font-label-sm text-label-sm text-on-surface-variant">M-PESA Express</span></div><span class="text-outline-variant font-label-sm">•</span><div class="flex items-center gap-1"><span class="material-symbols-outlined text-secondary text-[14px]">shield</span><span class="font-label-sm text-label-sm text-on-surface-variant">Board of Optometry Kenya</span></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>

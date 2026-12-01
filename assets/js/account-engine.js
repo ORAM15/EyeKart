@@ -27,6 +27,12 @@
           this.activeTab = 'scans';
         } else if (tabParam === 'tryon') {
           this.activeTab = 'tryon';
+        } else if (tabParam === 'privacy') {
+          this.activeTab = 'privacy';
+        } else if (tabParam === 'terms') {
+          this.activeTab = 'terms';
+        } else if (tabParam === 'warranty') {
+          this.activeTab = 'warranty';
         }
       }
 
@@ -57,6 +63,9 @@
           if (this.activeTab === 'prescriptions') {
             this._renderPrescriptionsTab();
           }
+          if (this.activeTab === 'scans') {
+            this._renderScansTab();
+          }
         });
       }
     }
@@ -67,7 +76,10 @@
         { label: 'Clinical Prescriptions', key: 'prescriptions' },
         { label: 'Biometric 3D Scans', key: 'scans' },
         { label: 'Home Try-On Trial', key: 'tryon' },
-        { label: 'Saved Frames', key: 'wishlist' }
+        { label: 'Saved Frames', key: 'wishlist' },
+        { label: 'Privacy & Patient Records', key: 'privacy' },
+        { label: 'Terms & Clinical Disclaimers', key: 'terms' },
+        { label: 'Warranty Protocol', key: 'warranty' }
       ];
 
       // Inject Wishlist Tab button if not present in tab bar
@@ -86,8 +98,26 @@
         tabContainer.appendChild(wishlistTabBtn);
       }
 
+      // Inject Privacy / Terms / Warranty tab buttons (footer legal links land
+      // here via ?tab=privacy|terms|warranty) if not present in the tab bar.
+      const legalTabs = [
+        { label: 'Privacy & Patient Records', key: 'privacy', icon: 'privacy_tip' },
+        { label: 'Terms & Clinical Disclaimers', key: 'terms', icon: 'gavel' },
+        { label: 'Warranty Protocol', key: 'warranty', icon: 'verified_user' }
+      ];
+      legalTabs.forEach(legal => {
+        if (tabContainer && !document.getElementById('tab-btn-' + legal.key)) {
+          const legalTabBtn = document.createElement('button');
+          legalTabBtn.id = 'tab-btn-' + legal.key;
+          legalTabBtn.type = 'button';
+          legalTabBtn.className = 'px-5 py-3 rounded-lg bg-optical-white text-on-surface-variant hover:text-primary hover:bg-surface-cream font-label-md text-label-md flex items-center gap-2 shrink-0 transition-all shadow-sm';
+          legalTabBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] text-secondary">' + legal.icon + '</span><span>' + legal.label + '</span>';
+          tabContainer.appendChild(legalTabBtn);
+        }
+      });
+
       const allButtons = Array.from(document.querySelectorAll(dom.tabButtons || 'button'));
-      const tabButtons = allButtons.filter(btn => 
+      const tabButtons = allButtons.filter(btn =>
         tabNames.some(t => btn.textContent.includes(t.label))
       );
 
@@ -133,26 +163,34 @@
     _bindActionButtons(dom) {
       const allButtons = Array.from(document.querySelectorAll(dom.actionButtons || 'button'));
 
-      // Concierge WhatsApp button
-      const waBtn = allButtons.find(b => b.textContent.includes('WhatsApp'));
-      if (waBtn && !waBtn.__eyekart_bound) {
+      // WhatsApp buttons — bind ALL of them, not just the first match, so the
+      // "WhatsApp Dr. Farida Directly" button works too. Dr. Farida gets her
+      // own message; every other WhatsApp button keeps the concierge message.
+      const waBtns = allButtons.filter(b => b.textContent.includes('WhatsApp'));
+      waBtns.forEach(waBtn => {
+        if (waBtn.__eyekart_bound) return;
         waBtn.__eyekart_bound = true;
+        const isFarida = waBtn.textContent.includes('Dr. Farida');
+        const waText = isFarida
+          ? 'Hello%20Dr.%20Farida%2C%20I%20have%20a%20question%20about%20my%20prescription%20and%20frame%20fitting'
+          : 'Hello%20EyeKart%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
         waBtn.addEventListener('click', (e) => {
           e.preventDefault();
-          window.open('https://wa.me/254700393527?text=Hello%20EyeKart%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order', '_blank');
+          window.open('https://wa.me/254700393527?text=' + waText, '_blank');
         });
-      }
+      });
 
-      // Download dossier PDF button
-      const dlBtn = allButtons.find(b => b.textContent.includes('Full Dossier PDF') || b.textContent.includes('Dossier'));
+      // Download dossier summary button — the download is a plain-text summary,
+      // not a PDF, so the toasts say so.
+      const dlBtn = allButtons.find(b => /dossier/i.test(b.textContent));
       if (dlBtn && !dlBtn.__eyekart_bound) {
         dlBtn.__eyekart_bound = true;
         dlBtn.addEventListener('click', (e) => {
           e.preventDefault();
           if (global.EyeKartStore) {
-            global.EyeKartStore.showToast('Preparing full clinical ophthalmic dossier (PDF)...', 'sync');
+            global.EyeKartStore.showToast('Preparing dossier summary (.txt)...', 'sync');
             setTimeout(() => {
-              global.EyeKartStore.showToast('Clinical Dossier downloaded (2.4 MB)', 'download_done');
+              global.EyeKartStore.showToast('Dossier summary downloaded (.txt)', 'download_done');
             }, 1200);
           }
         });
@@ -218,43 +256,399 @@
       const mainCol = document.querySelector('.lg\\:col-span-8');
       if (!mainCol) return;
 
-      let wishlistContainer = document.getElementById('account-wishlist-view');
-      let prescriptionsContainer = document.getElementById('account-prescriptions-view');
+      const viewIds = [
+        'account-wishlist-view',
+        'account-prescriptions-view',
+        'account-scans-view',
+        'account-tryon-view',
+        'account-privacy-view',
+        'account-terms-view',
+        'account-warranty-view'
+      ];
+      const views = {
+        wishlist: { id: 'account-wishlist-view', render: '_renderWishlist' },
+        prescriptions: { id: 'account-prescriptions-view', render: '_renderPrescriptionsTab' },
+        scans: { id: 'account-scans-view', render: '_renderScansTab' },
+        tryon: { id: 'account-tryon-view', render: '_renderTryonTab' },
+        privacy: { id: 'account-privacy-view', render: '_renderPrivacyTab' },
+        terms: { id: 'account-terms-view', render: '_renderTermsTab' },
+        warranty: { id: 'account-warranty-view', render: '_renderWarrantyTab' }
+      };
 
-      if (this.activeTab === 'wishlist') {
-        Array.from(mainCol.children).forEach(child => {
-          if (child.id !== 'account-wishlist-view') child.classList.add('hidden');
-        });
-        if (!wishlistContainer) {
-          wishlistContainer = document.createElement('div');
-          wishlistContainer.id = 'account-wishlist-view';
-          mainCol.appendChild(wishlistContainer);
+      const view = views[this.activeTab];
+      if (view) {
+        // Custom tab view: hide the default Orders sections, show only this view.
+        Array.from(mainCol.children).forEach(child => child.classList.add('hidden'));
+        let container = document.getElementById(view.id);
+        if (!container) {
+          container = document.createElement('div');
+          container.id = view.id;
+          mainCol.appendChild(container);
         }
-        wishlistContainer.classList.remove('hidden');
-        if (prescriptionsContainer) prescriptionsContainer.classList.add('hidden');
-        this._renderWishlist();
-      } else if (this.activeTab === 'prescriptions') {
-        Array.from(mainCol.children).forEach(child => {
-          if (child.id !== 'account-prescriptions-view') child.classList.add('hidden');
-        });
-        if (!prescriptionsContainer) {
-          prescriptionsContainer = document.createElement('div');
-          prescriptionsContainer.id = 'account-prescriptions-view';
-          mainCol.appendChild(prescriptionsContainer);
-        }
-        prescriptionsContainer.classList.remove('hidden');
-        if (wishlistContainer) wishlistContainer.classList.add('hidden');
-        this._renderPrescriptionsTab();
+        container.classList.remove('hidden');
+        this[view.render]();
       } else {
-        // Show default order sections
+        // Orders tab (default): show the page's own order sections, hide every
+        // injected tab view.
         Array.from(mainCol.children).forEach(child => {
-          if (child.id !== 'account-wishlist-view' && child.id !== 'account-prescriptions-view') {
-            child.classList.remove('hidden');
-          }
+          if (viewIds.indexOf(child.id) === -1) child.classList.remove('hidden');
         });
-        if (wishlistContainer) wishlistContainer.classList.add('hidden');
-        if (prescriptionsContainer) prescriptionsContainer.classList.add('hidden');
+        viewIds.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
       }
+    }
+
+    _esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Shared card shell for the info views (privacy / terms / warranty), in the
+    // same dark-theme card style as the wishlist and prescriptions views.
+    _infoView(eyebrow, icon, title, intro, bodyHtml) {
+      const router = global.EyeKartRouter;
+      const link = (route, label) => router
+        ? '<a href="' + router.resolveTarget(route) + '" data-path="' + route + '" class="px-4 py-2 rounded bg-surface-cream text-primary font-label-md text-label-md hover:bg-surface-subtle transition-all">' + label + '</a>'
+        : '<span class="px-4 py-2 rounded bg-surface-cream text-primary font-label-md text-label-md">' + label + '</span>';
+      return `
+        <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="pb-4 border-b border-outline-variant/30">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-secondary text-[22px]">${icon}</span>
+              <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">${eyebrow}</span>
+            </div>
+            <h2 class="font-headline-md text-headline-md text-primary mt-1">${title}</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">${intro}</p>
+          </div>
+          <div class="space-y-4 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            ${bodyHtml}
+          </div>
+          <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
+            ${link('privacy-policy', 'Privacy & Patient Records')}
+            ${link('terms-conditions', 'Terms & Clinical Disclaimers')}
+            ${link('warranty-protocol', 'Warranty Protocol')}
+          </div>
+        </div>
+      `;
+    }
+
+    _renderScansTab() {
+      const container = document.getElementById('account-scans-view');
+      if (!container) return;
+
+      const router = global.EyeKartRouter;
+      const calibHref = router ? router.resolveTarget('vto-calibration') : '#';
+      const bookHref = router ? router.resolveTarget('book-eye-test') : '#';
+      const rx = global.EyeKartStore ? global.EyeKartStore.getPrescription() : null;
+
+      // The store ships with a blank default prescription (PD 63, all diopters
+      // 0.00, status NONE). That default is NOT a measurement, so it is treated
+      // as "nothing saved yet" — only a PD that arrived with a real entered or
+      // verified prescription counts as saved.
+      const pdNum = rx && rx.pd != null ? parseFloat(rx.pd) : NaN;
+      const hasRxValues = !!(rx && ((rx.od && String(rx.od.sph) !== '0.00' && String(rx.od.sph) !== '0') ||
+        (rx.os && String(rx.os.sph) !== '0.00' && String(rx.os.sph) !== '0')));
+      // A genuine camera measurement is the first-class saved value: check
+      // getMeasuredPD() (pdSource === 'measured') before the prescription
+      // verification status. saveMeasuredPD() never sets
+      // verificationStatus, so a measured PD was previously invisible here
+      // even though it was saved.
+      const measured = global.EyeKartStore && global.EyeKartStore.getMeasuredPD ? global.EyeKartStore.getMeasuredPD() : null;
+      const measuredPd = measured && measured.pd != null ? parseFloat(measured.pd) : NaN;
+      const saved = !!(measured && !isNaN(measuredPd)) ||
+        !!(rx && !isNaN(pdNum) && rx.verificationStatus && rx.verificationStatus !== 'NONE' && (pdNum !== 63 || hasRxValues));
+
+      let statusText = 'Saved on this device';
+      if (rx) {
+        if (rx.verificationStatus === 'OPTOMETRIST_VERIFIED' || rx.verificationStatus === 'APPROVED') statusText = 'Optometrist-verified prescription';
+        else if (rx.verificationStatus === 'PENDING_OPTOMETRIST_REVIEW') statusText = 'Pending optometrist review';
+        else if (rx.verificationStatus === 'USER_ENTERED') statusText = 'Customer-entered prescription';
+      }
+      if (measured && !isNaN(measuredPd)) statusText = 'Camera-measured PD';
+
+      if (!saved) {
+        container.innerHTML = `
+          <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+            <div class="pb-4 border-b border-outline-variant/30">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-[22px]">view_in_ar</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Biometric Profile</span>
+              </div>
+              <h2 class="font-headline-md text-headline-md text-primary mt-1">Biometric 3D Scans &amp; PD Profile</h2>
+              <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Your pupillary distance (PD) and scan profile, saved on this device.</p>
+            </div>
+            <div class="py-10 flex flex-col items-center justify-center text-center space-y-3 bg-surface-cream/40 rounded-xl p-8">
+              <span class="material-symbols-outlined text-[48px] text-outline">straighten</span>
+              <h3 class="font-title-md text-title-md text-primary font-bold">No measurement saved yet on this device — measure now</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm">Your pupillary distance (PD) is measured during a 28-point eye exam or with the PD calibration tool. Nothing is stored until you measure or enter a prescription.</p>
+              <div class="flex flex-wrap justify-center gap-2 pt-2">
+                <a href="${calibHref}" data-path="vto-calibration" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px]">straighten</span>
+                  <span>Measure my PD now</span>
+                </a>
+                <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors inline-flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
+                  <span>Book a 28-point eye exam</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Show the measured monocular values when a camera measurement
+      // exists — never derive OD/OS as pd/2 when real values were saved.
+      // (saveMeasuredPD stores od/os; they may be null if out of range,
+      // in which case pd/2 is the fallback, not the source of truth.)
+      let displayPd = pdNum;
+      let odMm = (pdNum / 2).toFixed(1);
+      let osMm = (pdNum / 2).toFixed(1);
+      if (measured && !isNaN(measuredPd)) {
+        displayPd = measuredPd;
+        odMm = (measured.od != null ? Number(measured.od) : measuredPd / 2).toFixed(1);
+        osMm = (measured.os != null ? Number(measured.os) : measuredPd / 2).toFixed(1);
+      }
+      container.innerHTML = `
+        <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-outline-variant/30">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-[22px]">view_in_ar</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Biometric Profile</span>
+              </div>
+              <h2 class="font-headline-md text-headline-md text-primary mt-1">Biometric 3D Scans &amp; PD Profile</h2>
+              <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">${this._esc(statusText)} — saved on this device.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-surface-cream text-primary font-label-md text-label-md font-bold self-start sm:self-auto">${this._esc(statusText)}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-lg bg-surface-ivory text-center">
+              <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant block">Binocular PD</span>
+              <span class="font-data-metric text-data-metric text-primary font-bold">${displayPd} mm</span>
+            </div>
+            <div class="p-4 rounded-lg bg-surface-ivory text-center">
+              <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant block">Right eye (OD)</span>
+              <span class="font-data-metric text-data-metric text-primary font-bold">${odMm} mm</span>
+            </div>
+            <div class="p-4 rounded-lg bg-surface-ivory text-center">
+              <span class="font-label-sm text-[11px] uppercase tracking-wider text-on-surface-variant block">Left eye (OS)</span>
+              <span class="font-data-metric text-data-metric text-primary font-bold">${osMm} mm</span>
+            </div>
+          </div>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">This is the PD value stored in this browser. It is not a clinic measurement on its own — for a final fitting, measure again at the clinic or run the PD calibration tool.</p>
+          <div class="flex flex-wrap gap-2">
+            <a href="${calibHref}" data-path="vto-calibration" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">straighten</span>
+              <span>Measure my PD again</span>
+            </a>
+            <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
+              <span>Book a 28-point eye exam</span>
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    _renderTryonTab() {
+      const container = document.getElementById('account-tryon-view');
+      if (!container) return;
+
+      const router = global.EyeKartRouter;
+      const catalogHref = router ? router.resolveTarget('catalog') : '#';
+      const bookHref = router ? router.resolveTarget('book-eye-test') : '#';
+
+      let box = [];
+      try {
+        if (typeof localStorage !== 'undefined') box = JSON.parse(localStorage.getItem('eyekart-tryon-box') || '[]');
+      } catch (e) { box = []; }
+      if (!Array.isArray(box)) box = [];
+      // Entries are SKUs; split any comma-joined entry and drop duplicates.
+      const seen = {};
+      box = box.flatMap(k => String(k).split(',')).map(k => k.trim()).filter(k => {
+        if (!k || seen[k]) return false;
+        seen[k] = true;
+        return true;
+      });
+
+      if (box.length === 0) {
+        container.innerHTML = `
+          <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+            <div class="pb-4 border-b border-outline-variant/30">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-[22px]">inventory_2</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Try At Home</span>
+              </div>
+              <h2 class="font-headline-md text-headline-md text-primary mt-1">Home Try-On Trial Box</h2>
+              <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Pick up to 4 frames to try at home. Your box is saved on this device.</p>
+            </div>
+            <div class="py-12 flex flex-col items-center justify-center text-center space-y-3 bg-surface-cream/40 rounded-xl p-8">
+              <span class="material-symbols-outlined text-[48px] text-outline">inventory_2</span>
+              <h3 class="font-title-md text-title-md text-primary font-bold">Your Home Try-On Box is Empty</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm">Add frames from the catalog or the virtual try-on studio and they will appear here — up to 4 at a time.</p>
+              <a href="${catalogHref}" data-path="catalog" class="mt-2 px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
+                <span class="material-symbols-outlined text-[18px]">view_in_ar</span>
+                <span>Browse the Catalog</span>
+              </a>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const catalog = global.CatalogService;
+      const cardsHtml = box.map(sku => {
+        const frame = catalog ? catalog.getBySku(sku) : null;
+        if (!frame) {
+          return `
+          <div class="p-4 bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm text-[10px] uppercase font-bold rounded">${this._esc(sku)}</span>
+                <button class="p-1 text-outline hover:text-error rounded-full transition-colors btn-remove-tryon" data-sku="${this._esc(sku)}" title="Remove from Home Try-On Box">
+                  <span class="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              </div>
+              <h4 class="font-title-md text-title-md text-primary font-bold">Saved frame ${this._esc(sku)}</h4>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">This SKU is not in the current catalog, so no photo or price is shown.</p>
+            </div>
+          </div>`;
+        }
+        const priceStr = catalog.formatPriceKSh ? catalog.formatPriceKSh(frame.price) : 'KSh ' + Number(frame.price).toLocaleString('en-KE');
+        const imgUrl = (frame.gallery && frame.gallery[0]) || '';
+        return `
+          <div class="p-4 bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/20 flex flex-col justify-between group hover:shadow-md transition-all">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm text-[10px] uppercase font-bold rounded">${this._esc(frame.sku)}</span>
+                <button class="p-1 text-outline hover:text-error rounded-full transition-colors btn-remove-tryon" data-sku="${this._esc(frame.sku)}" title="Remove from Home Try-On Box">
+                  <span class="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              </div>
+              <div class="h-32 w-full bg-surface-ivory rounded-lg flex items-center justify-center p-2 mb-3 overflow-hidden">
+                <img class="h-full w-auto object-contain group-hover:scale-105 transition-transform duration-300" src="${imgUrl}" alt="${this._esc(frame.sku)} ${this._esc(frame.name)}" />
+              </div>
+              <h4 class="font-title-md text-title-md text-primary font-bold line-clamp-1">${this._esc(frame.name)}</h4>
+              <p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">${this._esc(frame.material)}</p>
+              <div class="mt-2 flex items-baseline justify-between">
+                <span class="font-data-metric text-data-metric text-primary">${priceStr}</span>
+                <span class="font-label-sm text-[11px] text-outline">${this._esc(frame.dimensions)}</span>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-outline-variant/20 flex gap-2">
+              <a href="${router ? router.resolveTarget('product-details', 'sku=' + frame.sku) : '#'}" data-path="product-details" class="flex-1 py-2 bg-primary hover:bg-graphite text-on-primary font-label-sm text-label-sm rounded transition-colors text-center">View Frame</a>
+            </div>
+          </div>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-outline-variant/30">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-[22px]">inventory_2</span>
+                <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Try At Home</span>
+              </div>
+              <h2 class="font-headline-md text-headline-md text-primary mt-1">Home Try-On Trial Box</h2>
+              <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Frames you picked to try at home, saved on this device.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-surface-cream text-primary font-label-md text-label-md font-bold self-start sm:self-auto">${box.length} / 4 Frames</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${cardsHtml}
+          </div>
+          <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
+            <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">home</span>
+              <span>Arrange Home Try-On</span>
+            </a>
+            <a href="${catalogHref}" data-path="catalog" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+              <span>Add More Frames</span>
+            </a>
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('.btn-remove-tryon').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          const sku = btn.getAttribute('data-sku');
+          if (!sku) return;
+          try {
+            let current = JSON.parse(localStorage.getItem('eyekart-tryon-box') || '[]');
+            if (!Array.isArray(current)) current = [];
+            current = current.flatMap(k => String(k).split(',')).map(k => k.trim()).filter(k => k && k !== sku);
+            localStorage.setItem('eyekart-tryon-box', JSON.stringify(current));
+          } catch (err) { /* ignore */ }
+          if (global.EyeKartStore) global.EyeKartStore.showToast('Removed ' + sku + ' from your Home Try-On Box', 'delete_sweep');
+          this._renderTryonTab();
+        });
+      });
+    }
+
+    _renderPrivacyTab() {
+      const container = document.getElementById('account-privacy-view');
+      if (!container) return;
+      // Wording: plain statements about how this site stores data (local
+      // storage on this device, per the store) plus generic privacy wording.
+      // No registration numbers or data practices are claimed.
+      container.innerHTML = this._infoView(
+        'Privacy & Patient Records',
+        'privacy_tip',
+        'Privacy & Patient Records',
+        'How EyeKart handles your records on this website.',
+        `
+          <p>On this website, your orders, prescriptions and try-on choices are saved on this device, in this browser's storage. That is how the shop remembers your bag, your saved frames and your prescription between visits.</p>
+          <p>Your prescription is shown to you in the Clinical Prescriptions Vault and is only used to configure lenses for your frames. A prescription you enter yourself is marked as customer-entered until an optometrist reviews it.</p>
+          <p>EyeKart does not sell your personal information.</p>
+          <p>This account page is a demonstration account. The patient, orders and records shown here are demonstration records. Demo content is replaced with real clinic records after handover.</p>
+          <p>Questions about your records? Message the concierge on WhatsApp (+254 700 393 527) or visit any EyeKart clinic.</p>
+        `
+      );
+    }
+
+    _renderTermsTab() {
+      const container = document.getElementById('account-terms-view');
+      if (!container) return;
+      // Wording quoted from the site itself: the download disclaimers in
+      // eyekart-actions.js, the prescriptions vault, and the booking and
+      // checkout confirmations.
+      container.innerHTML = this._infoView(
+        'Terms & Clinical Disclaimers',
+        'gavel',
+        'Terms & Clinical Disclaimers',
+        'Please read these before ordering lenses or relying on a downloaded document.',
+        `
+          <p><strong class="text-primary">Downloads are summaries, not signed documents.</strong> “Summary export generated on this device from the on-screen record. It is not a signed clinical document.”</p>
+          <p><strong class="text-primary">Pre-authorization downloads are drafts.</strong> “Draft pre-authorization letter prepared on this device — not filed with the insurer.” A claim is only filed with the insurer when the clinic submits it.</p>
+          <p><strong class="text-primary">Prescriptions need optometrist review.</strong> “Self-reported optical parameters. Clinical gating requires optometrist review before free-form surfacing.” Laboratory edging is blocked until clearance.</p>
+          <p><strong class="text-primary">Bookings are requests, not held slots.</strong> “Request saved … The clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.”</p>
+          <p><strong class="text-primary">Saved orders are pending until the clinic confirms.</strong> “Payment pending — no M-PESA push was sent. Pay at the clinic or via M-PESA Till 889211.”</p>
+        `
+      );
+    }
+
+    _renderWarrantyTab() {
+      const container = document.getElementById('account-warranty-view');
+      if (!container) return;
+      // Wording quoted from the site itself: the homepage trust strip, the
+      // KRA invoice page, the order-confirmation page and this account page.
+      container.innerHTML = this._infoView(
+        'Warranty Protocol',
+        'verified_user',
+        'Warranty Protocol',
+        'The warranty and fit-guarantee wording shown across the EyeKart site, in one place.',
+        `
+          <p><strong class="text-primary">2-Year Structural Warranty</strong> — Complimentary screw &amp; pad maintenance.</p>
+          <p><strong class="text-primary">2-Year Titanium Structural Warranty:</strong> Complete replacement if weld or screw mechanics fail.</p>
+          <p><strong class="text-primary">30-Day Prescription Fit Guarantee</strong> — Free re-test &amp; lens adjustment if needed.</p>
+          <p><strong class="text-primary">EyeKart 30-Day Refractive Guarantee:</strong> Lenses eligible for free optical adjustment within 30 days of dispensing.</p>
+          <p>These are included with every bespoke EyeKart frame. To use the warranty, visit any EyeKart clinic or message the concierge on WhatsApp (+254 700 393 527). The clinic confirms coverage for your frame at fitting.</p>
+        `
+      );
     }
 
     _renderPrescriptionsTab() {
