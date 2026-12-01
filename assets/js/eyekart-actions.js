@@ -285,6 +285,11 @@
         else { b.classList.remove('bg-primary', 'text-on-primary'); }
       }
     });
+    // The prev chevron is only usable past page 1; applyPage() owns this
+    // state (the catalog markup carries no hard-coded disabled attribute).
+    $$('[data-ek-action="page"][data-ek-page="prev"]').forEach(function (b) {
+      b.disabled = currentPage <= 1;
+    });
   }
 
   function catalogGrid() {
@@ -534,6 +539,82 @@
     toast('Frame B set to ' + trayName + '.', 'swap_horiz');
   }
 
+  /* Footer email input next to a Join/Subscribe button: the input sits
+   * in the same div as the button on every page. Returns the trimmed
+   * address, or '' when there is no input or it is empty. */
+  function footerEmail(btn) {
+    var input = null;
+    if (btn.parentElement) input = btn.parentElement.querySelector('input[type="email"]');
+    if (!input && btn.closest) {
+      var div = btn.closest('div');
+      if (div) input = div.querySelector('input[type="email"]');
+    }
+    return input ? (input.value || '').trim() : '';
+  }
+
+  function isValidEmail(addr) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr);
+  }
+
+  /* Booking validation: first missing field wins — toast the specific
+   * missing field, focus/scroll to it, and return false (do not save).
+   * Scope is the booking <form> on the homepage/spatial pages, or the
+   * whole document on the booking page (which has no <form>).
+   * Name/phone read the patient_name / patient_phone inputs when they
+   * carry those names, else the first text/tel input in scope. The
+   * pre-filled demo values count as present. */
+  function validateBooking(scope) {
+    var nameInput = scope.querySelector('input[name="patient_name"]') || scope.querySelector('input[type="text"]');
+    if (!nameInput || !(nameInput.value || '').trim()) {
+      toast('Please enter your name.', 'info');
+      if (nameInput) nameInput.focus();
+      return false;
+    }
+    var phoneInput = scope.querySelector('input[name="patient_phone"]') || scope.querySelector('input[type="tel"]');
+    if (!phoneInput || !(phoneInput.value || '').trim()) {
+      toast('Please enter a phone number.', 'info');
+      if (phoneInput) phoneInput.focus();
+      return false;
+    }
+    var stage = doc.getElementById('stage-datetime');
+    function scrollToStage() {
+      if (!stage) return;
+      stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!stage.hasAttribute('tabindex')) stage.setAttribute('tabindex', '-1');
+      stage.focus();
+    }
+    function hasSelected(sel) {
+      return $$(sel).some(function (b) {
+        return b.classList.contains('border-2') && b.classList.contains('border-primary') && b.classList.contains('bg-primary');
+      });
+    }
+    var dateInput = scope.querySelector('input[type="date"]');
+    if (dateInput) {
+      if (!(dateInput.value || '').trim()) {
+        toast('Please pick a date.', 'info');
+        dateInput.focus();
+        return false;
+      }
+    } else if (!hasSelected('#stage-datetime .overflow-x-auto button')) {
+      toast('Please pick a date.', 'info');
+      scrollToStage();
+      return false;
+    }
+    var timeSelect = scope.querySelector('select');
+    if (timeSelect) {
+      if (!(timeSelect.value || '').trim()) {
+        toast('Please pick a time slot.', 'info');
+        timeSelect.focus();
+        return false;
+      }
+    } else if (!selectedSlot && !hasSelected('#stage-datetime .grid button')) {
+      toast('Please pick a time slot.', 'info');
+      scrollToStage();
+      return false;
+    }
+    return true;
+  }
+
   function handleAction(btn) {
     var action = btn.getAttribute('data-ek-action');
     var ref = btn.getAttribute('data-ek-ref') || '';
@@ -547,12 +628,32 @@
         break;
       }
       case 'location': openLocMenu(btn); break;
-      case 'join':
-        global.open(WA + enc("Hi EyeKart, I'd like to join the Inner Circle."), '_blank');
+      case 'join': {
+        var addrJ = footerEmail(btn);
+        if (addrJ) {
+          if (isValidEmail(addrJ)) {
+            global.open(WA + enc("Hi EyeKart, I'd like to join the Inner Circle. My email is " + addrJ + "."), '_blank');
+          } else {
+            toast('Please enter a valid email address.', 'info');
+          }
+        } else {
+          global.open(WA + enc("Hi EyeKart, I'd like to join the Inner Circle."), '_blank');
+        }
         break;
-      case 'subscribe':
-        global.open(WA + enc('Hi EyeKart, please add me to your updates list.'), '_blank');
+      }
+      case 'subscribe': {
+        var addrS = footerEmail(btn);
+        if (addrS) {
+          if (isValidEmail(addrS)) {
+            global.open(WA + enc('Hi EyeKart, please add me to your updates list. My email is ' + addrS + '.'), '_blank');
+          } else {
+            toast('Please enter a valid email address.', 'info');
+          }
+        } else {
+          global.open(WA + enc('Hi EyeKart, please add me to your updates list.'), '_blank');
+        }
         break;
+      }
       case 'pill': {
         var t = pillTarget(btn.getAttribute('data-ek-pill') || btn.textContent);
         var bridge = global.EyeKartCatalog;
@@ -639,6 +740,31 @@
           nav('eyekart_catalog_collection_live_try_on_studio_active_mode');
         } else {
           setViewerMode(mode);
+          // The document-level capture listener stops propagation for every
+          // [data-ek-action] click, so the mobile/split-AB pages' inline
+          // pill-highlight handler never runs. Update the Split/Swipe/Fade
+          // pill highlight here instead; the three ids exist on the mobile
+          // page and (Split/Fade) on the split-AB page, so do nothing when
+          // absent. Toggle only the active-state classes — never replace
+          // className wholesale: the mobile pills (rounded-full, bg-primary
+          // when active) and the split-AB pills (rounded,
+          // bg-surface-container-lowest when active) have different base
+          // styling, and wholesale replacement would clobber it.
+          if (mode === 'split' || mode === 'swipe' || mode === 'fade') {
+            ['btn-split', 'btn-swipe', 'btn-fade'].forEach(function (id) {
+              var pill = doc.getElementById(id);
+              if (!pill) return;
+              var active = pill.getAttribute('data-ek-mode') === mode;
+              var mobile = pill.className.indexOf('rounded-full') !== -1;
+              pill.classList.remove('bg-primary', 'text-on-primary', 'bg-surface-container-lowest', 'text-primary', 'shadow-sm', 'font-bold', 'text-on-surface-variant');
+              if (active) {
+                if (mobile) pill.classList.add('bg-primary', 'text-on-primary', 'shadow-sm');
+                else pill.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-sm', 'font-bold');
+              } else {
+                pill.classList.add('text-on-surface-variant');
+              }
+            });
+          }
         }
         break;
       }
@@ -771,8 +897,10 @@
         break;
       }
       case 'swatch': {
-        var finish = btn.getAttribute('data-ek-finish') || '';
-        if (store) store.setActiveVariant(finish);
+        // Tint keys are the only finishes the viewer knows how to tint.
+        // data-ek-finish carries one of these exactly; data-finish carries
+        // a longer display name ("Milled Obsidian Midnight Black"), so fall
+        // back to it and match by the words it shares with a tint key.
         var filters = {
           'champagne gold': 'sepia(0.5) saturate(1.3) hue-rotate(-10deg)',
           'honey amber': 'sepia(0.6) hue-rotate(10deg) saturate(1.2)',
@@ -781,14 +909,51 @@
           'rose gold': 'sepia(0.4) hue-rotate(300deg) saturate(1.2)',
           'tokyo tortoise': 'sepia(0.7) hue-rotate(-15deg) saturate(1.1)'
         };
-        var f = filters[finish.toLowerCase()] || '';
+        var rawFinish = btn.getAttribute('data-ek-finish') || btn.getAttribute('data-finish') || '';
+        var finishLower = rawFinish.toLowerCase();
+        var finishKey = filters[finishLower] ? finishLower : null;
+        if (!finishKey) {
+          // Best key wins: most shared words, then the earliest shared word
+          // in the display name (e.g. "Matte Obsidian Black" shares both
+          // words with "matte obsidian" but only "matte" with "matte
+          // graphite"; "Havana Tortoise & Rose Titanium" mentions tortoise
+          // before rose). No shared word means no tint and no variant.
+          var bestScore = 0, bestPos = Infinity;
+          Object.keys(filters).forEach(function (key) {
+            var score = 0, pos = Infinity;
+            key.split(' ').forEach(function (word) {
+              if (word.length > 3) {
+                var at = finishLower.indexOf(word);
+                if (at !== -1) { score++; if (at < pos) pos = at; }
+              }
+            });
+            if (score > bestScore || (score === bestScore && score > 0 && pos < bestPos)) {
+              bestScore = score; bestPos = pos; finishKey = key;
+            }
+          });
+        }
+        // Canonical display name for the store ("Matte Obsidian"); the raw
+        // display name is kept when no tint key matches.
+        var finish = finishKey
+          ? finishKey.split(' ').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ')
+          : rawFinish;
+        if (store) store.setActiveVariant(finish);
+        var f = finishKey ? filters[finishKey] : '';
         viewerImages().forEach(function (img) { img.style.filter = f; });
         toast(finish ? finish + ' selected.' : 'Finish selected.', 'palette');
         break;
       }
       case 'face-pill': {
         var fl = (btn.getAttribute('data-ek-shape') || btn.textContent || '').toLowerCase();
-        var sh2 = fl.indexOf('round') !== -1 ? 'round' : fl.indexOf('square') !== -1 ? 'square' : null;
+        // Only round/square exist as catalog shapes; oval faces suit the
+        // same square frames the site recommends for them, heart faces suit
+        // cat-eye, diamond faces suit rectangle. Never ship a shape the
+        // catalog has no frames for (oval/heart/diamond would empty the grid).
+        var sh2 = fl.indexOf('round') !== -1 ? 'round'
+          : fl.indexOf('square') !== -1 ? 'square'
+          : fl.indexOf('oval') !== -1 ? 'square'
+          : fl.indexOf('heart') !== -1 ? 'cat-eye'
+          : fl.indexOf('diamond') !== -1 ? 'rectangle' : null;
         catalogNav(sh2 ? 'shape=' + sh2 : '');
         break;
       }
@@ -802,7 +967,12 @@
         break;
       }
       case 'dim-hud': {
-        var hud = $$('[id*="dimension" i], [id*="hud" i], [id*="caliper" i]');
+        // Exclude the triggering button itself: its id (#btn-dimension-hud
+        // on the homepage) matches the selector below, so the first click
+        // used to hide the button and the toggle could never be switched
+        // back. #hero-pitch-yaw-hud on the spatial page still toggles with
+        // the rest of the dimension HUD, as before.
+        var hud = $$('[id*="dimension" i]:not(#btn-dimension-hud), [id*="hud" i]:not(#btn-dimension-hud), [id*="caliper" i]:not(#btn-dimension-hud)').filter(function (el) { return el !== btn; });
         if (hud.length) {
           var anyVisible = hud.some(function (el) { return el.style.display !== 'none'; });
           hud.forEach(function (el) { el.style.display = anyVisible ? 'none' : ''; });
@@ -826,6 +996,7 @@
       }
       case 'booking-confirm': {
         var formC = btn.closest('form') || doc;
+        if (!validateBooking(formC)) break;
         var dataC = gatherBooking(formC);
         showBookingConfirmation(btn, dataC);
         break;
@@ -1046,14 +1217,33 @@
         break;
       }
       case 'scroll-tray': {
-        var node = btn;
-        var target = null;
-        for (var i = 0; i < 6 && node; i++) {
-          node = node.parentElement;
-          if (node && node.scrollWidth > node.clientWidth + 10) { target = node; break; }
+        // The chevrons may name their tray explicitly (data-ek-tray): on the
+        // split-AB page they sit in the header ABOVE the tray, so the tray
+        // is a sibling, never an ancestor, and the ancestor walk below can
+        // never reach it. Fall back to the ancestor walk for pages whose
+        // chevrons sit inside a scrollable container.
+        var trayId = btn.getAttribute('data-ek-tray');
+        var target = trayId ? doc.getElementById(trayId) : null;
+        if (!target) {
+          var node = btn;
+          for (var i = 0; i < 6 && node; i++) {
+            node = node.parentElement;
+            if (node && node.scrollWidth > node.clientWidth + 10) { target = node; break; }
+          }
         }
-        if (target) target.scrollBy({ left: (btn.getAttribute('data-ek-dir') === 'prev' ? -320 : 320), behavior: 'smooth' });
-        else toast('Nothing more to scroll here.', 'info');
+        if (target) {
+          var dir = btn.getAttribute('data-ek-dir') === 'prev' ? -1 : 1;
+          // Honest ends — but only when the page reports real layout
+          // metrics (scrollWidth 0 means no layout, e.g. jsdom: assume
+          // scrollable and just scroll).
+          var atStart = target.scrollLeft <= 0;
+          var atEnd = target.scrollLeft >= target.scrollWidth - target.clientWidth - 10;
+          if (target.scrollWidth > 0 && ((dir < 0 && atStart) || (dir > 0 && atEnd))) {
+            toast(dir < 0 ? "You're at the start of the tray." : "You're at the end of the tray.", 'info');
+          } else {
+            target.scrollBy({ left: dir * 320, behavior: 'smooth' });
+          }
+        } else toast('Nothing more to scroll here.', 'info');
         break;
       }
       case 'tray-swap': swapFrameB(btn); break;
@@ -1173,6 +1363,7 @@
     if (!form || !form.getAttribute || form.getAttribute('data-ek-action') !== 'booking-form') return;
     e.preventDefault();
     e.stopPropagation();
+    if (!validateBooking(form)) return;
     var data = gatherBooking(form);
     var apt = store && store.bookAppointment ? store.bookAppointment(data) : null;
     var conf = bookingConfirmation(data, apt);
@@ -1200,6 +1391,10 @@
   });
 
   // Init: wishlist icon sync, saved clinic label, catalog view restore.
+  // Page 1 at first paint: the prev chevron starts disabled. applyPage()
+  // owns this state afterwards, but it must NOT run on load — it would
+  // hide cards 7–12 and change the initial view.
+  $$('[data-ek-action="page"][data-ek-page="prev"]').forEach(function (b) { b.disabled = true; });
   $$('[data-ek-action="wishlist"]').forEach(syncHeart);
   var clinic = savedClinic();
   if (clinic) {

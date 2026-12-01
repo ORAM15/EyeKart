@@ -176,7 +176,7 @@
       const buttonLabel = document.getElementById('button-label');
       if (buttonLabel && this.paymentState === 'NOT_STARTED') {
         const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
-        buttonLabel.textContent = `Trigger M-PESA STK Push (${totalStr})`;
+        buttonLabel.textContent = `Save pending order — pay at clinic / Till 889211 (${totalStr})`;
       }
     }
 
@@ -241,7 +241,7 @@
               triggerBtn.classList.remove('opacity-75', 'cursor-not-allowed');
             }
             if (buttonLabel) {
-              buttonLabel.textContent = `Retry M-PESA STK Push (${totalStr})`;
+              buttonLabel.textContent = `Retry save — pay at clinic / Till 889211 (${totalStr})`;
             }
             if (simulatorStatus) {
               simulatorStatus.textContent = 'Payment Failed: Transaction Cancelled';

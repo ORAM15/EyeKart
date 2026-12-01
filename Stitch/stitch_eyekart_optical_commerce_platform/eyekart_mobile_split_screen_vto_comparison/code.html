@@ -29,7 +29,7 @@
 </div>
 <!-- Quick Actions -->
 <div class="flex items-center gap-1.5">
-<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors" title="Instant Snapshot" data-ek-action="snapshot">
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high transition-colors" title="Instant Snapshot" id="btnMobileSnapshot">
 <span class="material-symbols-outlined text-[18px]">photo_camera</span>
 </button>
 <button class="h-8 px-2.5 rounded-full bg-[#25D366]/15 text-[#128C7E] flex items-center gap-1 font-label-sm text-label-sm font-semibold hover:bg-[#25D366]/25 transition-colors" data-ek-action="vto-share">
@@ -66,7 +66,7 @@
 <div class="relative w-full rounded-xl overflow-hidden bg-surface-container-lowest shadow-md flex flex-col">
 <!-- Media Stage with Reticles -->
 <div class="relative w-full aspect-[4/3] bg-surface-container-low overflow-hidden">
-<img class="w-full h-full object-cover object-center" data-alt="A portrait of a beautiful African woman with short natural coiled hair smiling wearing delicate brushed champagne gold titanium spectacles, soft studio rim lighting, neutral atelier background, editorial luxury eyewear photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9IYTL1wYLgJuVuWhg0cuJLhT0u1vGUENLS0sKCe8AKjLCP5EfwX2N8ebj5pYcl4cDarUHzjTwOU9RtrjsMg6QRgyZoIvbQ6isypVmJgE0vcmrmAqniXpsWeK1n81ZTodlPt8M_YSzGBVuhiI9ekqTjKbeyAbvi_chUNu273q8tQou-87zyUaFglT-bDYzwGS4yME4QmWfIv8ryv2r_YQIPAnMRJ7d7aGFriK5hpcQ3_e26YcNPLeFsA"/>
+<img id="mobileFrameAImg" crossorigin="anonymous" class="w-full h-full object-cover object-center" data-alt="A portrait of a beautiful African woman with short natural coiled hair smiling wearing delicate brushed champagne gold titanium spectacles, soft studio rim lighting, neutral atelier background, editorial luxury eyewear photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD9IYTL1wYLgJuVuWhg0cuJLhT0u1vGUENLS0sKCe8AKjLCP5EfwX2N8ebj5pYcl4cDarUHzjTwOU9RtrjsMg6QRgyZoIvbQ6isypVmJgE0vcmrmAqniXpsWeK1n81ZTodlPt8M_YSzGBVuhiI9ekqTjKbeyAbvi_chUNu273q8tQou-87zyUaFglT-bDYzwGS4yME4QmWfIv8ryv2r_YQIPAnMRJ7d7aGFriK5hpcQ3_e26YcNPLeFsA"/>
 <!-- Subtle Optical Reticle Overlay -->
 <div class="absolute inset-0 pointer-events-none flex flex-col justify-between p-3">
 <div class="flex items-start justify-between">
@@ -122,7 +122,7 @@
 <div class="relative w-full rounded-xl overflow-hidden bg-surface-container-lowest shadow-md flex flex-col">
 <!-- Media Stage with Reticles -->
 <div class="relative w-full aspect-[4/3] bg-surface-container-low overflow-hidden">
-<img class="w-full h-full object-cover object-center" data-alt="Close up portrait of an elegant African woman with short curly afro wearing chic dark matte obsidian and gold round spectacles, studio light reflecting on anti-reflective lens coating, clinical clarity, eye-level angle." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDLtUjrZdkbFeiRaFdWMDuarxQDBH18UInA7YsCe1fxzIq4_7cvgrJEmfWLGsu744D4cDzUIGwUS4fwkahHw59v3fnE9VCBWtjyHLZ6TX-PeIxXOoVRHrg7o3FOJBXnjbtqR5TTGU4Dhi5DMfHaalQU_mAAQDAiqJCjxwHHNnCq9SN1GNUcoeGrPzNOF3bf7K0Ga-Dm4MfaxZ_ckCigC0K7BvY90VqSQtZyyJMOapXiK95TJ8N2MYwmA"/>
+<img id="mobileFrameBImg" crossorigin="anonymous" class="w-full h-full object-cover object-center" data-alt="Close up portrait of an elegant African woman with short curly afro wearing chic dark matte obsidian and gold round spectacles, studio light reflecting on anti-reflective lens coating, clinical clarity, eye-level angle." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDLtUjrZdkbFeiRaFdWMDuarxQDBH18UInA7YsCe1fxzIq4_7cvgrJEmfWLGsu744D4cDzUIGwUS4fwkahHw59v3fnE9VCBWtjyHLZ6TX-PeIxXOoVRHrg7o3FOJBXnjbtqR5TTGU4Dhi5DMfHaalQU_mAAQDAiqJCjxwHHNnCq9SN1GNUcoeGrPzNOF3bf7K0Ga-Dm4MfaxZ_ckCigC0K7BvY90VqSQtZyyJMOapXiK95TJ8N2MYwmA"/>
 <!-- Overlay HUD Frame B -->
 <div class="absolute inset-0 pointer-events-none flex flex-col justify-between p-3">
 <div class="flex items-start justify-between">
@@ -281,7 +281,7 @@
 <!-- Scrollable Frame Ribbon -->
 <div class="flex gap-3 overflow-x-auto px-margin-mobile pb-2 pt-1 no-scrollbar">
 <!-- Alt 1 -->
-<button class="shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap" data-ek-sku="EK-804">
+<button class="group shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap" data-ek-sku="EK-804">
 <div class="w-full h-20 rounded-lg bg-surface-container-low overflow-hidden mb-2 relative">
 <img class="w-full h-full object-cover" data-alt="Westlands octagonal geometric spectacles with sleek gold polished rim, professional white studio product shot, angle view." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDbhhJx3H6XdzreTMAbmKoMkSXLb2cc9EIi1wZcfHcm3B7aMPUuSnR63ebCcGbn42ptxvtbcEty8oXu4KiM8YqHWEH_g7ok8t8BocX8Z4dkqQiTKz3vbfzMbmQqZ91euvGQ7V5xIMb77nj0f1uqT9u1Vo9WOOWOg0bwkPoH1LqsSrgVkeLQ5wg-rHjOIyE9e4SXXk8Ck3wCk_Tygl5iVVqXLSfR4GVgPbmWX4gxC7BtzSyiMGjMid-LJg"/>
 <span class="absolute top-1 right-1 px-1.5 py-0.2 rounded bg-graphite/80 text-optical-white font-label-sm text-[9px] font-bold">96% Fit</span>
@@ -294,7 +294,7 @@
 </div>
 </button>
 <!-- Alt 2 -->
-<button class="shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap">
+<button class="group shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap" data-ek-sku="EK-102">
 <div class="w-full h-20 rounded-lg bg-surface-container-low overflow-hidden mb-2 relative">
 <img class="w-full h-full object-cover" data-alt="Warm honey tortoiseshell acetate rounded eyeglasses, Italian handcrafted spectacle frames, luxury product photography on pale cream backdrop." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCapwRCftDNhngO3PuqN3xTOJVMVv4xgNcaiS_OBR26_85kRx3YmNho-ePXtqgW6dPCQUqea4p-ZUaeENxZ76zdqAgYWcQF5cNtZ4SLKsePxC9COiXmZ3BjszDByXIs7He-wp9EYGBM6v321vdQtylNoKW1rqHW_ZbN7Harvw0soiZinPEQswbaI_JoPfAWsBSzkxU5U99k-mkiVW8uPniyDY-NeGEOPtXaqcbdggdkLr8j0mPRoLQFkQ"/>
 <span class="absolute top-1 right-1 px-1.5 py-0.2 rounded bg-graphite/80 text-optical-white font-label-sm text-[9px] font-bold">92% Fit</span>
@@ -307,7 +307,7 @@
 </div>
 </button>
 <!-- Alt 3 -->
-<button class="shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap">
+<button class="group shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap" data-ek-sku="EK-505">
 <div class="w-full h-20 rounded-lg bg-surface-container-low overflow-hidden mb-2 relative">
 <img class="w-full h-full object-cover" data-alt="Contemporary browline hybrid spectacle frames combining dark horn and rose titanium, minimal luxury aesthetic, top quality optical studio photo." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBerZyQlKKPMDVHxUA9YelhaNhA3nT85daDD1BaLh32ixnFrLY6MGO-uV7c_nNlMovku2og_nJncQGGGcMn9DNXOEi9H-MXPiOYkE3RaCvPm60zxQ6gv2G5-AJunyz8jKrQUA29ibC2tX0TwtmInA5C_a25AZSbdsUTIPnOHjqin5FxbLfsIFRDt7rlGc-vnn0doxGMOdgDVWCe3R_HfkFsBZxK2GMPuCo2r56a0Q3sZ5zKKMCSZWjcOA"/>
 <span class="absolute top-1 right-1 px-1.5 py-0.2 rounded bg-graphite/80 text-optical-white font-label-sm text-[9px] font-bold">97% Fit</span>
@@ -320,7 +320,7 @@
 </div>
 </button>
 <!-- Alt 4 -->
-<button class="shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap">
+<button class="group shrink-0 w-44 p-2.5 rounded-xl bg-surface-container-lowest text-left shadow-sm hover:shadow-md transition-all flex flex-col" data-ek-action="tray-swap" data-ek-sku="EK-420">
 <div class="w-full h-20 rounded-lg bg-surface-container-low overflow-hidden mb-2 relative">
 <img class="w-full h-full object-cover" data-alt="Bold black architectural square glasses frames, modern urban eyewear, sleek minimal design on soft grey background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBQxp2bJ5efbf8IkF891BnPF0IrRUAjzKlhxkDBTkI7UMHKHt1P8R3yolHsaMx41CE2WZ6F0WEOYPLwqX-p035s4FSvNxmkLd5pxWyB7wpYtmGnCWWfy3aI8RVfHt11OSqgC2cXb7tUJmle_0cp2LZffgBQi3kYgTTfx1A3Hf56b-6J4BBOGMlsIOqBAxSPS-JjA9mQTZNhrvLCyN4I-9ICTI07ei_s16TfKzuF0roHKFOmWymFtWWOmA"/>
 <span class="absolute top-1 right-1 px-1.5 py-0.2 rounded bg-graphite/80 text-optical-white font-label-sm text-[9px] font-bold">94% Fit</span>
@@ -354,7 +354,7 @@
 <!-- Sticky Conversion Bottom Bar -->
 <div class="sticky bottom-0 z-30 w-full mt-5 p-margin-mobile bg-surface-ivory/95 backdrop-blur-lg shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex flex-col gap-2">
 <!-- Home Try-On Box Add-On -->
-<button class="w-full h-11 px-4 rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-container flex items-center justify-center gap-2 font-label-lg text-label-lg font-semibold transition-colors" data-ek-action="homebox" data-ek-sku="EK-902,MR-104">
+<button class="w-full h-11 px-4 rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-container flex items-center justify-center gap-2 font-label-lg text-label-lg font-semibold transition-colors" data-ek-action="homebox" data-ek-sku="EK-902,EK-804">
 <span class="material-symbols-outlined text-[18px] text-secondary">inventory_2</span>
 <span>Add Both to Nairobi Try-On Box (2/4 Slots)</span>
 </button>
@@ -385,6 +385,50 @@
 </div>
 <script>
   (function() {
+    // Instant Snapshot — page-local capture (2026-12-01 fix): the old
+    // data-ek-action="snapshot" was intercepted by the dispatcher, which
+    // found no card canvas in the toolbar scope and navigated away to the
+    // live VTO page, downloading nothing. This composites the two portrait
+    // panels side by side onto a canvas and downloads a real JPEG, the
+    // same pattern as vto-engine._captureSnapshot() on VTO-LIVE.
+    const snapBtn = document.getElementById('btnMobileSnapshot');
+    if (snapBtn) {
+      snapBtn.addEventListener('click', () => {
+        const imgA = document.getElementById('mobileFrameAImg');
+        const imgB = document.getElementById('mobileFrameBImg');
+        const toast = (msg) => { if (window.EyeKartStore) window.EyeKartStore.showToast(msg, 'photo_camera'); };
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1200; canvas.height = 450;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#2A2E35'; ctx.fillRect(0, 0, 1200, 450);
+          let drawn = 0;
+          [[imgA, 0], [imgB, 600]].forEach(([img, x]) => {
+            if (img && img.complete && img.naturalWidth > 0) {
+              ctx.drawImage(img, x, 0, 600, 450);
+              drawn++;
+            }
+          });
+          if (!drawn) { toast('Snapshot unavailable — the photos are still loading.'); return; }
+          ctx.fillStyle = 'rgba(17, 20, 24, 0.75)';
+          ctx.fillRect(0, 414, 1200, 36);
+          ctx.fillStyle = '#06B6D4';
+          ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText('EYEKART NAIROBI ATELIER • FRAME A vs FRAME B', 16, 437);
+          const link = document.createElement('a');
+          link.download = 'EyeKart_Mobile_AB_Comparison.jpg';
+          link.href = canvas.toDataURL('image/jpeg', 0.92);
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          toast('Comparison snapshot downloaded.');
+        } catch (e) {
+          // Cross-origin photos can taint the canvas; never pretend it worked.
+          toast('Snapshot could not be saved from these photos.');
+        }
+      });
+    }
+
     // Mode toggles
     const modeButtons = [document.getElementById('btn-split'), document.getElementById('btn-swipe'), document.getElementById('btn-fade')];
     modeButtons.forEach(btn => {

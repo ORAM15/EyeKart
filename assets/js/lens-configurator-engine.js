@@ -70,6 +70,9 @@
       this._bindLensOptions(DOM);
       this._bindCoatings(DOM);
       this._bindUvSlider(DOM);
+      this._bindPdSliders(DOM);
+      this._bindRxUpload(DOM);
+      this._bindFormReset(DOM);
       this._bindSubmitCta(frame, DOM);
       this._updateIndexGuidance();
       this.updateTotal();
@@ -154,8 +157,202 @@
               global.EyeKartStore.state.prescription.verificationStatus = this.verificationStatus;
             }
           }
+
+          // Tab side-effects: upload shows its file panel, saved loads the
+          // stored Rx into the OD/OS grid, WhatsApp opens the handoff.
+          const uploadPanel = document.getElementById('rx-upload-panel');
+          if (uploadPanel) uploadPanel.classList.toggle('hidden', method !== 'upload');
+          if (method === 'saved') this._loadSavedRx();
+          if (method === 'whatsapp') this._openPrescriptionWhatsApp();
         });
       });
+
+      // Restore the upload panel if a previous session left upload mode on.
+      if (this.prescriptionMode === 'upload') {
+        const uploadPanel = document.getElementById('rx-upload-panel');
+        if (uploadPanel) uploadPanel.classList.remove('hidden');
+      }
+    }
+
+    // "Saved Rx" tab: load the stored prescription into the OD/OS fields.
+    _loadSavedRx() {
+      if (!global.EyeKartStore || !global.EyeKartStore.getPrescription) return;
+      const rx = global.EyeKartStore.getPrescription();
+      if (!rx || (!rx.od && !rx.os)) {
+        if (global.EyeKartStore.showToast) {
+          global.EyeKartStore.showToast('No saved prescription found on this device yet.', 'info');
+        }
+        return;
+      }
+      this._syncInputsFromStore();
+      const odSph = (rx.od && rx.od.sph) || '—';
+      const osSph = (rx.os && rx.os.sph) || '—';
+      if (global.EyeKartStore.showToast) {
+        global.EyeKartStore.showToast(`Saved Rx loaded — OD ${odSph}, OS ${osSph}. Check the values, then continue.`, 'folder_shared');
+      }
+    }
+
+    // "WhatsApp / Email" tab: open the WhatsApp handoff with the current
+    // prescription summary, same pattern as the dispatcher's join action
+    // (wa.me link, EyeKart clinic number already used across the site).
+    _openPrescriptionWhatsApp() {
+      this._saveInputsToStore();
+      const rx = (global.EyeKartStore && global.EyeKartStore.getPrescription)
+        ? global.EyeKartStore.getPrescription() : null;
+      const frame = global.CatalogService ? global.CatalogService.getBySku(this.activeSku) : null;
+      const fmtEye = (eye) => eye
+        ? `SPH ${eye.sph || '—'} / CYL ${eye.cyl || '—'} / AXIS ${eye.axis || '—'} / ADD ${eye.add || '—'}`
+        : 'not entered';
+      const lines = [
+        'Hi EyeKart, here is my prescription for ' + (frame ? frame.sku + ' — ' + frame.name : this.activeSku) + ':',
+        'Right eye (OD): ' + fmtEye(rx && rx.od),
+        'Left eye (OS): ' + fmtEye(rx && rx.os),
+        'PD: ' + (rx && rx.pd ? rx.pd + ' mm' : 'not measured yet'),
+        'Lens: ' + this.selectedLensType + ' • ' + this.selectedIndex + ' index',
+        'Please confirm this prescription before glazing.'
+      ];
+      const url = 'https://wa.me/254700393527?text=' + encodeURIComponent(lines.join('\n'));
+      if (typeof window !== 'undefined' && window.open) window.open(url, '_blank');
+    }
+
+    // Upload tab: real file picker — list the chosen filenames and mark the
+    // prescription as pending optometrist review.
+    _bindRxUpload(dom) {
+      const input = document.getElementById('rx-upload-input');
+      const list = document.getElementById('rx-upload-list');
+      const status = document.getElementById('rx-upload-status');
+      if (!input || input.__eyekart_bound) return;
+      input.__eyekart_bound = true;
+      input.addEventListener('change', () => {
+        const files = Array.prototype.slice.call(input.files || []);
+        this.uploadedRxFiles = files.map(f => f.name);
+        if (list) {
+          list.innerHTML = '';
+          files.forEach(f => {
+            const li = document.createElement('li');
+            li.textContent = '• ' + f.name;
+            list.appendChild(li);
+          });
+        }
+        if (status) {
+          status.textContent = files.length
+            ? files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen — our optometrist will review before glazing.'
+            : 'No file chosen yet.';
+        }
+        if (files.length && global.EyeKartStore) {
+          global.EyeKartStore.setPrescriptionMode('upload');
+          if (global.EyeKartStore.showToast) {
+            global.EyeKartStore.showToast(files.length + ' prescription file' + (files.length === 1 ? '' : 's') + ' attached for optometrist review.', 'upload_file');
+          }
+        }
+      });
+    }
+
+    // PD sliders (same pattern as the UV slider): live readout + save to store.
+    _bindPdSliders(dom) {
+      const odSlider = document.getElementById('pd-od-slider');
+      const osSlider = document.getElementById('pd-os-slider');
+      const odReadout = document.getElementById('pd-od-readout');
+      const osReadout = document.getElementById('pd-os-readout');
+      this.pdOd = odSlider ? parseFloat(odSlider.value) || 31.5 : 31.5;
+      this.pdOs = osSlider ? parseFloat(osSlider.value) || 32.0 : 32.0;
+
+      const savePd = () => {
+        if (odReadout) odReadout.textContent = this.pdOd.toFixed(1) + ' mm';
+        if (osReadout) osReadout.textContent = this.pdOs.toFixed(1) + ' mm';
+        if (global.EyeKartStore && global.EyeKartStore.setPrescription) {
+          global.EyeKartStore.setPrescription({ pd: +(this.pdOd + this.pdOs).toFixed(1) });
+        }
+      };
+
+      if (odSlider && !odSlider.__eyekart_bound) {
+        odSlider.__eyekart_bound = true;
+        odSlider.addEventListener('input', (e) => {
+          this.pdOd = parseFloat(e.target.value) || 0;
+          savePd();
+        });
+      }
+      if (osSlider && !osSlider.__eyekart_bound) {
+        osSlider.__eyekart_bound = true;
+        osSlider.addEventListener('input', (e) => {
+          this.pdOs = parseFloat(e.target.value) || 0;
+          savePd();
+        });
+      }
+    }
+
+    // "Reset Form": the dispatcher calls form.reset() on the wrapped form.
+    // The reset event fires BEFORE the controls are restored, so the engine
+    // re-sync runs on the next tick, after the native reset has run.
+    _bindFormReset(dom) {
+      const form = document.getElementById('lens-configurator-form');
+      if (!form || form.__eyekart_reset_bound) return;
+      form.__eyekart_reset_bound = true;
+      form.addEventListener('reset', () => {
+        setTimeout(() => this._afterFormReset(), 0);
+      });
+      // No submit button exists, but guard Enter keys from navigating away.
+      form.addEventListener('submit', (e) => e.preventDefault());
+    }
+
+    _afterFormReset() {
+      // Mode + tabs back to Manual Entry.
+      this.prescriptionMode = 'manual';
+      this.verificationStatus = 'USER_ENTERED';
+      if (global.EyeKartStore) {
+        global.EyeKartStore.setPrescriptionMode('manual');
+      }
+      document.querySelectorAll('.prescription-tab').forEach(tab => {
+        const isManual = (tab.getAttribute('data-method') || '') === 'manual';
+        tab.classList.toggle('bg-surface-container-highest', isManual);
+        tab.classList.toggle('bg-surface-container-lowest', !isManual);
+        const icon = tab.querySelector('.material-symbols-outlined');
+        if (icon) icon.className = 'material-symbols-outlined text-[20px] ' + (isManual ? 'text-secondary' : 'text-outline');
+      });
+      const panel = document.getElementById('rx-upload-panel');
+      if (panel) panel.classList.add('hidden');
+      const uploadList = document.getElementById('rx-upload-list');
+      if (uploadList) uploadList.innerHTML = '';
+      const uploadStatus = document.getElementById('rx-upload-status');
+      if (uploadStatus) uploadStatus.textContent = 'No file chosen yet.';
+      this.uploadedRxFiles = [];
+
+      // Vision-card highlight follows the (reset) checked radio.
+      const checkedVision = document.querySelector('input[name="vision_type"]:checked');
+      document.querySelectorAll('.vision-card').forEach(card => {
+        const isActive = !!(checkedVision && card.contains(checkedVision));
+        card.classList.toggle('selected-vision', isActive);
+        card.classList.toggle('ring-2', isActive);
+        card.classList.toggle('ring-graphite', isActive);
+        const check = card.querySelector('.check-icon');
+        if (check) {
+          check.classList.toggle('bg-graphite', isActive);
+          check.classList.toggle('text-white', isActive);
+          check.classList.toggle('bg-surface-container-high', !isActive);
+          check.classList.toggle('text-transparent', !isActive);
+        }
+      });
+
+      // Re-fire the controls' own events so every existing listener
+      // (engine + page inline script) re-reads the restored defaults:
+      // Rx selects/numbers, PD sliders, UV slider, vision + index radios,
+      // coating checkboxes.
+      const fire = (el, type) => {
+        if (el) el.dispatchEvent(new Event(type, { bubbles: true }));
+      };
+      document.querySelectorAll('select').forEach(sel => fire(sel, 'change'));
+      document.querySelectorAll('input[type="number"]').forEach(inp => fire(inp, 'input'));
+      fire(document.getElementById('pd-od-slider'), 'input');
+      fire(document.getElementById('pd-os-slider'), 'input');
+      fire(document.getElementById('uv-range'), 'input');
+      if (checkedVision) fire(checkedVision, 'change');
+      const checkedIndex = document.querySelector('input[name="lens_index"]:checked');
+      if (checkedIndex) fire(checkedIndex, 'change');
+      document.querySelectorAll('input[type="checkbox"]').forEach(cb => fire(cb, 'change'));
+
+      this._saveInputsToStore();
+      this._updateIndexGuidance();
+      this.updateTotal();
     }
 
     _bindPrescriptionGrid(dom) {
@@ -259,7 +456,8 @@
           axis: numInputs[1] ? numInputs[1].value : '85',
           add: selects[5] ? selects[5].value : '+1.25'
         },
-        pd: 63.5,
+        pd: (typeof this.pdOd === 'number' && typeof this.pdOs === 'number')
+          ? +(this.pdOd + this.pdOs).toFixed(1) : 63.5,
         verified: true,
         verificationStatus: this.verificationStatus
       };

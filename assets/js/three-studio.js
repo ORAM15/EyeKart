@@ -773,16 +773,12 @@
 
       global.buyFrameOnly = handleBuyFrameOnly;
 
-      const buyFrameBtns = document.querySelectorAll(dom.buyFrameOnlyButton || 'button[onclick*="buyFrameOnly"]');
-      buyFrameBtns.forEach(buyFrameBtn => {
-        if (buyFrameBtn.__eyekart_studio_buy_bound) return;
-        buyFrameBtn.__eyekart_studio_buy_bound = true;
-        buyFrameBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          handleBuyFrameOnly();
-        }, true);
-      });
+      // NOTE: no second click listener is bound here on purpose. The studio
+      // button carries onclick="buyFrameOnly()", which resolves at click time
+      // to this global — so the button already calls handleBuyFrameOnly. A
+      // second listener would add the same frame twice (addCartItem merges
+      // an identical SKU + variant into qty 2). If this engine never
+      // initialises, the page's own buyFrameOnly() fallback adds the frame.
     }
   }
 

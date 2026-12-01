@@ -714,23 +714,10 @@
       });
     }
 
-    const addBagBtn = document.getElementById('btn-quick-add-bag') || document.getElementById('buy-frame-only-btn');
-    if (addBagBtn && global.EyeKartStore && !addBagBtn.__eyekart_bound) {
-      addBagBtn.__eyekart_bound = true;
-      addBagBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const activeSku = global.EyeKartStore.getSelectedSku();
-        const frame = global.CatalogService ? global.CatalogService.getBySku(activeSku) : null;
-        global.EyeKartStore.addCartItem({
-          sku: activeSku,
-          name: frame ? frame.name : 'Optical Frame (CAD Blueprint)',
-          variant: 'Standard Blueprint',
-          framePrice: frame ? frame.price : 13800,
-          totalPrice: frame ? frame.price : 13800,
-          qty: 1
-        });
-      });
-    }
+    // NOTE: no binding for #buy-frame-only-btn here. The quick-view page's
+    // own inline handler already adds EK-804 to the bag (and confirms with
+    // the label change); a second binding here added getSelectedSku()
+    // (EK-902) as well, so one click double-added. Removed 2026-12-01.
   }
 
   // --- Multi-SKU Comparison Matrix Bootstrap ---
@@ -1163,21 +1150,7 @@
       });
     }
 
-    // 3. Download Signed PDF Dossier
-    const pdfBtn = Array.from(document.querySelectorAll('button')).find(b => 
-      b.textContent && b.textContent.includes('Download Signed PDF Dossier')
-    );
-    if (pdfBtn && !pdfBtn.__eyekart_bound) {
-      pdfBtn.__eyekart_bound = true;
-      pdfBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (store) {
-          store.showToast('Official Signed Clinical Dossier (PDF) generated (2.4 MB)', 'download_done');
-        }
-      });
-    }
-
-    // 4. Sync to Aga Khan / MOH E-Record
+    // 3. Sync to Aga Khan / MOH E-Record
     const syncBtn = Array.from(document.querySelectorAll('button')).find(b => 
       b.textContent && b.textContent.includes('Sync to Aga Khan')
     );
@@ -1191,7 +1164,7 @@
       });
     }
 
-    // 5. Select with Rx frame buttons
+    // 4. Select with Rx frame buttons
     document.querySelectorAll('a').forEach(link => {
       if (link.textContent && link.textContent.includes('Select with Rx') && !link.__eyekart_bound) {
         link.__eyekart_bound = true;
@@ -1206,7 +1179,7 @@
       }
     });
 
-    // 6. Dynamic Clinical Status & Optometrist Review Actions
+    // 5. Dynamic Clinical Status & Optometrist Review Actions
     if (activeOrder) {
       // Update patient info if custom
       if (activeOrder.customer && activeOrder.customer.name) {

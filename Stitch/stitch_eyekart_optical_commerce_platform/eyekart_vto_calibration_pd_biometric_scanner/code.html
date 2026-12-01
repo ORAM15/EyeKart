@@ -143,7 +143,7 @@
 <div>
 <span class="font-label-md text-label-md text-secondary uppercase tracking-widest font-bold">Step 02 of 03 • Refractive Calibration</span>
 <h1 class="font-headline-lg text-headline-lg text-primary mt-1">Pupillary Distance &amp; Spatial Alignment</h1>
-<p class="font-body-md text-body-md text-on-surface-variant mt-1">Calibrating physical scale so Nairobi atelier titanium and acetate silhouettes rest with 99.4% anatomical fidelity.</p>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Calibrating physical scale so Nairobi atelier frames rest centred on your pupils.</p>
 </div>
 <!-- 3-Step Milestone Rail -->
 <div class="flex items-center gap-2 bg-surface-container-low p-2 rounded-xl self-start md:self-auto">
@@ -209,7 +209,8 @@
 <!-- Live Camera Container with Precision HUD Scrim -->
 <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-graphite shadow-2xl flex items-center justify-center">
 <!-- Simulated Camera Sensor Feed (Editorial Portrait Asset) -->
-<img class="absolute inset-0 w-full h-full object-cover filter contrast-[1.02] brightness-95" data-alt="High quality clinical portrait of an East African adult looking forward with direct eye gaze into camera in well-lit room for precision facial landmark optical calibration, neutral expression, shoulders squared, warm studio lighting with clinical contrast" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCtHJrB4Xah0-7pekKvjScoUR-mzNQXn3OdqUsCNJNWhe709SDNdQfVh7Ce9dxevy7tVZSBdsEOFj4P9i3lQy9M_1qX-luOvmik-P0CPjL_LtwP7QEPdv-yx8eK7nHYtyv-xIp3WtiH8f_jbqGhTkjxAK8rzWGkEzqPolh6pOMFWkFm6kdC4AqZY-3jRep8_uuiMi7UL21QH3vf8JXn6LLC38qNSXHpK5nmZLYeYwmb5CcngQCXJw9zNA"/>
+<img id="pdPortraitImg" class="absolute inset-0 w-full h-full object-cover filter contrast-[1.02] brightness-95" data-alt="High quality clinical portrait of an East African adult looking forward with direct eye gaze into camera in well-lit room for precision facial landmark optical calibration, neutral expression, shoulders squared, warm studio lighting with clinical contrast" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCtHJrB4Xah0-7pekKvjScoUR-mzNQXn3OdqUsCNJNWhe709SDNdQfVh7Ce9dxevy7tVZSBdsEOFj4P9i3lQy9M_1qX-luOvmik-P0CPjL_LtwP7QEPdv-yx8eK7nHYtyv-xIp3WtiH8f_jbqGhTkjxAK8rzWGkEzqPolh6pOMFWkFm6kdC4AqZY-3jRep8_uuiMi7UL21QH3vf8JXn6LLC38qNSXHpK5nmZLYeYwmb5CcngQCXJw9zNA"/>
+<video id="pdCameraFeed" class="absolute inset-0 w-full h-full object-cover hidden" autoplay playsinline muted></video>
 <!-- Translucent Vignette for Target Contrast -->
 <div class="absolute inset-0 bg-gradient-to-b from-primary/60 via-transparent to-primary/80 pointer-events-none"></div>
 <!-- SVG Precision Biometric Reticle HUD -->
@@ -234,7 +235,7 @@
 <circle fill="#00A859" r="3"></circle>
 <line stroke="#00A859" stroke-width="1" x1="-18" x2="18" y1="0" y2="0"></line>
 <line stroke="#00A859" stroke-width="1" x1="0" x2="0" y1="-18" y2="18"></line>
-<text fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" x="-25" y="-18">OD: 31.5mm</text>
+<text fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" x="-25" y="-18" id="pdSvgOdText">OD: 31.5mm</text>
 </g>
 <!-- Left Eye (OS) Target -->
 <g transform="translate(468, 280)">
@@ -242,14 +243,14 @@
 <circle fill="#00A859" r="3"></circle>
 <line stroke="#00A859" stroke-width="1" x1="-18" x2="18" y1="0" y2="0"></line>
 <line stroke="#00A859" stroke-width="1" x1="0" x2="0" y1="-18" y2="18"></line>
-<text fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" x="5" y="-18">OS: 32.0mm</text>
+<text fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" x="5" y="-18" id="pdSvgOsText">OS: 32.0mm</text>
 </g>
 <!-- Dual PD Vector Arrow Indicator -->
 <line stroke="#FFFFFF" stroke-width="1.5" x1="332" x2="468" y1="312" y2="312"></line>
 <polygon fill="#FFFFFF" points="332,312 338,308 338,316"></polygon>
 <polygon fill="#FFFFFF" points="468,312 462,308 462,316"></polygon>
 <rect fill="#0B1C30" height="22" opacity="0.9" rx="4" width="80" x="360" y="320"></rect>
-<text fill="#06B6D4" font-family="Plus Jakarta Sans" font-size="11" font-weight="800" text-anchor="middle" x="400" y="335">PD 63.5 mm</text>
+<text fill="#06B6D4" font-family="Plus Jakarta Sans" font-size="11" font-weight="800" text-anchor="middle" x="400" y="335" id="pdSvgPdText">PD 63.5 mm</text>
 </svg>
 <!-- Top HUD Bar: Real-Time Spatial Pose -->
 <div class="absolute top-4 left-4 right-4 flex items-center justify-between pointer-events-auto">
@@ -259,7 +260,7 @@
 </div>
 <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/80 backdrop-blur-md text-cyan-accent font-data-metric text-[12px]">
 <span class="material-symbols-outlined text-[15px] text-cyan-accent">straighten</span>
-<span>1 px = 0.264 mm</span>
+<span id="pdScaleNote">Iris scale: 11.7 mm</span>
 </div>
 </div>
 <!-- Bottom HUD Bar: Dynamic Alignment Cue Floating Dock -->
@@ -270,14 +271,18 @@
 <span class="material-symbols-outlined text-[20px]">check_circle</span>
 </div>
 <div>
-<h2 class="font-title-md text-title-md text-on-primary">Standard Card Edge Detected</h2>
-<p class="font-body-sm text-body-sm text-outline-variant">Forehead angle locked. Hold steady for 2 seconds to finalize lock.</p>
+<h2 class="font-title-md text-title-md text-on-primary" id="pdScanStatusTitle">Camera not started yet</h2>
+<p class="font-body-sm text-body-sm text-outline-variant" id="pdScanStatusText">Open the Dual AI Iris Calibrator tab, or tap Start iris scan, to measure your PD from your camera. You can also enter your PD by hand.</p>
 </div>
 </div>
 <div class="flex items-center gap-2">
 <button class="px-3 py-1.5 rounded bg-surface-container-high/20 hover:bg-surface-container-high/40 text-on-primary font-label-md text-label-md transition-colors flex items-center gap-1" onclick="retakeFrame()" data-ek-action="retake" type="button">
 <span class="material-symbols-outlined text-[16px]">refresh</span>
 <span>Retake</span>
+</button>
+<button class="px-3 py-1.5 rounded bg-cyan-accent hover:bg-cyan-600 text-on-primary font-label-md text-label-md transition-colors flex items-center gap-1" id="pdStartScanBtn" type="button">
+<span class="material-symbols-outlined text-[16px]">visibility</span>
+<span>Start iris scan</span>
 </button>
 </div>
 </div>
@@ -402,12 +407,13 @@
 <div class="p-6 rounded-2xl bg-surface-container-high/40 shadow-sm flex flex-col gap-4">
 <div class="flex items-center justify-between">
 <span class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-bold">Biometric Readout Summary</span>
-<span class="px-2.5 py-0.5 rounded bg-graphite text-on-primary font-label-sm text-[10px] font-bold uppercase">Confidence: 99.4%</span>
+<span class="px-2.5 py-0.5 rounded bg-graphite text-on-primary font-label-sm text-[10px] font-bold uppercase" id="pdConfidenceBadge">Estimate — not measured</span>
 </div>
 <!-- Major PD Metric Box -->
 <div class="p-4 rounded-xl bg-surface-container-lowest shadow-sm flex items-center justify-between">
 <div>
-<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-bold">Calibrated Total PD</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-bold">Total PD</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant" id="pdMeasureState">Estimate — not measured</span>
 <div class="flex items-baseline gap-1 mt-0.5">
 <span class="font-display-lg text-[38px] leading-tight text-primary font-bold" id="displayPdTotal">63.5</span>
 <span class="font-label-md text-label-md text-secondary font-bold">mm</span>
@@ -417,11 +423,11 @@
 <div class="flex flex-col gap-1 pl-4 text-right">
 <div class="flex items-center justify-end gap-2">
 <span class="font-label-sm text-label-sm text-outline">OD (Right):</span>
-<span class="font-data-metric text-data-metric text-primary">31.5 mm</span>
+<span class="font-data-metric text-data-metric text-primary" id="pdOdReadout">31.5 mm</span>
 </div>
 <div class="flex items-center justify-end gap-2">
 <span class="font-label-sm text-label-sm text-outline">OS (Left):</span>
-<span class="font-data-metric text-data-metric text-primary">32.0 mm</span>
+<span class="font-data-metric text-data-metric text-primary" id="pdOsReadout">32.0 mm</span>
 </div>
 </div>
 </div>
@@ -447,7 +453,7 @@
 <!-- Subtle Clinical Disclaimer -->
 <div class="flex items-start gap-2 pt-1 text-on-surface-variant">
 <span class="material-symbols-outlined text-[16px] text-outline shrink-0 mt-0.5">info</span>
-<p class="font-body-sm text-[11px] leading-relaxed">Measurement calculated using calibrated perspective matrix. Certified acceptable for high-index progressive and single-vision lens glazing in Kenya.</p>
+<p class="font-body-sm text-[11px] leading-relaxed">Non-clinical estimate only. Confirm your PD with an optometrist before ordering prescription lenses.</p>
 </div>
 </div>
 <!-- Edge-Case & Error Troubleshooting Accordion Drawer -->
@@ -512,8 +518,8 @@
 </div>
 <div>
 <div class="flex items-center gap-2">
-<span class="font-title-md text-title-md text-primary font-bold">Precision Verified: 63.5 mm Total PD</span>
-<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-mpesa-green text-on-primary">CALIBRATED</span>
+<span class="font-title-md text-title-md text-primary font-bold" id="pdFloorText">Total PD: 63.5 mm</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-mpesa-green text-on-primary" id="pdFloorBadge">Estimate — not measured</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">This profile will automatically lock across the entire 120+ Nairobi atelier 3D catalog.</p>
 </div>
@@ -582,6 +588,10 @@
       if (cardGuide) cardGuide.style.display = 'none';
       if (cardInstruction) cardInstruction.style.display = 'none';
       if (manualBox) manualBox.classList.add('hidden');
+      // Real measurement (2026-12-01 fix): this tab used to do nothing
+      // while the page still claimed a calibrated 63.5 mm. It now runs
+      // the camera iris measurement in vto-engine.js.
+      startPdScan();
     } else if (mode === 'manual') {
       btnC.classList.add('bg-surface-container-lowest', 'shadow-md');
       btnC.classList.remove('bg-surface-container-low');
@@ -613,17 +623,71 @@
     }
   }
 
+  // Keep every PD readout in sync from one place. `stateLabel` says
+  // how the value was obtained — a hand-typed value is never labelled
+  // "Measured", and a measured value is never overwritten silently.
+  function updatePdReadout(total, od, os, stateLabel) {
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    const total1 = Number(total).toFixed(1);
+    setText('displayPdTotal', total1);
+    setText('pdOdReadout', Number(od).toFixed(1) + ' mm');
+    setText('pdOsReadout', Number(os).toFixed(1) + ' mm');
+    setText('pdSvgOdText', 'OD: ' + Number(od).toFixed(1) + 'mm');
+    setText('pdSvgOsText', 'OS: ' + Number(os).toFixed(1) + 'mm');
+    setText('pdSvgPdText', 'PD ' + total1 + ' mm');
+    setVal('binocularPdInput', total1);
+    if (stateLabel) {
+      setText('pdMeasureState', stateLabel);
+      setText('pdConfidenceBadge', stateLabel);
+      setText('pdFloorBadge', stateLabel);
+      setText('pdFloorText', 'Total PD: ' + total1 + ' mm — ' + stateLabel.toLowerCase());
+    }
+  }
+
+  // Start a real camera iris measurement (vto-engine.startPdMeasurement).
+  // If the engine is unavailable, fall back to the manual-entry form.
+  function startPdScan() {
+    if (window.EyeKartVTO && typeof window.EyeKartVTO.startPdMeasurement === 'function') {
+      window.EyeKartVTO.startPdMeasurement();
+    } else {
+      const status = document.getElementById('pdScanStatusText');
+      if (status) status.textContent = 'Camera measurement is unavailable in this browser — enter your PD by hand below. The 63.5 mm shown is an estimate, not a measurement.';
+      switchMode('manual');
+    }
+  }
+
   // Bind live updates if user types manual PD
   document.addEventListener('DOMContentLoaded', () => {
     const binocularInput = document.getElementById('binocularPdInput');
+    const odInput = document.getElementById('odInput');
+    const osInput = document.getElementById('osInput');
     const displayTotal = document.getElementById('displayPdTotal');
+    const readMono = () => ({
+      od: parseFloat(odInput ? odInput.value : 31.5) || 0,
+      os: parseFloat(osInput ? osInput.value : 32.0) || 0
+    });
     if (binocularInput && displayTotal) {
       binocularInput.addEventListener('input', (e) => {
-        displayTotal.textContent = parseFloat(e.target.value || 63.5).toFixed(1);
+        const mono = readMono();
+        updatePdReadout(parseFloat(e.target.value || 63.5), mono.od, mono.os, 'Entered by hand — not measured');
       });
     }
+    // OD/OS inputs (2026-12-01 fix): typing used to change nothing.
+    // Now each keystroke updates the OD/OS readouts and recomputes the
+    // total as OD + OS.
+    const onMonoInput = () => {
+      const mono = readMono();
+      updatePdReadout(mono.od + mono.os, mono.od, mono.os, 'Entered by hand — not measured');
+      if (odInput) odInput.value = mono.od;
+      if (osInput) osInput.value = mono.os;
+    };
+    if (odInput) odInput.addEventListener('input', onMonoInput);
+    if (osInput) osInput.addEventListener('input', onMonoInput);
+    const scanBtn = document.getElementById('pdStartScanBtn');
+    if (scanBtn) scanBtn.addEventListener('click', startPdScan);
   });
-</script></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="contact-lenses" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="nairobi-clinics" href="#">Warranty Protocol</a></div></div></div></footer>
+</script></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1XFZlvgnz4SWLipOPqSIZA6RtCW2NZLqkeaxjHzXzq-AuFJsshCyySq1oMAHXLZ8ZKM16208tIChajcM2uOzO_U0Q43tULN75HulC8QmoFiz88aRjPJtaf6bDUP9s7YqVpxhYencqZ5aMMwdXo3qWk8zd8uGbV2re-bH6-vcloddnOnujhjZNiIdYZPLJqbGyCqr6UShZpx8TuTL2ufTBbwLpSflMBigbo40mlbMdu9nho9D8Ka33IoYzjA"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="contact-lenses" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>
