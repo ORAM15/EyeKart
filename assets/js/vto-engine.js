@@ -84,10 +84,16 @@
         this.activeSku = global.EyeKartStore.getSelectedSku() || 'EK-902';
       }
       // If a measured PD was saved earlier (PD calibration page), use it
-      // instead of the 63.5 mm default estimate.
+      // instead of the 63.5 mm default estimate. The HUD labels the value
+      // as "(sample)" unless it really was measured — never present the
+      // 63.5 mm default as a measurement.
+      this.pdSource = 'sample';
       if (global.EyeKartStore && typeof global.EyeKartStore.getMeasuredPD === 'function') {
         const measured = global.EyeKartStore.getMeasuredPD();
-        if (measured && measured.pd) this.calibratedPd = measured.pd;
+        if (measured && measured.pd) {
+          this.calibratedPd = measured.pd;
+          this.pdSource = 'measured';
+        }
       }
       if (!activeVariant && global.EyeKartStore) {
         activeVariant = global.EyeKartStore.getActiveVariant();
@@ -119,6 +125,11 @@
 
       // Sync initial right-hand product panel to match selected SKU
       this._updateProductPanel(this.activeSku);
+
+      // Sync the honest status UI (camera off / sample PD) before the
+      // camera request below resolves — the page must never show a live or
+      // calibrated claim before anything is actually live or measured.
+      this._updateStatusUI();
 
       // 4. Start Camera feed immediately — ONLY when this page actually
       // has a camera viewport stage/video element. The mobile, split-A/B
@@ -302,19 +313,22 @@
           if (arModelFace) arModelFace.classList.add('hidden');
           this.isCameraActive = true;
           this.cameraStatus = 'ACTIVE';
+          this.cameraUnavailable = false;
           this.classification = 'PASS — PHASE 4.2 REAL VTO COMPLETE';
+          this._updateStatusUI();
         }
 
         if (global.EyeKartStore) {
-          global.EyeKartStore.showToast('Live camera feed mounted with real-time AR tracking', 'videocam');
+          global.EyeKartStore.showToast('Live camera on — the frame follows your face.', 'videocam');
         }
 
         // Start real-time tracking animation loop
         this._startRenderLoop();
 
       } catch (err) {
-        console.info('[EyeKart VTO] Camera access denied or unavailable; maintaining calibrated Kenyan portrait fallback.', err.name || err.message);
+        console.info('[EyeKart VTO] Camera access denied or unavailable; showing the sample portrait fallback.', err.name || err.message);
         this.cameraStatus = 'DENIED';
+        this.cameraUnavailable = true;
         this.useFallbackPortrait();
       }
     }
@@ -349,11 +363,135 @@
       }
 
       if (global.EyeKartStore) {
-        global.EyeKartStore.showToast('Calibrated Kenyan studio portrait reference active', 'portrait');
+        global.EyeKartStore.showToast('Camera unavailable — sample portrait shown. Upload your own photo to try on.', 'portrait');
       }
 
       // Start render loop on fallback portrait image
       this._startRenderLoop();
+      this._updateStatusUI();
+    }
+
+    // Stop the live camera and return to the portrait (sample or uploaded
+    // photo). The stream tracks are released so the camera light goes out.
+    stopCamera() {
+      if (this.stream) {
+        try { this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        this.stream = null;
+      }
+      this.isCameraActive = false;
+      this.cameraStatus = 'IDLE';
+      this.latestLandmarks = null;
+      this.smoothed.initialized = false;
+      this.trackingState = 'IDLE';
+      if (this.videoEl) this.videoEl.classList.add('hidden');
+      const arModelFace = document.getElementById('arModelFace');
+      if (arModelFace) arModelFace.classList.remove('hidden');
+      this._updateStatusUI();
+      this._startRenderLoop();
+    }
+
+    // Load a user-uploaded photo as the try-on portrait. The photo is read
+    // locally (FileReader data URL) — nothing is uploaded anywhere. The
+    // frame overlay is re-detected on the new photo by the render loop.
+    loadPhotoFile(file) {
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        if (global.EyeKartStore) global.EyeKartStore.showToast('Please choose an image file.', 'info');
+        return;
+      }
+      const self = this;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        if (self.stream) {
+          try { self.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+          self.stream = null;
+        }
+        self.isCameraActive = false;
+        self.cameraStatus = 'IDLE';
+        self.photoMode = true;
+        self.latestLandmarks = null;
+        self.smoothed.initialized = false;
+        self.trackingState = 'IDLE';
+        if (self.videoEl) self.videoEl.classList.add('hidden');
+        const arModelFace = document.getElementById('arModelFace');
+        if (arModelFace) {
+          arModelFace.style.display = '';
+          arModelFace.classList.remove('hidden');
+          arModelFace.src = ev.target.result;
+        }
+        self._updateStatusUI();
+        self._startRenderLoop();
+      };
+      reader.onerror = function () {
+        if (global.EyeKartStore) global.EyeKartStore.showToast('That photo could not be read. Try another image.', 'info');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // A face counts as detected when the camera is tracking, or when the
+    // portrait/photo fallback has real landmarks. (In portrait mode the
+    // trackingState is never set, so latestLandmarks is the signal there.)
+    _faceDetected() {
+      if (this.isCameraActive) return this.trackingState === 'TRACKING';
+      return !!(this.latestLandmarks && this.latestLandmarks.length >= 468);
+    }
+
+    // Honest status UI: every live/calibrated claim on the page is driven
+    // from real state — "Camera: live" only while the camera is actually
+    // live, "Photo preview" only for an uploaded photo, "Camera: off"
+    // otherwise. The PD is labelled "(sample)" unless it was really
+    // measured on the PD calibration page (see init() / pdSource).
+    // Every element is guarded: the engine also runs on pages without
+    // these status elements, where this is a no-op.
+    _updateStatusUI() {
+      const live = !!this.isCameraActive;
+      const photo = !live && !!this.photoMode;
+      const face = this._faceDetected();
+      const pdText = 'PD: ' + Number(this.calibratedPd || 63.5).toFixed(1) + ' mm (' + (this.pdSource || 'sample') + ')';
+
+      const camStatus = document.getElementById('vtoCameraStatus');
+      if (camStatus) camStatus.textContent = live ? 'Camera: live' : (photo ? 'Photo preview' : 'Camera: off');
+      const camDot = document.getElementById('vtoCameraStatusDot');
+      if (camDot) camDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(11, 28, 48, 0.3)');
+      const trkStatus = document.getElementById('vtoTrackingStatus');
+      if (trkStatus) trkStatus.textContent = face ? 'Face tracking: live' : 'Face tracking: off';
+      const liveStatus = document.getElementById('vtoLiveStatus');
+      if (liveStatus) {
+        liveStatus.textContent = live ? 'Camera: live'
+          : (photo ? 'Photo preview'
+          : (this.cameraUnavailable ? 'Camera unavailable — upload a photo to try on' : 'Camera off — start the camera or upload a photo'));
+      }
+      const liveDot = document.getElementById('vtoLiveDot');
+      if (liveDot) liveDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(255,255,255,0.4)');
+      const pdHeader = document.getElementById('vtoPdStatus');
+      if (pdHeader) pdHeader.textContent = pdText;
+      const pdDock = document.getElementById('vtoPdStatusDock');
+      if (pdDock) pdDock.textContent = pdText;
+      const hudPd = document.getElementById('hudPdText');
+      if (hudPd) hudPd.textContent = pdText;
+
+      const fit = document.getElementById('vtoFitStatus');
+      if (fit) {
+        fit.textContent = live
+          ? (face ? 'Face detected — the frame is placed on your live camera feed.' : 'Camera is live — move your face into the frame.')
+          : (photo
+            ? (face ? 'Face detected — the frame is placed on your photo.' : 'Photo loaded — no face detected in this photo.')
+            : 'Start the camera or upload a photo — the frame will be placed on your face so you can check the fit.');
+      }
+      const faceCell = document.getElementById('vtoFaceCell');
+      if (faceCell) faceCell.textContent = face ? 'Detected' : 'Not detected';
+
+      const vpStatus = document.getElementById('vtoViewportStatus');
+      if (vpStatus) {
+        vpStatus.textContent = this.cameraUnavailable
+          ? 'Camera unavailable — upload a photo to try on.'
+          : 'Camera off — start the camera or upload a photo to try on.';
+      }
+      const overlay = document.getElementById('vtoCameraOffOverlay');
+      if (overlay) overlay.classList.toggle('hidden', live || photo);
+      const startDock = document.getElementById('vtoStartCameraDock');
+      if (startDock) startDock.classList.toggle('hidden', live);
+      const stopDock = document.getElementById('vtoStopCameraDock');
+      if (stopDock) stopDock.classList.toggle('hidden', !live);
     }
 
     _startRenderLoop() {
@@ -391,17 +529,36 @@
      * mapping landmarks naively (x * canvasWidth) produced a systematic
      * offset on any aspect mismatch — the bigger the mismatch, the bigger
      * the error (measured per-device by the EyeKart Baseline Kit).
-     * Portrait-fallback mode keeps the legacy mapping (different element).
+     * Photo / sample-portrait mode uses the same mapping against the
+     * portrait image's natural size: the portrait is also object-cover
+     * cropped into the viewport, so the old "legacy" pass-through placed
+     * the frame wrong whenever the portrait's aspect differed from the
+     * viewport (e.g. the square sample photo in a 16:10 viewport).
      */
     _coverMap(pt) {
-      if (!pt || !this.isCameraActive || !this.videoEl || !this.videoEl.videoWidth || !this.overlayCanvas) return pt;
-      const vw = this.videoEl.videoWidth, vh = this.videoEl.videoHeight;
+      if (!pt || !this.overlayCanvas) return pt;
       const cw = this.overlayCanvas.width, ch = this.overlayCanvas.height;
-      if (!vw || !vh || !cw || !ch) return pt;
-      const scale = Math.max(cw / vw, ch / vh);
-      const offX = (vw * scale - cw) / 2;
-      const offY = (vh * scale - ch) / 2;
-      return { x: (pt.x * vw * scale - offX) / cw, y: (pt.y * vh * scale - offY) / ch, z: pt.z };
+      if (!cw || !ch) return pt;
+      // Live camera: map the video's cover-cropped coordinates to the canvas.
+      if (this.isCameraActive && this.videoEl && this.videoEl.videoWidth) {
+        const vw = this.videoEl.videoWidth, vh = this.videoEl.videoHeight;
+        if (!vw || !vh) return pt;
+        const scale = Math.max(cw / vw, ch / vh);
+        const offX = (vw * scale - cw) / 2;
+        const offY = (vh * scale - ch) / 2;
+        return { x: (pt.x * vw * scale - offX) / cw, y: (pt.y * vh * scale - offY) / ch, z: pt.z };
+      }
+      // Photo / sample portrait: map the portrait image's natural
+      // coordinates through the same object-cover crop.
+      const arModelFace = document.getElementById('arModelFace');
+      if (arModelFace && arModelFace.naturalWidth > 0 && arModelFace.naturalHeight > 0) {
+        const iw = arModelFace.naturalWidth, ih = arModelFace.naturalHeight;
+        const scale = Math.max(cw / iw, ch / ih);
+        const offX = (iw * scale - cw) / 2;
+        const offY = (ih * scale - ch) / 2;
+        return { x: (pt.x * iw * scale - offX) / cw, y: (pt.y * ih * scale - offY) / ch, z: pt.z };
+      }
+      return pt;
     }
 
     _processFrame(timestamp) {
@@ -462,8 +619,11 @@
         }
       }
 
-      // 2. Fallback Portrait Mode Inference (Run once or on demand)
-      if (!this.isCameraActive && !this.latestLandmarks && this.faceLandmarker) {
+      // 2. Fallback Portrait Mode Inference (Run once or on demand).
+      // Throttled to at most once a second: a photo with no face would
+      // otherwise be re-scanned every animation frame.
+      if (!this.isCameraActive && !this.latestLandmarks && this.faceLandmarker && ((timestamp || 0) - (this.lastFallbackDetectAt || -1000) >= 1000)) {
+        this.lastFallbackDetectAt = timestamp || 0;
         const arModelFace = document.getElementById('arModelFace');
         if (arModelFace && arModelFace.complete && arModelFace.naturalWidth > 0) {
           try {
@@ -538,6 +698,22 @@
         if (!this.isBareFaceActive) {
           this._drawEyewear(ctx, width, height);
         }
+      }
+
+      // Honest status UI: refresh only when the face-detected state flips,
+      // so the DOM is not rewritten every frame.
+      const faceNow = this._faceDetected();
+      if (faceNow !== this._lastFaceDetected) {
+        this._lastFaceDetected = faceNow;
+        this._updateStatusUI();
+      }
+      // Honest yaw readout (real pose only; "—" when no face is tracked).
+      const yawDeg = Math.round(this.pose.yawRad * 180 / Math.PI);
+      const yawText = faceNow ? ('Yaw: ' + (yawDeg >= 0 ? '+' : '') + yawDeg + '°') : 'Yaw: —';
+      if (yawText !== this._lastYawText) {
+        this._lastYawText = yawText;
+        const yawEl = document.getElementById('vtoYawIndicator');
+        if (yawEl) yawEl.textContent = yawText;
       }
     }
 
@@ -761,6 +937,46 @@
             arModelFace.style.transform = this.isMirrored ? 'scaleX(-1)' : 'none';
           }
           mirrorToggle.classList.toggle('text-cyan-accent', this.isMirrored);
+        });
+      }
+
+      // Start / stop camera and photo-upload controls. The page requests
+      // the camera on load (init → startCamera); these buttons let the
+      // user retry after a denial, stop the camera, or upload a photo
+      // instead — so the page is usable even where there is no camera.
+      const startBtn = document.getElementById('vtoStartCamera');
+      if (startBtn && !startBtn.__eyekart_bound) {
+        startBtn.__eyekart_bound = true;
+        startBtn.addEventListener('click', () => this.startCamera());
+      }
+      const startDock = document.getElementById('vtoStartCameraDock');
+      if (startDock && !startDock.__eyekart_bound) {
+        startDock.__eyekart_bound = true;
+        startDock.addEventListener('click', () => this.startCamera());
+      }
+      const stopDock = document.getElementById('vtoStopCameraDock');
+      if (stopDock && !stopDock.__eyekart_bound) {
+        stopDock.__eyekart_bound = true;
+        stopDock.addEventListener('click', () => this.stopCamera());
+      }
+      const photoInput = document.getElementById('vtoPhotoInput');
+      const openPicker = () => { if (photoInput) photoInput.click(); };
+      const uploadBtn = document.getElementById('vtoUploadPhoto');
+      if (uploadBtn && !uploadBtn.__eyekart_bound) {
+        uploadBtn.__eyekart_bound = true;
+        uploadBtn.addEventListener('click', openPicker);
+      }
+      const uploadDock = document.getElementById('vtoUploadPhotoDock');
+      if (uploadDock && !uploadDock.__eyekart_bound) {
+        uploadDock.__eyekart_bound = true;
+        uploadDock.addEventListener('click', openPicker);
+      }
+      if (photoInput && !photoInput.__eyekart_bound) {
+        photoInput.__eyekart_bound = true;
+        photoInput.addEventListener('change', () => {
+          const file = photoInput.files && photoInput.files[0];
+          if (file) this.loadPhotoFile(file);
+          photoInput.value = '';
         });
       }
     }
