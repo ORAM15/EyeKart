@@ -139,6 +139,25 @@ html.dark {
 .dark .bg-surface-container-low {
   background-color: #0d1426;
 }
+/* Opacity variants collapse to the same dark surface at the same opacity.
+ * (Without these, /60 and /80 rows kept a LIGHT background in dark mode
+ * while their text was remapped light -- washed-out filter rows and lens
+ * simulator buttons.) */
+.dark .bg-surface-container-low\/40 {
+  background-color: rgba(13, 20, 38, 0.4);
+}
+.dark .bg-surface-container-low\/50 {
+  background-color: rgba(13, 20, 38, 0.5);
+}
+.dark .bg-surface-container-low\/60 {
+  background-color: rgba(13, 20, 38, 0.6);
+}
+.dark .bg-surface-container-low\/70 {
+  background-color: rgba(13, 20, 38, 0.7);
+}
+.dark .bg-surface-container-low\/80 {
+  background-color: rgba(13, 20, 38, 0.8);
+}
 .dark .bg-surface-container {
   background-color: #111a2e;
 }
@@ -152,6 +171,15 @@ html.dark {
 .dark .bg-surface-cream,
 .dark .bg-surface-subtle {
   background-color: #0b1220;
+}
+.dark .bg-surface-subtle\/30 {
+  background-color: rgba(11, 18, 32, 0.3);
+}
+.dark .bg-surface-subtle\/50 {
+  background-color: rgba(11, 18, 32, 0.5);
+}
+.dark .bg-surface-subtle\/70 {
+  background-color: rgba(11, 18, 32, 0.7);
 }
 .dark .bg-surface-dim {
   background-color: #22304a;

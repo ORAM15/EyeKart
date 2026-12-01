@@ -50,21 +50,40 @@
       }
       // Discount ribbon + struck price ONLY when the catalog carries a
       // real compare-at price for this SKU. No invented discounts.
+      // The static card already prints the compare price, so only inject a
+      // struck price when the card does NOT already show it -- otherwise
+      // the compare price appears twice and runs into the sale price.
       if (prod && typeof prod.compareAtPrice === 'number' && prod.compareAtPrice > prod.price) {
         var pct = Math.round((1 - prod.price / prod.compareAtPrice) * 100);
-        var priceEl = null;
-        card.querySelectorAll('span').forEach(function (s) {
-          if (!priceEl && s.textContent.indexOf('KSh') !== -1) priceEl = s;
-        });
-        if (priceEl) {
-          var struck = document.createElement('span');
-          struck.className = 'font-body-sm text-body-sm text-outline line-through ml-2';
-          struck.textContent = fmt(prod.compareAtPrice);
-          priceEl.parentNode.insertBefore(struck, priceEl.nextSibling);
+        var alreadyShowsCompare = Array.prototype.some.call(
+          card.querySelectorAll('span.line-through'),
+          function (s) { return s.textContent.trim() === fmt(prod.compareAtPrice); }
+        );
+        if (!alreadyShowsCompare) {
+          var priceEl = null;
+          card.querySelectorAll('span').forEach(function (s) {
+            if (!priceEl && s.textContent.indexOf('KSh') !== -1) priceEl = s;
+          });
+          if (priceEl) {
+            var struck = document.createElement('span');
+            struck.className = 'font-body-sm text-body-sm text-outline line-through ml-2';
+            struck.textContent = fmt(prod.compareAtPrice);
+            priceEl.parentNode.insertBefore(struck, priceEl.nextSibling);
+          }
         }
         var imgWrap = card.querySelector('.relative');
         if (imgWrap) {
-          imgWrap.appendChild(el('<span class="absolute top-3 left-3 bg-red-600 text-white font-label-sm text-label-sm font-bold px-2 py-0.5 rounded">' + pct + '% OFF</span>'));
+          // Stack the ribbon inside the existing top-left badge column so
+          // it sits below the other badges instead of hiding behind them
+          // (it was an absolutely-positioned sibling at the same spot).
+          var ribbon = el('<span class="bg-red-600 text-white font-label-sm text-label-sm font-bold px-2 py-0.5 rounded">' + pct + '% OFF</span>');
+          var badgeCol = imgWrap.querySelector('.absolute.top-3.left-3');
+          if (badgeCol) {
+            badgeCol.appendChild(ribbon);
+          } else {
+            ribbon.className += ' absolute top-3 left-3';
+            imgWrap.appendChild(ribbon);
+          }
         }
       }
     });
