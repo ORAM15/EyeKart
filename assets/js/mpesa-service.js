@@ -36,6 +36,7 @@
       if (global.EyeKartStore) {
         global.EyeKartStore.subscribe('cart', () => {
           this._syncOrderSummary();
+          this._syncMobileOrderSummary();
         });
         global.EyeKartStore.subscribe('orders', () => {
           this.syncConfirmationOrderDetails();
@@ -178,6 +179,41 @@
         const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
         buttonLabel.textContent = `Save pending order — pay at clinic / Till 889211 (${totalStr})`;
       }
+
+      // 7. Update the SIM Toolkit alert text with the real order total and
+      // honest demo wording — it used to keep the stale KSh 23,200 even
+      // after the ledger was rewritten to the cart total.
+      const promptEl = document.getElementById('stk-prompt-text');
+      if (promptEl) {
+        const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
+        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + totalStr + '</span> to EyeKart Optical Ltd, use M-PESA Till 889211 at the clinic.';
+      }
+    }
+
+    // --- Mobile Checkout Sync ---
+    // The mobile checkout page has no col-span-5 ledger, so the desktop
+    // _syncOrderSummary never touches it. Sync its header total, line
+    // items and SIM Toolkit amount from the same cart instead — the page
+    // used to keep the stale KSh 23,000 (frame 14,800 + lenses 8,200)
+    // even when the cart total was 18,500.
+    _syncMobileOrderSummary() {
+      if (!global.EyeKartStore) return;
+      const cart = global.EyeKartStore.state.cart;
+      if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) return;
+      const fmt = (n) => global.CatalogService ? global.CatalogService.formatPriceKSh(n) : `KSh ${Number(n).toLocaleString('en-KE')}`;
+      const primaryItem = cart.items[cart.items.length - 1];
+      const totalEl = document.getElementById('mobileCheckoutTotal');
+      if (totalEl) totalEl.textContent = fmt(cart.total);
+      const stkEl = document.getElementById('mobileStkAmount');
+      if (stkEl) stkEl.textContent = 'KES ' + Number(cart.total).toLocaleString('en-KE');
+      const frameEl = document.getElementById('mobileFramePrice');
+      if (frameEl) frameEl.textContent = fmt(primaryItem.framePrice);
+      const lensEl = document.getElementById('mobileLensPrice');
+      if (lensEl) {
+        lensEl.textContent = (primaryItem.lensConfig && primaryItem.lensConfig.lensPrice !== undefined)
+          ? fmt(primaryItem.lensConfig.lensPrice)
+          : 'KSh 0 (Included)';
+      }
     }
 
     triggerStkPush(phone) {
@@ -194,7 +230,15 @@
       const simulatorStatus = document.getElementById('simulator-status');
       const promptText = document.getElementById('stk-prompt-text');
       const cart = global.EyeKartStore ? global.EyeKartStore.state.cart : null;
-      const total = cart?.total || 23200;
+      // The total comes from the order (cart). If there is no cart, read
+      // the total the page actually displays — never a hardcoded stale
+      // number (the old fallback did not match the order).
+      let total = cart && cart.total ? cart.total : 0;
+      if (!total) {
+        const totalEl = document.querySelector('[class*="col-span-5"] .font-display-lg');
+        const m = totalEl ? (totalEl.textContent || '').match(/([\d,]+)/) : null;
+        total = m ? Number(m[1].replace(/,/g, '')) : 0;
+      }
       const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(total) : `KSh ${Number(total).toLocaleString('en-KE')}`;
 
       // Update button to processing state
@@ -366,6 +410,10 @@
 
     // --- Mobile STK Push Sheet Simulation ---
     _bindMobileStkPush() {
+      // Sync the mobile checkout amounts from the cart (header total,
+      // line items, SIM Toolkit amount) — the desktop sync never touches
+      // this page's layout.
+      this._syncMobileOrderSummary();
       const timerDisplay = document.getElementById('countdownTimer');
       const resendBtn = document.getElementById('btn-resend-stk');
 
@@ -504,11 +552,8 @@
   const mpesaInstance = new MPESAService();
   global.EyeKartMPESA = mpesaInstance;
 
-  // Global delegation for inline template onclick="handleStkPush()"
-  global.handleStkPush = function () {
-    const phoneInput = document.getElementById('mpesa-number');
-    const phone = phoneInput ? phoneInput.value.trim() : '+254 712 345 678';
-    return mpesaInstance.triggerStkPush(phone);
-  };
+  // (The global delegation for the inline fake STK-push handler was
+  // removed with that function — the checkout button is owned by the
+  // honest pay-pending handler.)
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));

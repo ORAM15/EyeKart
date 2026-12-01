@@ -311,16 +311,8 @@
       });
     });
 
-    // Highlight the gender button preselected via ?gender= (if any).
-    if (activeFilters.gender !== 'all') {
-      const preset = genderBtns.find(b => {
-        const t = b.textContent.toLowerCase();
-        return activeFilters.gender === 'women' ? t.includes("women's")
-          : activeFilters.gender === 'men' ? (t.includes("men's") && !t.includes("women's"))
-          : t.includes('teens');
-      });
-      if (preset) preset.classList.add('bg-primary', 'text-on-primary');
-    }
+    // (The gender button preselected via ?gender= is highlighted by
+    // syncFilterControls() at the end of bootstrapCatalog.)
 
     // 7. Shape Filter Icon Buttons
     const shapeBtns = Array.from(document.querySelectorAll('button')).filter(btn => 
@@ -348,8 +340,121 @@
       setWidth: function (w) { activeFilters.width = w; applyCatalogFilters(); },
       setShape: function (s) { activeFilters.shapes = s ? [s] : []; applyCatalogFilters(); },
       setMaterial: function (m) { activeFilters.materials = m ? [m] : []; applyCatalogFilters(); },
-      setCategory: function (c) { activeFilters.categories = c ? [c] : []; applyCatalogFilters(); }
+      setCategory: function (c) { activeFilters.categories = c ? [c] : []; applyCatalogFilters(); },
+      setQuery: function (q) { activeFilters.query = q || ''; applyCatalogFilters(); },
+      setBridge: function (b) { activeFilters.bridge = b || 0; applyCatalogFilters(); },
+      setPriceMax: function (p) { activeFilters.priceMax = p || 38000; applyCatalogFilters(); },
+      resetAll: function () {
+        activeFilters = { query: '', gender: 'all', categories: [], materials: [], shapes: [], width: 'all', bridge: 0, priceMax: 38000 };
+        syncFilterControls();
+        applyCatalogFilters();
+      }
     };
+
+    // The active filter chips, as data: one entry per filter that is
+    // really applied. Labels match the wording the actions layer's
+    // chip-close handler understands.
+    function catalogChips() {
+      const chips = [];
+      if (activeFilters.query) chips.push({ key: 'search', label: 'Search: ' + activeFilters.query });
+      if (activeFilters.gender && activeFilters.gender !== 'all') {
+        const g = { men: "Men's", women: "Women's", teens: 'Teens', unisex: 'Unisex' }[activeFilters.gender];
+        chips.push({ key: 'gender', label: g || activeFilters.gender });
+      }
+      const catLabel = { eyeglasses: 'Prescription Eyeglasses', sunglasses: 'Sunglasses', screen: 'Screen Glasses' };
+      activeFilters.categories.forEach(c => chips.push({ key: 'category:' + c, label: catLabel[c] || c }));
+      const matLabel = { titanium: 'Titanium', acetate: 'Acetate', tr90: 'TR90 / Polymer', polymer: 'TR90 / Polymer', wire: 'Wire / Alloy', stainless: 'Wire / Alloy', alloy: 'Wire / Alloy', horn: 'Horn' };
+      const seenMat = {};
+      activeFilters.materials.forEach(m => {
+        const l = matLabel[m] || m;
+        if (!seenMat[l]) { seenMat[l] = true; chips.push({ key: 'material:' + m, label: l }); }
+      });
+      const shapeLabel = { round: 'Round', square: 'Square', aviator: 'Aviator', 'cat-eye': 'Cat Eye', browline: 'Browline', rectangle: 'Rectangle', rimless: 'Rimless', 'semi-rimless': 'Semi-Rimless', octagonal: 'Octagonal' };
+      activeFilters.shapes.forEach(s => chips.push({ key: 'shape:' + s, label: shapeLabel[s] || s }));
+      if (activeFilters.width && activeFilters.width !== 'all') {
+        const w = { narrow: 'Narrow Fit (<130mm)', medium: 'Medium Fit (130-139mm)', wide: 'Wide Fit (>140mm)' }[activeFilters.width];
+        chips.push({ key: 'width', label: w || activeFilters.width });
+      }
+      if (activeFilters.bridge > 15) chips.push({ key: 'bridge', label: 'Bridge ' + activeFilters.bridge + ' mm' });
+      if (activeFilters.priceMax < 38000) chips.push({ key: 'price', label: 'Under KSh ' + Number(activeFilters.priceMax).toLocaleString('en-KE') });
+      return chips;
+    }
+
+    // Render the active-filter chips from the real filter state, and keep
+    // the Reset button count in sync. Runs at the end of every
+    // applyCatalogFilters() — a chip is only ever shown for a filter that
+    // is actually applied, and RESET clears them all by re-rendering from
+    // the emptied state.
+    function syncCatalogChips() {
+      const container = document.getElementById('activeFilterChips');
+      if (!container) return;
+      container.querySelectorAll('[data-ek-chip-dynamic]').forEach(el => el.remove());
+      const chips = catalogChips();
+      const label = document.getElementById('activeFilterLabel');
+      if (label) label.style.display = chips.length ? '' : 'none';
+      const clearBtn = Array.from(container.querySelectorAll('button')).find(b => (b.textContent || '').indexOf('Clear all criteria') !== -1);
+      chips.forEach(chip => {
+        const el = document.createElement('span');
+        el.className = 'inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container text-secondary font-label-sm text-label-sm font-semibold';
+        el.setAttribute('data-ek-chip-dynamic', '');
+        el.textContent = chip.label + ' ';
+        const btn = document.createElement('button');
+        btn.className = 'material-symbols-outlined text-[14px] hover:text-alert-clinical';
+        btn.setAttribute('data-ek-action', 'chip-close');
+        btn.setAttribute('data-ek-chip', chip.label);
+        btn.textContent = 'close';
+        el.appendChild(btn);
+        if (clearBtn) container.insertBefore(el, clearBtn); else container.appendChild(el);
+      });
+      const resetBtn = document.getElementById('resetAllFilters');
+      if (resetBtn) resetBtn.textContent = 'Reset (' + chips.length + ')';
+    }
+
+    // Make the visible controls match the real filter state. The static
+    // HTML ships with several sidebar boxes checked and a width pill
+    // highlighted, but no filter is actually applied until the user sets
+    // one (or a URL parameter does) — the controls must not claim filters
+    // that are not active. Used on load and by RESET.
+    function syncFilterControls() {
+      const labelOf = cb => ((cb.closest('label') ? cb.closest('label').textContent : '') || '').toLowerCase();
+      filterCheckboxes.forEach(cb => {
+        const l = labelOf(cb);
+        let checked = false;
+        if (activeFilters.categories.indexOf('eyeglasses') !== -1 && l.indexOf('prescription') !== -1) checked = true;
+        if (activeFilters.categories.indexOf('sunglasses') !== -1 && l.indexOf('equatorial sun') !== -1) checked = true;
+        if (activeFilters.categories.indexOf('screen') !== -1 && l.indexOf('blue defend') !== -1) checked = true;
+        if (activeFilters.materials.indexOf('titanium') !== -1 && l.indexOf('titanium') !== -1) checked = true;
+        if (activeFilters.materials.indexOf('acetate') !== -1 && l.indexOf('acetate') !== -1) checked = true;
+        if ((activeFilters.materials.indexOf('tr90') !== -1 || activeFilters.materials.indexOf('polymer') !== -1) && (l.indexOf('tr90') !== -1 || l.indexOf('polymer') !== -1)) checked = true;
+        if (['wire', 'stainless', 'alloy'].some(m => activeFilters.materials.indexOf(m) !== -1) && (l.indexOf('stainless') !== -1 || l.indexOf('alloy') !== -1 || l.indexOf('wire') !== -1)) checked = true;
+        if (activeFilters.materials.indexOf('horn') !== -1 && l.indexOf('horn') !== -1) checked = true;
+        if (activeFilters.shapes.indexOf('semi-rimless') !== -1 && l.indexOf('semi-rimless') !== -1) checked = true;
+        if (activeFilters.shapes.indexOf('rimless') !== -1 && l.indexOf('rimless precision') !== -1) checked = true;
+        if (activeFilters.shapes.indexOf('cat-eye') !== -1 && l.indexOf('cat-eye') !== -1) checked = true;
+        cb.checked = checked;
+      });
+      // Gender buttons: highlight only the active gender.
+      genderBtns.forEach(b => b.classList.remove('bg-primary', 'text-on-primary'));
+      if (activeFilters.gender && activeFilters.gender !== 'all') {
+        const preset = genderBtns.find(b => {
+          const t = (b.textContent || '').toLowerCase();
+          return activeFilters.gender === 'women' ? t.indexOf("women's") !== -1
+            : activeFilters.gender === 'men' ? (t.indexOf("men's") !== -1 && t.indexOf("women's") === -1)
+            : t.indexOf('teens') !== -1;
+        });
+        if (preset) preset.classList.add('bg-primary', 'text-on-primary');
+      }
+      // Width pills: highlight only the active width.
+      document.querySelectorAll('[data-ek-action="width-pill"]').forEach(b => b.classList.remove('bg-primary', 'text-on-primary'));
+      if (activeFilters.width && activeFilters.width !== 'all') {
+        const w = document.querySelector('[data-ek-action="width-pill"][data-ek-width*="' + activeFilters.width.charAt(0).toUpperCase() + activeFilters.width.slice(1) + '"]');
+        if (w) w.classList.add('bg-primary', 'text-on-primary');
+      }
+      // Sliders: show the real state (bridge 18 mm / price 38000 = no filter).
+      if (bridgeSlider) bridgeSlider.value = activeFilters.bridge > 15 ? activeFilters.bridge : 18;
+      if (bridgeDisplay) bridgeDisplay.textContent = (activeFilters.bridge > 15 ? activeFilters.bridge : 18) + ' mm';
+      if (priceSlider) priceSlider.value = activeFilters.priceMax;
+    }
 
     // Core Multi-Faceted Filter Pipeline
     function applyCatalogFilters() {
@@ -459,6 +564,19 @@
       }
 
       console.info(`[EyeKart Catalog] Filtered results: ${visibleCount} of ${productCards.length} frames visible.`);
+
+      // Result-count header: show the REAL filtered count and the REAL
+      // catalog size (productCards.length — 13) — never the stale "124"
+      // in the Stitch markup.
+      const countEl = document.getElementById('catalogResultCount');
+      if (countEl) countEl.textContent = visibleCount + ' Precision Frames';
+      const showingEl = document.getElementById('catalogShowingLine');
+      if (showingEl) {
+        showingEl.textContent = visibleCount === 0
+          ? 'Showing 0 of 0 calibrated optical frames'
+          : 'Showing 1 – ' + visibleCount + ' of ' + visibleCount + ' calibrated optical frames';
+      }
+      syncCatalogChips();
     }
 
     // 8. Sorting Dropdown Binding (In-Place Node Reordering Preserves HTML & Handlers)
@@ -506,21 +624,26 @@
         btn.__eyekart_bound = true;
         btn.addEventListener('click', (e) => {
           e.preventDefault();
+          // RESET clears EVERYTHING — including the width filter the old
+          // reset forgot (it rebuilt the state without the width key) —
+          // and restores the full catalog.
           activeFilters = {
             query: '',
             gender: 'all',
             categories: [],
             materials: [],
             shapes: [],
+            width: 'all',
             bridge: 0,
             priceMax: 38000
           };
           searchInputs.forEach(i => { i.value = ''; });
-          filterCheckboxes.forEach(cb => { cb.checked = true; });
-          if (bridgeSlider) bridgeSlider.value = 18;
-          if (bridgeDisplay) bridgeDisplay.textContent = '18 mm';
-          if (priceSlider) priceSlider.value = 38000;
           if (sortSelect) sortSelect.selectedIndex = 0;
+          // Uncheck every sidebar box (the old reset CHECKED them all —
+          // "check all" is restrictive, not "no filters": the next change
+          // re-derived material/category/shape filters from the checked
+          // labels), clear every pill highlight, and re-sync the sliders.
+          syncFilterControls();
           sortCatalogGrid('Most Acclaimed in Nairobi');
           applyCatalogFilters();
         });
@@ -683,10 +806,14 @@
       });
     });
 
-    // Run initial filter if params present
-    if (activeFilters.query || activeFilters.categories.length > 0 || activeFilters.materials.length > 0) {
-      applyCatalogFilters();
-    }
+    // Sync the visible controls and the header to the real filter state on
+    // load (the static HTML ships with boxes checked and a width pill
+    // highlighted, but no filter is actually applied until the user sets
+    // one — the controls must not claim filters that are not active).
+    // This also applies any filters set via URL parameters (?q=, ?gender=,
+    // ?width=, ?shape=, ?cat=, ?material=).
+    syncFilterControls();
+    applyCatalogFilters();
   }
 
   // --- Quick View CAD Blueprint Bootstrap ---

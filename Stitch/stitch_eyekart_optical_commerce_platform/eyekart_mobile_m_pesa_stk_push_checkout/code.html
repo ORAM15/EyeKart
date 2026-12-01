@@ -53,7 +53,7 @@
 </div>
 <div class="text-right">
 <span class="font-label-sm text-label-sm text-on-surface-variant">Ref #EK-78420-NB</span>
-<div class="font-data-metric text-data-metric text-on-surface">KSh 23,000</div>
+<div class="font-data-metric text-data-metric text-on-surface" id="mobileCheckoutTotal">KSh 18,500</div>
 </div>
 </div>
 <!-- Collapsible Order Summary Mini-Card -->
@@ -65,7 +65,7 @@
 </div>
 <div class="flex flex-col min-w-0">
 <span class="font-title-md text-title-md text-on-surface truncate">EK-902 Kibera Titanium</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Champagne Gold • 1.67 BlueShield</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Champagne Gold • Standard demo lenses</span>
 </div>
 </div>
 <div class="flex items-center gap-1 shrink-0 ml-2">
@@ -95,11 +95,11 @@
 <div class="flex flex-col gap-1 pt-1 font-body-sm text-body-sm text-on-surface-variant">
 <div class="flex justify-between">
 <span>EK-902 Kibera Pure Titanium Frame</span>
-<span class="text-on-surface font-medium">KSh 14,800</span>
+<span class="text-on-surface font-medium" id="mobileFramePrice">KSh 18,500</span>
 </div>
 <div class="flex justify-between">
-<span>Ultra-Thin 1.67 Aspheric + Crizal BlueShield</span>
-<span class="text-on-surface font-medium">KSh 8,200</span>
+<span>Standard Demo Lenses (Non-Prescription)</span>
+<span class="text-on-surface font-medium" id="mobileLensPrice">KSh 0 (Included)</span>
 </div>
 <div class="flex justify-between">
 <span>White Glove Courier (Nairobi Westlands)</span>
@@ -125,10 +125,10 @@
 <span class="font-label-lg text-label-lg text-on-surface">Express STK Push</span>
 </div>
 </div>
-<span class="font-label-sm text-[10px] text-mpesa-green bg-mpesa-green/10 px-2 py-0.5 rounded font-bold uppercase tracking-wider">Instant Prompt</span>
+<span class="font-label-sm text-[10px] text-mpesa-green bg-mpesa-green/10 px-2 py-0.5 rounded font-bold uppercase tracking-wider">Demo — No Prompt</span>
 </div>
 <p class="font-body-sm text-body-sm text-on-surface-variant pl-7">
-        You will receive a prompt directly on your mobile device to authorize payment.
+        Demo checkout — no prompt is sent to your phone. Pay at the clinic with M-PESA Till 889211.
       </p>
 </div>
 <!-- Secondary Payment Options (Inactive) -->
@@ -186,7 +186,7 @@
 <span class="font-label-sm text-[10px] text-outline-variant font-mono">SIM 1</span>
 </div>
 <p class="font-body-sm text-[12px] leading-relaxed text-on-primary">
-          Demo preview — no payment requested. To pay <span class="font-bold text-mpesa-green">KES 23,000</span> to <span class="font-bold">EYEKART OPTICAL LTD</span>, use M-PESA Till <span class="font-bold">889211</span> at the clinic.
+          Demo preview — no payment requested. To pay <span class="font-bold text-mpesa-green" id="mobileStkAmount">KES 18,500</span> to <span class="font-bold">EYEKART OPTICAL LTD</span>, use M-PESA Till <span class="font-bold">889211</span> at the clinic.
         </p>
 <!-- PIN Field Simulator -->
 <div class="flex flex-col items-center gap-1.5 py-1">
@@ -206,7 +206,7 @@
 <!-- Action helper: Resend or Manual Paybill -->
 <div class="flex flex-col gap-1 pt-1">
 <div class="flex items-center justify-between font-label-sm text-label-sm">
-<span class="text-on-surface-variant">Didn't see the prompt?</span>
+<span class="text-on-surface-variant">Demo checkout — no prompt is sent.</span>
 <button class="text-mpesa-green font-bold hover:underline flex items-center gap-0.5" type="button" data-ek-action="pay-pending">
 <span class="material-symbols-outlined text-[14px]">replay</span>
             Save pending order

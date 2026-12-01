@@ -157,7 +157,7 @@
 <span class="material-symbols-outlined text-secondary text-[20px]">tune</span>
 <h2 class="font-title-md text-title-md text-primary font-bold tracking-tight">Faceted Refraction</h2>
 </div>
-<button class="font-label-sm text-label-sm text-secondary hover:text-cyan-accent underline uppercase tracking-wider" id="resetAllFilters">Reset (4)</button>
+<button class="font-label-sm text-label-sm text-secondary hover:text-cyan-accent underline uppercase tracking-wider" id="resetAllFilters">Reset (0)</button>
 </div>
 <!-- Category Filter -->
 <div class="space-y-3">
@@ -400,7 +400,7 @@
 <div class="bg-optical-white p-4 rounded-xl shadow-sm space-y-4">
 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
 <div class="flex items-center gap-3">
-<span class="font-title-md text-title-md font-bold text-primary">124 Precision Frames</span>
+<span class="font-title-md text-title-md font-bold text-primary" id="catalogResultCount">13 Precision Frames</span>
 <span class="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-outline-variant"></span>
 <span class="font-body-sm text-body-sm text-on-surface-variant">Calibrated for equatorial glare &amp; comfort</span>
 </div>
@@ -430,25 +430,11 @@
 </div>
 </div>
 </div>
-<!-- Active Filter Chips -->
-<div class="flex flex-wrap items-center gap-2 pt-2 border-t-0">
-<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Active:</span>
-<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container text-secondary font-label-sm text-label-sm font-semibold">
-              Pure Titanium
-              <button class="material-symbols-outlined text-[14px] hover:text-alert-clinical" data-ek-action="chip-close" data-ek-chip="Pure Titanium">close</button>
-</span>
-<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container text-secondary font-label-sm text-label-sm font-semibold">
-              Medium Fit (130-139mm)
-              <button class="material-symbols-outlined text-[14px] hover:text-alert-clinical" data-ek-action="chip-close" data-ek-chip="Medium Fit (130-139mm)">close</button>
-</span>
-<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container text-secondary font-label-sm text-label-sm font-semibold">
-              Progressive Ready
-              <button class="material-symbols-outlined text-[14px] hover:text-alert-clinical" data-ek-action="chip-close" data-ek-chip="Progressive Ready">close</button>
-</span>
-<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container text-secondary font-label-sm text-label-sm font-semibold">
-              Geometric Form
-              <button class="material-symbols-outlined text-[14px] hover:text-alert-clinical" data-ek-action="chip-close" data-ek-chip="Geometric Form">close</button>
-</span>
+<!-- Active Filter Chips — rendered by eyekart-runtime.js (syncCatalogChips)
+     from the real filter state, so a chip is only ever shown for a filter
+     that is actually applied. -->
+<div class="flex flex-wrap items-center gap-2 pt-2 border-t-0" id="activeFilterChips">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider" id="activeFilterLabel">Active:</span>
 <button class="font-label-sm text-label-sm text-outline hover:text-primary underline ml-1">Clear all criteria</button>
 </div>
 </div>
@@ -1231,7 +1217,7 @@
 <!-- Pagination & Direct Clinical Help Ribbon -->
 <div class="pt-6 space-y-6">
 <div class="bg-optical-white p-4 rounded-xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-<span class="font-body-sm text-body-sm text-on-surface-variant">Showing 1 – 12 of 124 calibrated optical frames</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant" id="catalogShowingLine">Showing 1 – 13 of 13 calibrated optical frames</span>
 <div class="flex items-center gap-1.5">
 <button class="p-2 rounded bg-surface-container-low hover:bg-surface-container text-on-surface transition-colors disabled:opacity-50" data-ek-action="page" data-ek-page="prev">
 <span class="material-symbols-outlined text-[18px] block">chevron_left</span>

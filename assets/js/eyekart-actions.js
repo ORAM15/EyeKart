@@ -290,6 +290,20 @@
     $$('[data-ek-action="page"][data-ek-page="prev"]').forEach(function (b) {
       b.disabled = currentPage <= 1;
     });
+    // Showing line: the paged range of the filtered list (e.g. page 1 of
+    // 13 frames shows "Showing 1 – 6 of 13"). The runtime's
+    // applyCatalogFilters sets the same line to the filtered total when
+    // the filter changes; this refines it to the page once pagination
+    // applies.
+    var showingEl = document.getElementById('catalogShowingLine');
+    if (showingEl) {
+      if (!pool.length) showingEl.textContent = 'Showing 0 of 0 calibrated optical frames';
+      else {
+        var start = (currentPage - 1) * PAGE_SIZE + 1;
+        var end = Math.min(currentPage * PAGE_SIZE, pool.length);
+        showingEl.textContent = 'Showing ' + start + ' – ' + end + ' of ' + pool.length + ' calibrated optical frames';
+      }
+    }
   }
 
   function catalogGrid() {
@@ -365,11 +379,33 @@
 
   /* ---------------- booking gather ---------------- */
 
+  // The clinic the user actually selected on this page: the clinic card
+  // carrying the selected border. This wins over the saved clinic — the
+  // Sarit card ships pre-selected, and submitting without clicking a card
+  // used to name the stale clinic saved from an earlier visit (Westlands)
+  // instead of the card the page shows as selected. The name/address come
+  // from the card's selectClinic() arguments (decoded by getAttribute).
+  function selectedClinicOnPage() {
+    var cards = $$('[onclick*="selectClinic"]');
+    for (var i = 0; i < cards.length; i++) {
+      var cls = cards[i].className || '';
+      if (cls.indexOf('border-primary') === -1) continue;
+      var oc = cards[i].getAttribute('onclick') || '';
+      var m = oc.match(/selectClinic\s*\(\s*this\s*,\s*'([^']+)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/);
+      if (m) return { name: m[1], lead: m[2], address: m[3] };
+      var h = cards[i].querySelector('h3, h4, .font-bold');
+      if (h) return { name: (h.textContent || '').trim(), lead: '', address: '' };
+    }
+    return null;
+  }
+
   function gatherBooking(form) {
     var scope = form || doc;
-    var data = { clinicName: savedClinic() || 'Sarit Centre Precision Clinic' };
-    var nameInput = scope.querySelector('input[type="text"]');
-    var telInput = scope.querySelector('input[type="tel"]');
+    var onPage = selectedClinicOnPage();
+    var data = { clinicName: (onPage && onPage.name) || savedClinic() || 'Sarit Centre Precision Clinic' };
+    if (onPage && onPage.address) data.clinicAddress = onPage.address;
+    var nameInput = scope.querySelector('input[name="patient_name"]') || scope.querySelector('input[type="text"]');
+    var telInput = scope.querySelector('input[name="patient_phone"]') || scope.querySelector('input[type="tel"]');
     var emailInput = scope.querySelector('input[type="email"]');
     var dateInput = scope.querySelector('input[type="date"]');
     if (nameInput && nameInput.value) data.name = nameInput.value;
@@ -383,9 +419,9 @@
   function bookingConfirmation(data, apt) {
     var ref = (apt && apt.id) || 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
     var when = [data.date || '', data.time || ''].join(' ').trim();
-    return { ref: ref, html: '<p><strong>Request saved — ref ' + esc(ref) + '</strong></p>' +
+    return { ref: ref, html: '<p><strong>Request saved — ref ' + esc(ref) + ' (Demo)</strong></p>' +
       '<p>' + esc(data.clinicName) + (when ? ' — ' + esc(when) : '') + '</p>' +
-      '<p class="text-on-surface-variant">The clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.</p>' };
+      '<p class="text-on-surface-variant">Demo request. The clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.</p>' };
   }
 
   function showBookingConfirmation(anchor, data) {
@@ -396,6 +432,15 @@
     div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
     div.innerHTML = conf.html;
     anchor.parentNode.insertBefore(div, anchor.nextSibling);
+    // The dossier summary must show the name and clinic the user actually
+    // submitted — it used to keep the demo patient and the pre-selected
+    // clinic even after the form was re-filled.
+    var patientEl = doc.getElementById('dossier-patient');
+    if (patientEl && data.name) patientEl.textContent = data.name;
+    var clinicNameEl = doc.getElementById('dossier-clinic-name');
+    if (clinicNameEl && data.clinicName) clinicNameEl.textContent = data.clinicName;
+    var clinicAddrEl = doc.getElementById('dossier-clinic-address');
+    if (clinicAddrEl && data.clinicAddress) clinicAddrEl.textContent = data.clinicAddress;
     // bookAppointment already toasts when the store exists; only toast here as a fallback.
     if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
     return conf;
@@ -687,14 +732,54 @@
         var chip = (btn.getAttribute('data-ek-chip') || '').toLowerCase();
         var bridge2 = global.EyeKartCatalog;
         var done = false;
-        if (chip.indexOf('titanium') !== -1 || chip.indexOf('progressive') !== -1) {
-          var kw = chip.indexOf('titanium') !== -1 ? 'titanium' : 'progressive';
+        // Uncheck the sidebar checkbox whose label contains a keyword, and
+        // let its change event re-derive the filters.
+        var uncheckByKeyword = function (kw) {
           var cb = $$('input[type="checkbox"]').filter(function (c) {
             return (c.closest('label') ? c.closest('label').textContent : '').toLowerCase().indexOf(kw) !== -1;
           })[0];
-          if (cb && cb.checked) { cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); done = true; }
-        } else if (chip.indexOf('medium') !== -1 && bridge2) { bridge2.setWidth('all'); done = true; }
-        else if (chip.indexOf('geometric') !== -1 && bridge2) { bridge2.setShape([]); done = true; }
+          if (cb && cb.checked) { cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; }
+          return false;
+        };
+        // Search chips first: the query itself may contain a keyword below
+        // ("Search: round" is a search, not a shape filter).
+        if (chip.indexOf('search:') === 0) {
+          $$('input[placeholder*="Search" i]').forEach(function (i) { i.value = ''; });
+          if (bridge2) { bridge2.setQuery(''); done = true; }
+        } else if (chip.indexOf("women's") !== -1 || chip.indexOf("men's") !== -1 || chip.indexOf('teens') !== -1 || chip.indexOf('unisex') !== -1) {
+          if (bridge2) { bridge2.setGender('all'); done = true; }
+          $$('button').forEach(function (b) {
+            var t = b.textContent || '';
+            if (t.indexOf("Men's") !== -1 || t.indexOf("Women's") !== -1 || t.indexOf('Teens') !== -1) b.classList.remove('bg-primary', 'text-on-primary');
+          });
+        } else if (chip.indexOf('titanium') !== -1) { done = uncheckByKeyword('titanium'); }
+        else if (chip.indexOf('acetate') !== -1) { done = uncheckByKeyword('acetate'); }
+        else if (chip.indexOf('tr90') !== -1 || chip.indexOf('polymer') !== -1) { done = uncheckByKeyword('tr90') || uncheckByKeyword('polymer'); }
+        else if (chip.indexOf('wire') !== -1 || chip.indexOf('alloy') !== -1) { done = uncheckByKeyword('stainless') || uncheckByKeyword('alloy') || uncheckByKeyword('wire'); }
+        else if (chip.indexOf('horn') !== -1) { done = uncheckByKeyword('horn'); }
+        else if (chip.indexOf('prescription') !== -1) { done = uncheckByKeyword('prescription'); }
+        else if (chip.indexOf('sunglasses') !== -1) { done = uncheckByKeyword('equatorial sun'); }
+        else if (chip.indexOf('screen glasses') !== -1) { done = uncheckByKeyword('blue defend'); }
+        else if (chip.indexOf('progressive') !== -1) { done = uncheckByKeyword('progressive'); }
+        else if (chip.indexOf('narrow') !== -1 || chip.indexOf('medium') !== -1 || chip.indexOf('wide') !== -1) {
+          if (bridge2) { bridge2.setWidth('all'); done = true; }
+          $$('[data-ek-action="width-pill"]').forEach(function (b) { b.classList.remove('bg-primary', 'text-on-primary'); });
+        }
+        else if (chip.indexOf('round') !== -1 || chip.indexOf('square') !== -1 || chip.indexOf('aviator') !== -1 || chip.indexOf('cat eye') !== -1 || chip.indexOf('browline') !== -1 || chip.indexOf('rectangle') !== -1 || chip.indexOf('rimless') !== -1 || chip.indexOf('semi-rimless') !== -1 || chip.indexOf('octagonal') !== -1 || chip.indexOf('geometric') !== -1) {
+          if (bridge2) { bridge2.setShape([]); done = true; }
+        }
+        else if (chip.indexOf('bridge') !== -1) {
+          if (bridge2) { bridge2.setBridge(0); done = true; }
+          var bs = document.querySelector('input[type="range"]');
+          if (bs) bs.value = 18;
+          var bd = document.getElementById('bridgeValueDisplay');
+          if (bd) bd.textContent = '18 mm';
+        }
+        else if (chip.indexOf('under ksh') !== -1) {
+          if (bridge2) { bridge2.setPriceMax(38000); done = true; }
+          var ps = document.querySelectorAll('input[type="range"]')[1];
+          if (ps) ps.value = 38000;
+        }
         var chipNode = btn.closest('span') || btn;
         if (chipNode.parentNode) chipNode.parentNode.removeChild(chipNode);
         toast(done ? 'Filter removed.' : 'Filter chip removed from view.', 'filter_alt_off');
@@ -710,7 +795,14 @@
       case 'width-pill': {
         var w = widthTarget(btn.getAttribute('data-ek-width') || btn.textContent);
         var brw = global.EyeKartCatalog;
-        if (brw) { brw.setWidth(w || 'all'); toast(w ? 'Showing ' + w + ' frames.' : 'Showing all frames.', 'filter_alt'); }
+        if (brw) {
+          brw.setWidth(w || 'all');
+          // Highlight the chosen width pill (the runtime's gender buttons
+          // do the same for their pills).
+          $$('[data-ek-action="width-pill"]').forEach(function (b) { b.classList.remove('bg-primary', 'text-on-primary'); });
+          if (w) btn.classList.add('bg-primary', 'text-on-primary');
+          toast(w ? 'Showing ' + w + ' frames.' : 'Showing all frames.', 'filter_alt');
+        }
         else catalogNav(w ? 'width=' + w : '');
         break;
       }

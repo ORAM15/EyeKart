@@ -92,6 +92,25 @@
           this._syncToStore();
         });
       });
+
+      // Honour the card that is already selected on load (the Sarit card
+      // ships pre-selected with border-primary), but only when no clinic
+      // was saved before — a header-picker choice must not be undone.
+      // Without this, submitting without clicking a card names the stale
+      // clinic saved from an earlier visit (e.g. Westlands) instead of
+      // the card the page shows as selected.
+      let saved = null;
+      try { saved = global.localStorage.getItem('eyekart-clinic'); } catch (e) { /* ignore */ }
+      if (!saved) {
+        const preselected = Array.from(clinicCards).find(card => (card.className || '').indexOf('border-primary') !== -1);
+        if (preselected) {
+          const nameEl = preselected.querySelector('h3, h4, .font-bold');
+          const addrEl = preselected.querySelector('p, .text-on-surface-variant');
+          if (nameEl) this.selectedClinic.name = nameEl.textContent.trim();
+          if (addrEl) this.selectedClinic.address = addrEl.textContent.trim();
+          this._syncToStore();
+        }
+      }
     }
 
     _bindDateSelection(dom) {

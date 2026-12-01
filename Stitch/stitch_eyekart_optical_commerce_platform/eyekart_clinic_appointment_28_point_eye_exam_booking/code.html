@@ -765,8 +765,8 @@
 <span class="font-label-sm text-[10px] uppercase tracking-widest text-secondary-fixed-dim">Clinical Consultation Dossier</span>
 <span class="px-2 py-0.5 rounded bg-primary-container text-cyan-accent font-data-metric text-[11px] font-bold">EK-RES-2025</span>
 </div>
-<h3 class="font-headline-sm text-headline-sm text-optical-white mt-2">Sarit Centre Atelier</h3>
-<p class="font-body-sm text-body-sm text-primary-fixed mt-0.5">Ground Floor, New Wing • Westlands, Nairobi</p>
+<h3 class="font-headline-sm text-headline-sm text-optical-white mt-2" id="dossier-clinic-name">Sarit Centre Atelier</h3>
+<p class="font-body-sm text-body-sm text-primary-fixed mt-0.5" id="dossier-clinic-address">Ground Floor, New Wing • Westlands, Nairobi</p>
 </div>
 <!-- Summary Body -->
 <div class="p-6 space-y-4">
@@ -805,7 +805,7 @@
 <span class="material-symbols-outlined text-[18px] text-secondary">person</span>
 <span class="font-body-sm text-body-sm">Patient:</span>
 </div>
-<span class="font-body-sm text-body-sm text-primary font-semibold">Wanjiku Muthoni</span>
+<span class="font-body-sm text-body-sm text-primary font-semibold" id="dossier-patient">Wanjiku Muthoni</span>
 </div>
 </div>
 <!-- Financial Accounting & Rebate Guarantee -->
@@ -1144,8 +1144,13 @@
       element.classList.remove('border', 'border-border-hairline', 'bg-optical-white');
       element.classList.add('border-2', 'border-primary', 'shadow-md', 'bg-surface-ivory');
 
-      const currentHeader = document.querySelector('.bg-graphite h3');
-      const currentAddress = document.querySelector('.bg-graphite p');
+      // Record the pick where the confirmation reads it (localStorage key
+      // `eyekart-clinic`), so the confirmation names the clinic the user
+      // actually clicked — not a stale clinic saved from an earlier visit.
+      try { localStorage.setItem('eyekart-clinic', name); } catch (e) { /* ignore */ }
+
+      const currentHeader = document.getElementById('dossier-clinic-name') || document.querySelector('.bg-graphite h3');
+      const currentAddress = document.getElementById('dossier-clinic-address') || document.querySelector('.bg-graphite p');
       if (currentHeader) currentHeader.innerText = name;
       if (currentAddress) currentAddress.innerText = address;
 
