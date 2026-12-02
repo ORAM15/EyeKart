@@ -342,13 +342,32 @@
     scene1.add(fill);
     shared.applyEnvironment(renderer, scene1);
 
+    // Fit a wide object in BOTH dimensions. frameObject() fits the
+    // bounding sphere in the vertical field of view only; on a narrow
+    // portrait screen the horizontal field of view is much smaller, so
+    // a wide object (glasses, the 3x5 grid) is cropped at the sides.
+    // The horizontal half-angle is tan(fov/2) * aspect, so the
+    // distance that fits a given width is (width / 2) /
+    // (tan(fov/2) * aspect), with a small margin so the object does
+    // not touch the screen edges. `width` must be the object's
+    // on-screen width AFTER its rotation is applied: the -0.6 yaw
+    // swings the front (lenses) sideways, so the unrotated width
+    // underestimates the on-screen width (the first attempt at this
+    // fix used the unrotated width and still cropped the left lens
+    // on a phone). Returns 0 when it cannot be computed.
+    function fitWidthDistance(width, fovDeg, margin) {
+      if (!(width > 0)) return 0;
+      var aspect = w / Math.max(h, 1);
+      var tanHalfH = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2) * aspect;
+      if (!(tanHalfH > 0)) return 0;
+      return (width / 2) / tanHalfH * (margin || 1.1);
+    }
+
     // Shot 1: EK-902 extreme close-up, diagonal, filling the frame.
     shared.tintFrameMaterials(heroModel, HERO_FINISH);
     var cam1 = new THREE.PerspectiveCamera(42, w / Math.max(h, 1), 0.1, 100);
     var framed = shared.frameObject(heroModel, cam1, 42, 1.0);
     var dist1 = framed ? framed.distance * 0.52 : 4;
-    cam1.position.set(dist1 * 0.32, dist1 * 0.14, dist1);
-    cam1.lookAt(0, 0, 0);
     var heroGroup = new THREE.Group();
     var heroInner = new THREE.Group();
     heroInner.rotation.y = -0.6;
@@ -356,6 +375,21 @@
     heroInner.add(heroModel);
     heroGroup.add(heroInner);
     scene1.add(heroGroup);
+    // Narrow portrait screens only: at the close-up distance the wide
+    // frame is cropped at the sides (on a phone only a temple arm and
+    // part of a rim were visible). Measure the ROTATED bounding box
+    // and pull the camera back until the whole frame fits width-wise.
+    // Landscape/desktop keep the close-up: the frame is meant to
+    // fill/bleed the frame there.
+    if (w < h) {
+      heroGroup.updateMatrixWorld(true);
+      var heroBox = new THREE.Box3().setFromObject(heroGroup);
+      var heroSize = heroBox.getSize(new THREE.Vector3());
+      var fit1 = fitWidthDistance(heroSize.x, 42, 1.1);
+      if (fit1 > dist1) dist1 = fit1;
+    }
+    cam1.position.set(dist1 * 0.32, dist1 * 0.14, dist1);
+    cam1.lookAt(0, 0, 0);
 
     // Shot 2: the 3x5 grid (built lazily when the shot starts, from the
     // models loaded in the background).
@@ -411,8 +445,21 @@
       }
       cam2 = new THREE.PerspectiveCamera(40, w / Math.max(h, 1), 0.1, 200);
       var framedGrid = shared.frameObject(gridGroup, cam2, 40, 1.05);
-      cam2.position.set(0, 0, framedGrid ? framedGrid.distance : 16);
+      var dist2 = framedGrid ? framedGrid.distance : 16;
+      // Same portrait correction as shot 1: the grid is 5 columns
+      // wide, so on a phone the outer columns would be cropped at the
+      // fitted distance. Pull back until the grid fits width-wise
+      // (measured on the rotated grid, as in shot 1).
+      gridGroup.updateMatrixWorld(true);
+      var gridBox = new THREE.Box3().setFromObject(gridGroup);
+      var gridSize = gridBox.getSize(new THREE.Vector3());
+      var fit2 = fitWidthDistance(gridSize.x, 40, 1.1);
+      if (fit2 > dist2) dist2 = fit2;
+      cam2.position.set(0, 0, dist2);
       cam2.lookAt(0, 0, 0);
+      // The grid was built and framed but never added to the scene,
+      // so shot 2 rendered as a black frame on every screen. Add it.
+      scene2.add(gridGroup);
       gridReady = true;
     }
 
