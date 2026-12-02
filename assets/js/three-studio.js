@@ -268,7 +268,16 @@
         return;
       }
 
-      const modelUrl = frame.asset3D && frame.asset3D.modelUrl ? frame.asset3D.modelUrl : null;
+      const rawUrl = frame.asset3D && frame.asset3D.modelUrl ? frame.asset3D.modelUrl : null;
+      // FIX (responsive audit 2026-12-02): catalog modelUrl values are relative
+      // ("assets/models/ek902.glb"). On deep Stitch pages (e.g. the product
+      // studio at /Stitch/.../eyekart_3d_product_detail_studio/) a relative URL
+      // resolves against the page folder and 404s, so the studio always fell
+      // back to the procedural model. Resolve to root-relative, matching
+      // EyeKartThree.resolveAssetUrl used by the shelf.
+      const modelUrl = rawUrl && rawUrl.charAt(0) !== '/' && !/^https?:\/\//i.test(rawUrl)
+        ? '/' + rawUrl
+        : rawUrl;
       if (!modelUrl) {
         this._activateAssetRequiredFallback(frame, 'No modelUrl defined in product catalog');
         return;

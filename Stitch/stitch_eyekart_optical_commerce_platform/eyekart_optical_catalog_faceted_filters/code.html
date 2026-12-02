@@ -405,9 +405,13 @@
 <span class="font-body-sm text-body-sm text-on-surface-variant">Calibrated for equatorial glare &amp; comfort</span>
 </div>
 <!-- View Switcher & Sort -->
-<div class="flex items-center gap-3 self-end md:self-auto">
+<!-- FIX (responsive audit 2026-12-02): the toolbar was 363px wide in a 310px
+     container at phone width, so (right-aligned via self-end) it stuck out
+     14px left at 390px, 44px at 360px and 84px at 320px. It now stretches
+     full-width and wraps, and the "Sort:" label hides on phones. -->
+<div class="flex flex-wrap items-center gap-3 self-stretch md:self-auto">
 <div class="flex items-center gap-1.5 bg-surface-container-low p-1 rounded">
-<span class="font-label-sm text-label-sm text-on-surface-variant px-2">Sort:</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant px-2 hidden sm:inline">Sort:</span>
 <select class="bg-transparent font-label-sm text-label-sm text-primary font-semibold focus:outline-none cursor-pointer pr-4">
 <option>Most Acclaimed in Nairobi</option>
 <option>New Savannah Atelier Edit</option>

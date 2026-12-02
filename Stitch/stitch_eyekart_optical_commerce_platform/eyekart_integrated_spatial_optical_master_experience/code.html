@@ -1,4 +1,4 @@
-<html class="scroll-smooth" lang="en"><head>
+<html class="scroll-smooth overflow-x-hidden" lang="en"><!-- FIX (responsive audit 2026-12-02): the 680px/520px decorative reticle circles plus the hero -right-24 blobs caused 58px of document-level horizontal overflow at 320px and 18px at 360px (the body's overflow-x-hidden did not contain them — the reticle layer is position:fixed). Clipping at the root element contains them; inner horizontally-scrollable rows (nav, carousels) keep their own overflow-x-auto and are unaffected. --><head>
 <script>try{var t=localStorage.getItem("eyekart-theme");if(t!=="light")document.documentElement.classList.add("dark")}catch(e){}</script><link rel="stylesheet" href="/assets/css/eyekart-dark.css">
 </head><body class="bg-surface font-body-md text-on-surface antialiased selection:bg-cobalt-diopter selection:text-white relative overflow-x-hidden">```html
 

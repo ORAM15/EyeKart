@@ -245,9 +245,15 @@ html.dark {
 }
 .dark .bg-surface-cream\/50,
 .dark .bg-surface-cream\/70,
+.dark .bg-surface-cream\/80,
 .dark .bg-surface-ivory\/60 {
   background-color: #0b1220;
 }
+/* FIX (responsive audit 2026-12-02): bg-surface-cream/80 was missing from the
+   dark remaps above, so the sub-header / regulatory bar (used on 7 pages)
+   rendered as light cream #F4F3F0 in dark mode with light-grey text on it
+   (contrast 1.90:1 — breadcrumb invisible). Now it maps to the same dark
+   navy #0b1220 as the /50 and /70 variants. */
 .dark .bg-graphite\/90 {
   background-color: #1a2233;
 }
