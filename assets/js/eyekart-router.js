@@ -52,8 +52,37 @@
     'ai-frame-finder': 'eyekart_optical_catalog_faceted_filters?mode=ai',
     'privacy-policy': 'eyekart_customer_account_orders_prescriptions_management?tab=privacy',
     'terms-conditions': 'eyekart_customer_account_orders_prescriptions_management?tab=terms',
-    'warranty-protocol': 'eyekart_customer_account_orders_prescriptions_management?tab=warranty'
+    'warranty-protocol': 'eyekart_customer_account_orders_prescriptions_management?tab=warranty',
+    'not-found': 'eyekart_page_not_found'
   };
+
+  // Every real page directory (22 pages + the 404 page). resolveTarget sends
+  // any target outside this set to the 404 page instead of a bare server 404.
+  const KNOWN_PAGES = [
+    'eyekart_grand_optical_homepage',
+    'eyekart_optical_catalog_faceted_filters',
+    'eyekart_3d_product_detail_studio',
+    'eyekart_catalog_collection_live_try_on_studio_active_mode',
+    'eyekart_optical_catalog_quick_view_dimension_blueprint',
+    'eyekart_live_camera_virtual_try_on_vto_studio',
+    'eyekart_vto_calibration_pd_biometric_scanner',
+    'eyekart_split_screen_comparison_vto_frame_a_vs_frame_b',
+    'eyekart_mobile_split_screen_vto_comparison',
+    'eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio',
+    'eyekart_precision_lens_configurator',
+    'eyekart_clinic_appointment_28_point_eye_exam_booking',
+    'eyekart_customer_account_orders_prescriptions_management',
+    'eyekart_desktop_m_pesa_express_checkout',
+    'eyekart_mobile_m_pesa_stk_push_checkout',
+    'eyekart_order_confirmation_live_nairobi_courier_tracking',
+    'eyekart_m_pesa_payment_verified_live_courier_dispatch',
+    'eyekart_clinical_examination_report_precision_diopter_summary',
+    'eyekart_corporate_optical_insurance_claim_pre_authorization',
+    'eyekart_claim_approved_electronic_pre_auth_letter_modal',
+    'eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate',
+    'eyekart_integrated_spatial_optical_master_experience',
+    'eyekart_page_not_found'
+  ];
 
   class Router {
     constructor() {
@@ -96,6 +125,12 @@
         const parts = mapped.split('?');
         targetPath = parts[0];
         targetQuery = parts[1] + (query ? '&' + query : '');
+      }
+
+      // Unknown target: show the real 404 page (with the attempted path, so
+      // the page can display it) instead of navigating to a missing file.
+      if (KNOWN_PAGES.indexOf(targetPath) === -1) {
+        return `${this.baseDir}eyekart_page_not_found/code.html?from=${encodeURIComponent(pathOrTarget)}`;
       }
 
       const activeSku = global.EyeKartStore ? global.EyeKartStore.getSelectedSku() : 'EK-902';

@@ -1,0 +1,447 @@
+/* ==========================================================================
+   EyeKart — Design System (F01, 2026-12-03)
+   ==========================================================================
+   The single central stylesheet for the storefront's look. It holds:
+
+   1. TOKENS — the design tokens as CSS custom properties (:root for the
+      light theme, .dark for the Saltmere dark theme). The values are the
+      exact values from the shared Tailwind config
+      (assets/js/eyekart-tailwind-config.js) and from the dark remaps in
+      assets/css/eyekart-dark.css — nothing was invented or re-valued.
+      Plain-CSS components below read these tokens; Tailwind components
+      read the same values through the shared Tailwind config.
+   2. SHARED COMPONENTS — the .ek-* component classes (eyebrow, reveal,
+      starfield, forms, theme toggle, carousel/shelf, 3D stages, buttons,
+      header, clinic map, offline banner), moved VERBATIM from
+      eyekart-dark.css. The look is unchanged — this is consolidation,
+      not a redesign: no jiggle, wobble, rotate or float was added, and
+      no copy, price, phone, address or brand was changed.
+   3. LAYERING — load order on every page:
+        eyekart-design-system.css  (this file: tokens + components)
+        eyekart-dark.css           (.dark Tailwind-utility remaps only)
+      The other layers are page-specific and stay where they are:
+        eyekart-premium.css   — visual ambience, homepage/catalog/product/VTO
+        eyekart-editorial.css — serif headlines, homepage/catalog/product
+        eyekart-flow.css      — motion (smooth scroll, Ken Burns, hover lift)
+      They are deliberately NOT spread site-wide: applying the editorial
+      serif or the premium ambience to every page would change those
+      pages' look, which is a redesign, not a consolidation.
+   4. BREAKPOINTS — Tailwind defaults, used by the site's responsive
+      classes: sm 640px, md 768px, lg 1024px, xl 1280px, 2xl 1536px.
+      (Also see --ek-breakpoint-* below.)
+   ========================================================================== */
+
+/* ------------------------------------------------------------------
+   1. TOKENS
+   ------------------------------------------------------------------ */
+
+:root {
+  /* Colours — light theme (the Tailwind config values). */
+  --ek-color-alert-clinical: #DC2626;
+  --ek-color-background: #f8f9ff;
+  --ek-color-border-hairline: #E2E8F0;
+  --ek-color-cobalt-diopter: #0047BA;
+  --ek-color-cyan-accent: #06B6D4;
+  --ek-color-error: #ba1a1a;
+  --ek-color-error-container: #ffdad6;
+  --ek-color-graphite: #2A2E35;
+  --ek-color-inverse-on-surface: #eaf1ff;
+  --ek-color-inverse-primary: #c5c6cc;
+  --ek-color-inverse-surface: #213145;
+  --ek-color-mpesa-green: #00A859;
+  --ek-color-on-background: #0b1c30;
+  --ek-color-on-error: #ffffff;
+  --ek-color-on-error-container: #93000a;
+  --ek-color-on-primary: #ffffff;
+  --ek-color-on-primary-container: #818489;
+  --ek-color-on-primary-fixed: #191c20;
+  --ek-color-on-primary-fixed-variant: #44474c;
+  --ek-color-on-secondary: #ffffff;
+  --ek-color-on-secondary-container: #00647d;
+  --ek-color-on-secondary-fixed: #001f29;
+  --ek-color-on-secondary-fixed-variant: #004d62;
+  --ek-color-on-surface: #0b1c30;
+  --ek-color-on-surface-variant: #45474a;
+  --ek-color-on-tertiary: #ffffff;
+  --ek-color-on-tertiary-container: #c76c00;
+  --ek-color-on-tertiary-fixed: #2f1500;
+  --ek-color-on-tertiary-fixed-variant: #6e3900;
+  --ek-color-optical-white: #FFFFFF;
+  --ek-color-outline: #75777b;
+  --ek-color-outline-variant: #c5c6cb;
+  --ek-color-primary: #000000;
+  --ek-color-primary-container: #191c20;
+  --ek-color-primary-fixed: #e1e2e8;
+  --ek-color-primary-fixed-dim: #c5c6cc;
+  --ek-color-secondary: #006781;
+  --ek-color-secondary-container: #8fdfff;
+  --ek-color-secondary-fixed: #b9eaff;
+  --ek-color-secondary-fixed-dim: #81d1f0;
+  --ek-color-surface: #f8f9ff;
+  --ek-color-surface-bright: #f8f9ff;
+  --ek-color-surface-container: #e5eeff;
+  --ek-color-surface-container-high: #dce9ff;
+  --ek-color-surface-container-highest: #d3e4fe;
+  --ek-color-surface-container-low: #eff4ff;
+  --ek-color-surface-container-lowest: #ffffff;
+  --ek-color-surface-cream: #F4F3F0;
+  --ek-color-surface-dim: #cbdbf5;
+  --ek-color-surface-ivory: #FBFBFA;
+  --ek-color-surface-subtle: #EAE8E3;
+  --ek-color-surface-tint: #5c5e63;
+  --ek-color-surface-variant: #d3e4fe;
+  --ek-color-tertiary: #000000;
+  --ek-color-tertiary-container: #2f1500;
+  --ek-color-tertiary-fixed: #ffdcc3;
+  --ek-color-tertiary-fixed-dim: #ffb77d;
+
+  /* Typography — font stacks. */
+  --ek-font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ek-font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --ek-font-body-lg: 'Plus Jakarta Sans';
+  --ek-font-body-md: 'Plus Jakarta Sans';
+  --ek-font-body-sm: 'Plus Jakarta Sans';
+  --ek-font-data-metric: 'Plus Jakarta Sans';
+  --ek-font-display-lg: 'Playfair Display';
+  --ek-font-display-lg-mobile: 'Playfair Display';
+  --ek-font-headline-lg: 'Playfair Display';
+  --ek-font-headline-lg-mobile: 'Playfair Display';
+  --ek-font-headline-md: 'Playfair Display';
+  --ek-font-headline-sm: 'Plus Jakarta Sans';
+  --ek-font-label-lg: 'Plus Jakarta Sans';
+  --ek-font-label-md: 'Plus Jakarta Sans';
+  --ek-font-label-sm: 'Plus Jakarta Sans';
+  --ek-font-title-md: 'Plus Jakarta Sans';
+
+  /* Type scale — size / line-height / weight (from the config). */
+  /* --ek-type-body-lg: size 16px, line-height 26px, font-weight 400 */
+  /* --ek-type-body-md: size 14px, line-height 22px, font-weight 400 */
+  /* --ek-type-body-sm: size 12px, line-height 18px, font-weight 400 */
+  /* --ek-type-data-metric: size 18px, line-height 24px, letter-spacing -0.02em, font-weight 700 */
+  /* --ek-type-display-lg: size 48px, line-height 56px, letter-spacing -0.02em, font-weight 600 */
+  /* --ek-type-display-lg-mobile: size 34px, line-height 42px, letter-spacing -0.015em, font-weight 600 */
+  /* --ek-type-headline-lg: size 32px, line-height 40px, letter-spacing -0.01em, font-weight 600 */
+  /* --ek-type-headline-lg-mobile: size 26px, line-height 34px, letter-spacing -0.01em, font-weight 600 */
+  /* --ek-type-headline-md: size 24px, line-height 32px, font-weight 500 */
+  /* --ek-type-headline-sm: size 20px, line-height 28px, font-weight 600 */
+  /* --ek-type-label-lg: size 14px, line-height 20px, letter-spacing 0.02em, font-weight 600 */
+  /* --ek-type-label-md: size 12px, line-height 16px, letter-spacing 0.04em, font-weight 600 */
+  /* --ek-type-label-sm: size 11px, line-height 14px, letter-spacing 0.06em, font-weight 700 */
+  /* --ek-type-title-md: size 16px, line-height 24px, font-weight 600 */
+
+  /* Spacing. */
+  --ek-space-gutter: 1.5rem;
+  --ek-space-gutter-mobile: 1rem;
+  --ek-space-margin: 3rem;
+  --ek-space-margin-mobile: 1.25rem;
+  --ek-space-space-lg: 1.5rem;
+  --ek-space-space-md: 1rem;
+  --ek-space-space-sm: 0.5rem;
+  --ek-space-space-xl: 2.5rem;
+  --ek-space-space-xs: 0.25rem;
+
+  /* Radii. */
+  --ek-radius-default: 0.125rem;
+  --ek-radius-full: 0.75rem;
+  --ek-radius-lg: 0.25rem;
+  --ek-radius-xl: 0.5rem;
+
+  /* Shadows — the values the site actually uses. */
+  --ek-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.08);
+  --ek-shadow-dialog: 0 24px 44px rgba(10, 20, 35, 0.16);
+  --ek-shadow-card-lift: 0 20px 35px -10px rgba(11, 28, 48, 0.12), 0 8px 16px -8px rgba(11, 28, 48, 0.08);
+  --ek-shadow-glow: 0 0 24px rgba(143, 163, 255, 0.35);
+  --ek-shadow-bar: 0 -4px 24px rgba(11, 28, 48, 0.12);
+
+  /* Motion — the timings the site actually uses. */
+  --ek-motion-fast: 0.2s;
+  --ek-motion-medium: 0.4s;
+  --ek-motion-slow: 0.7s;
+  --ek-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ek-ease-smooth: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* Breakpoints (Tailwind defaults). */
+  --ek-breakpoint-sm: 640px;
+  --ek-breakpoint-md: 768px;
+  --ek-breakpoint-lg: 1024px;
+  --ek-breakpoint-xl: 1280px;
+  --ek-breakpoint-2xl: 1536px;
+}
+
+/* Dark theme tokens — Saltmere. Values read from the dark remaps. */
+.dark {
+  --ek-dark-page: #05070d;
+  --ek-dark-section: #0b1220;
+  --ek-dark-accent: #8fa3ff;
+  --ek-dark-highlight: #c7d2fe;
+  --ek-shadow-bar: 0 -4px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* ------------------------------------------------------------------
+   2. SHARED COMPONENTS
+   Moved verbatim from assets/css/eyekart-dark.css (F01).
+   ------------------------------------------------------------------ */
+/* Saltmere headings: clean bold sans, not the serif display face. */
+.dark h1,
+.dark h2,
+.dark h3,
+.dark h4 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+/* ---- Editorial + flow layers ---- */
+.dark .ek-warm {
+  background-color: #0b1220;
+}
+/* Saltmere eyebrows: small grey-blue spaced capitals. */
+.dark .ek-eyebrow {
+  color: #93a4d8;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+/* ---- Saltmere scroll fade-in + starfield (driven by eyekart-theme.js) ---- */
+#ek-starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.dark .ek-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.dark .ek-reveal.ek-reveal-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dark .ek-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+/* ---- Forms ---- */
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #1a2436;
+  color: #e8edf5;
+  border-color: #2a3342;
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+/* ---- Theme toggle button (works in both modes) ---- */
+.ek-theme-toggle {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 9999;
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: #0b1c30;
+  color: #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+}
+.dark .ek-theme-toggle {
+  background: #e8edf5;
+  color: #0b1220;
+}
+/* Clear the mobile sticky buy bar (below-lg only) on small screens. */
+@media (max-width: 1023px) {
+  .ek-theme-toggle {
+    bottom: 88px;
+  }
+}
+/* Find-your-shape / Material-stories tiles (fix: the tiles stayed white
+ * with nearly invisible titles). They are built by JS with inline
+ * style="background:#fff;…" (eyekart-lenskart-sections.js), so only
+ * !important overrides can re-theme them — the ek-tile classes were
+ * added to that file for exactly this. The 3D stage inside each tile
+ * gets a soft periwinkle glow so the frame reads on the dark glass. */
+.dark .ek-carousel a.ek-tile {
+  background: rgba(13, 20, 38, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.dark .ek-carousel a.ek-tile .ek-tile-title {
+  color: #e8edf5 !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+.dark .ek-carousel a.ek-tile .ek-tile-sub {
+  color: #aab3c2 !important;
+}
+.dark .ek-carousel a.ek-tile .ek-tile-note {
+  color: #8b93a3 !important;
+}
+.dark .ek-tile-stage,
+.dark [data-ek-shelf-stage],
+.dark [data-ek-3d] {
+  background: radial-gradient(ellipse at 50% 55%, rgba(143, 163, 255, 0.16), rgba(11, 18, 32, 0) 70%);
+}
+/* The section intro under the tile headings uses inline color:#555. */
+.dark .ek-warm p {
+  color: #aab3c2 !important;
+}
+/* Carousel arrows go glass + periwinkle in dark mode. */
+.dark .ek-car-btn {
+  background: rgba(13, 20, 38, 0.72);
+  border: 1px solid rgba(143, 163, 255, 0.4);
+  color: #e8edf5;
+}
+.dark .ek-car-btn:hover {
+  background: #8fa3ff;
+  color: #0b1220;
+}
+/* Header + footer logo (fix: the mark is near-black #111418 strokes on
+ * transparent, so it vanished on the navy header/footer). Render it
+ * white in dark mode. */
+.dark header img[src*="eyekart-logo.svg"],
+.dark footer img[src*="eyekart-logo.svg"] {
+  filter: brightness(0) invert(1);
+}
+/* Nav fit (fix: the nav overflowed at 1919px). The header rows are now
+ * 1600px wide; these tighter gaps make every link fit without scrolling. */
+.dark header nav {
+  gap: 1rem;
+}
+.dark header nav + div {
+  gap: 0.75rem;
+  padding-left: 0.75rem;
+}
+/* ---- Saltmere buttons (site-wide, via the shared dark layer) ----
+ * Scoped to <a>/<button> so non-button surfaces sharing the colour
+ * classes (announcement bar, badges, colour blocks) are untouched.
+ * Primary: blue pill with a soft glow, darker text for contrast, and a
+ * brighter glow on hover. Graphite buttons become glass pills.
+ * Optical-white buttons are already frosted glass (above); they get a
+ * periwinkle hover glow here. */
+.dark a.bg-primary,
+.dark button.bg-primary {
+  background-color: #8fa3ff;
+  color: #0b1220;
+  border-radius: 9999px;
+  box-shadow: 0 0 24px rgba(143, 163, 255, 0.28);
+}
+.dark a.bg-primary:hover,
+.dark button.bg-primary:hover {
+  background-color: #a5b4ff;
+  box-shadow: 0 0 0 1px rgba(143, 163, 255, 0.6), 0 8px 32px rgba(143, 163, 255, 0.4);
+}
+.dark a.bg-graphite,
+.dark button.bg-graphite {
+  background-color: rgba(143, 163, 255, 0.16);
+  border: 1px solid rgba(143, 163, 255, 0.45);
+  color: #e8edf5;
+}
+.dark a.bg-graphite:hover,
+.dark button.bg-graphite:hover {
+  background-color: rgba(143, 163, 255, 0.28);
+  border-color: rgba(143, 163, 255, 0.65);
+}
+.dark a.bg-optical-white:hover,
+.dark button.bg-optical-white:hover {
+  border-color: rgba(143, 163, 255, 0.5);
+  box-shadow: 0 0 24px rgba(143, 163, 255, 0.25);
+}
+/* ---- Clinic contour map (dark by design in both modes) ----
+ * The map panel is always deep navy, so these rules are not gated on
+ * .dark. Markers are real buttons; the active clinic glows periwinkle. */
+.ek-map-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.ek-map-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #8fa3ff;
+  border: 2px solid #e8edf5;
+  box-shadow: 0 0 12px rgba(143, 163, 255, 0.8);
+}
+.ek-map-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e8edf5;
+  background: rgba(11, 18, 32, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.ek-map-marker-active .ek-map-dot {
+  background: #67e8f9;
+  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.35), 0 0 18px rgba(103, 232, 249, 0.9);
+}
+.ek-map-marker-active .ek-map-label {
+  border-color: rgba(103, 232, 249, 0.6);
+  color: #ffffff;
+}
+.ek-map-wave {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  border: 0;
+  background: #8fa3ff;
+  color: #0b1220;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 0 24px rgba(143, 163, 255, 0.35);
+}
+.ek-map-wave:hover {
+  background: #a5b4ff;
+  box-shadow: 0 0 0 1px rgba(143, 163, 255, 0.6), 0 8px 32px rgba(143, 163, 255, 0.45);
+}
+/* ---- PWA offline banner (F07a) ---- */
+/* Fixed bottom banner, shown only while actually offline (the JS toggles
+   its hidden attribute). Light + dark aware; sits below the theme-toggle
+   FAB (z-index 9999) and keeps its text clear of it with right padding. */
+.ek-offline-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9998;
+  padding: 12px 76px 12px 20px;
+  background: #0b1220;
+  color: #e8edf5;
+  border-top: 1px solid rgba(143, 163, 255, 0.45);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.35);
+}
+.ek-offline-banner::before {
+  content: "● ";
+  color: #f5b301;
+}
+html:not(.dark) .ek-offline-banner {
+  background: #fff8e1;
+  color: #0b1c30;
+  border-top: 1px solid rgba(180, 130, 0, 0.4);
+  box-shadow: 0 -4px 24px rgba(11, 28, 48, 0.12);
+}

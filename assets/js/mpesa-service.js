@@ -217,6 +217,16 @@
     }
 
     triggerStkPush(phone) {
+      // F07a — online-only checkout: never start (or save) a checkout while
+      // offline. The demo order is saved locally, so an offline "success"
+      // would look like a completed payment. Refuse with an honest message.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (global.EyeKartStore && global.EyeKartStore.showToast) {
+          global.EyeKartStore.showToast("You're offline — checkout needs a connection. Reconnect and try again.", 'wifi_off');
+        }
+        return false;
+      }
+
       if (this.isProcessing) {
         console.warn('[EyeKart MPESA] Double-trigger ignored: payment handshake already in progress.');
         return false;
@@ -320,6 +330,17 @@
     }
 
     _completePaymentDemo(phone) {
+      // F07a — online-only checkout (defense in depth): the mobile checkout
+      // button calls this directly, bypassing triggerStkPush. Never create
+      // an order while offline.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (global.EyeKartStore && global.EyeKartStore.showToast) {
+          global.EyeKartStore.showToast("You're offline — checkout needs a connection. Reconnect and try again.", 'wifi_off');
+        }
+        this.isProcessing = false;
+        return false;
+      }
+
       if (global.EyeKartStore) {
         const order = global.EyeKartStore.placeOrder({
           paymentMethod: 'M-PESA Express STK (Demo)',
