@@ -7,24 +7,13 @@
 const crypto = require('crypto');
 const { getCartDetails } = require('./cartService');
 const { calculateAuthoritativeQuote } = require('./pricingService');
+const { quotePromotion } = require('./businessContentService');
 const { query } = require('../db/pool');
-
-// In-memory quote cache (TTL: 15 minutes)
-const QUOTE_CACHE = new Map();
-
-function cleanExpiredQuotes() {
-  const now = Date.now();
-  for (const [id, q] of QUOTE_CACHE.entries()) {
-    if (q.expiresAt < now) {
-      QUOTE_CACHE.delete(id);
-    }
-  }
-}
 
 /**
  * Generate server-authoritative checkout quote
  */
-async function generateCheckoutQuote({ userId = null, cartId = null, items = [], deliveryOption = 'STANDARD_NAIROBI' }) {
+async function generateCheckoutQuote({ userId = null, cartId = null, items = [], deliveryOption = 'STANDARD_NAIROBI', promotionCode = null }) {
   let quoteItems = [];
 
   if (cartId) {
@@ -34,6 +23,9 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
       err.statusCode = 400;
       err.code = 'EMPTY_CART';
       throw err;
+    }
+    if (cartData.userId !== userId || cartData.status !== 'ACTIVE') {
+      throw Object.assign(new Error('Cart is unavailable.'), { statusCode: 403, code: 'FORBIDDEN_CART_ACCESS' });
     }
     quoteItems = cartData.items.map(it => ({
       sku: it.sku,
@@ -113,10 +105,13 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
     deliveryLabel = 'Priority Same-Day Express Courier (Nairobi)';
   }
 
-  const subtotal = calc.subtotal;
+  const promotion = await quotePromotion(promotionCode);
+  const originalSubtotal = Math.round(calc.subtotal * 100);
+  const discountMinor = promotion ? Math.round(originalSubtotal * promotion.percent / 100) : 0;
+  const subtotal = (originalSubtotal - discountMinor) / 100;
   // VAT-inclusive pricing: extract VAT component from subtotal (Kenya 16% standard)
   const vat = Math.round(subtotal * 16 / 116 * 100) / 100;
-  const total = subtotal + deliveryFee;
+  const total = (originalSubtotal - discountMinor + deliveryFee * 100) / 100;
 
   const quoteId = 'QTE-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex').toUpperCase();
   const expiresAt = Date.now() + 15 * 60 * 1000; // 15-minute TTL
@@ -138,6 +133,8 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
     })),
     itemCount: calc.items.length,
     subtotal,
+    discountAmount: discountMinor / 100,
+    promotion,
     vat,
     vatNote: 'VAT included (16%)',
     deliveryOption,
@@ -149,24 +146,19 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
     createdAt: new Date().toISOString()
   };
 
-  cleanExpiredQuotes();
-  QUOTE_CACHE.set(quoteId, quote);
+  await query(`
+    INSERT INTO checkout_quotes (id, user_id, snapshot, expires_at)
+    VALUES ($1, $2, $3, $4)
+  `, [quoteId, userId, JSON.stringify(quote), new Date(expiresAt)]);
 
   return quote;
 }
 
-/**
- * Retrieve cached quote by ID
- */
-function getQuoteById(quoteId) {
-  cleanExpiredQuotes();
-  if (!quoteId || !QUOTE_CACHE.has(quoteId)) return null;
-  const q = QUOTE_CACHE.get(quoteId);
-  if (q.expiresAt < Date.now()) {
-    QUOTE_CACHE.delete(quoteId);
-    return null;
-  }
-  return q;
+async function getQuoteById(quoteId) {
+  const { rows: [row] } = await query(`
+    SELECT snapshot FROM checkout_quotes WHERE id = $1 AND expires_at > CURRENT_TIMESTAMP
+  `, [quoteId]);
+  return row?.snapshot || null;
 }
 
 module.exports = {

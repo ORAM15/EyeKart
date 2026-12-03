@@ -1,4 +1,5 @@
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const fs = require('fs');
 const Fastify = require('fastify');
 const cors = require('@fastify/cors');
@@ -113,14 +114,9 @@ function buildApp(opts = {}) {
   const app = Fastify({
     logger: opts.logger !== undefined ? opts.logger : defaultLogger,
     trustProxy: config.server?.trustProxy ?? false,
-    requestIdHeader: 'x-request-id',
-    genReqId: (req) => {
-      const incoming = req.headers['x-correlation-id'] || req.headers['x-request-id'];
-      if (incoming && typeof incoming === 'string' && incoming.trim() !== '') {
-        return incoming.trim();
-      }
-      return `req-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
-    },
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
     ...opts
   });
@@ -128,13 +124,19 @@ function buildApp(opts = {}) {
   // 1. Security Headers Hook & Request Correlation
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-EyeKart-Mode', config.mode);
+    if (config.isDemo) reply.header('X-Robots-Tag', 'noindex, nofollow');
+    if (request.url.startsWith('/api/') || request.routeOptions.url === '/admin') reply.header('Cache-Control', 'no-store');
     reply.header('X-Frame-Options', 'SAMEORIGIN');
     // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
     // ignored by Chrome/Edge; Content-Security-Policy below is its
     // replacement. Sending it can even re-enable a buggy legacy filter.
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    const adminPage = request.routeOptions.url === '/admin';
+    reply.header('Content-Security-Policy', adminPage
+      ? "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      : CONTENT_SECURITY_POLICY);
     if (config.isProd) {
       reply.header('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
     }
@@ -154,12 +156,12 @@ function buildApp(opts = {}) {
       request.log.info({
         correlationId: request.id,
         method: request.method,
-        url: request.url,
+        route: request.routeOptions.url || 'unmatched',
         statusCode: reply.statusCode,
         durationMs,
         actorId,
         actorRole
-      }, `[Request Lifecycle] ${request.method} ${request.url} -> ${reply.statusCode} (${durationMs}ms)`);
+      }, `[Request Lifecycle] ${request.method} ${request.routeOptions.url || 'unmatched'} -> ${reply.statusCode} (${durationMs}ms)`);
     }
   });
 
@@ -212,6 +214,10 @@ function buildApp(opts = {}) {
   app.register(taxonomyRoutes);
   app.register(pricingRoutes);
   app.register(adminRoutes);
+  app.register(require('./routes/adminWorkspace'));
+  app.register(require('./routes/demoExamReports'));
+  app.register(require('./routes/businessContent'));
+  app.register(require('./routes/productReviews'));
   app.register(cartRoutes);
   app.register(checkoutRoutes);
   app.register(orderRoutes);
@@ -279,6 +285,10 @@ function buildApp(opts = {}) {
       return reply.sendFile('index.html', projectRoot);
     }
     return reply.status(200).send({ message: 'EyeKart API Ready' });
+  });
+
+  app.get('/admin', async (request, reply) => {
+    return reply.sendFile('admin.html', path.join(assetsDir, 'admin'));
   });
 
   const faviconPath = path.join(projectRoot, 'favicon.ico');

@@ -2,7 +2,9 @@
  * EyeKart Phase 6.2 Cart Routes
  * REST API endpoints for server-authoritative cart management.
  */
-const { 
+const { randomBytes } = require('node:crypto');
+const config = require('../config/env');
+const {
   getOrCreateCart, 
   getCartDetails, 
   addItemToCart, 
@@ -12,11 +14,23 @@ const {
   mergeGuestCart 
 } = require('../services/cartService');
 
+function guestSession(req, reply, create = false) {
+  if (req.user) return null;
+  const supplied = req.cookies?.eyekart_guest_cart || req.headers['x-guest-session'];
+  if (typeof supplied === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(supplied)) return supplied;
+  if (!create) return null;
+  const session = randomBytes(24).toString('base64url');
+  reply.setCookie('eyekart_guest_cart', session, {
+    path: '/', httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 7 * 86400
+  });
+  return session;
+}
+
 async function cartRoutes(fastify, options) {
   // 1. GET /api/cart - Fetch current authoritative cart
   fastify.get('/api/cart', async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const sessionId = req.cookies?.eyekart_session || req.headers['x-guest-session'] || null;
+    const sessionId = guestSession(req, reply);
 
     let cart = null;
     if (userId || sessionId) {
@@ -44,7 +58,7 @@ async function cartRoutes(fastify, options) {
   // 2. POST /api/cart/items - Add item to cart
   fastify.post('/api/cart/items', async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const sessionId = req.cookies?.eyekart_session || req.headers['x-guest-session'] || null;
+    const sessionId = guestSession(req, reply, true);
     const { sku, variant, qty, lensConfig } = req.body || {};
 
     const activeCart = await getOrCreateCart(userId, sessionId);
@@ -65,7 +79,7 @@ async function cartRoutes(fastify, options) {
   // 3. PUT /api/cart/items/:id - Update item quantity
   fastify.put('/api/cart/items/:id', async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const sessionId = req.cookies?.eyekart_session || req.headers['x-guest-session'] || null;
+    const sessionId = guestSession(req, reply);
     const { id } = req.params;
     const { qty } = req.body || {};
 
@@ -82,7 +96,7 @@ async function cartRoutes(fastify, options) {
   // 4. DELETE /api/cart/items/:id - Remove item
   fastify.delete('/api/cart/items/:id', async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const sessionId = req.cookies?.eyekart_session || req.headers['x-guest-session'] || null;
+    const sessionId = guestSession(req, reply);
     const { id } = req.params;
 
     const activeCart = await getOrCreateCart(userId, sessionId);
@@ -98,7 +112,7 @@ async function cartRoutes(fastify, options) {
   // 5. DELETE /api/cart - Clear cart
   fastify.delete('/api/cart', async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const sessionId = req.cookies?.eyekart_session || req.headers['x-guest-session'] || null;
+    const sessionId = guestSession(req, reply);
 
     const activeCart = await getOrCreateCart(userId, sessionId);
     const updatedCart = await clearCart(activeCart.id);

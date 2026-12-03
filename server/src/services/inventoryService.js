@@ -165,7 +165,7 @@ async function reserveStock({ orderId, items, client: callerClient = null, actor
       itemCount: items.length,
       reservedItems: items.map(i => ({ sku: i.sku, qty: i.qty }))
     }
-  });
+  }, callerClient);
 
   return { success: true, reservations };
 }
@@ -173,17 +173,17 @@ async function reserveStock({ orderId, items, client: callerClient = null, actor
 /**
  * Release reserved or restock allocated stock (e.g. upon order cancellation or expiry)
  */
-async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipAddress = null }) {
+async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipAddress = null, client: callerClient = null }) {
   const pool = getPool();
-  const client = await pool.connect();
+  const client = callerClient || await pool.connect();
   const released = [];
 
   try {
-    await client.query('BEGIN');
+    if (!callerClient) await client.query('BEGIN');
 
     // 1. Release active RESERVED stock (restores reserved_stock counter)
     const activeRes = await client.query(
-      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'RESERVED' FOR UPDATE`,
+      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'RESERVED' ORDER BY sku, id FOR UPDATE`,
       [orderId]
     );
 
@@ -206,7 +206,7 @@ async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipA
 
     // 2. Restock ALLOCATED items (if a paid order was cancelled prior to dispatch)
     const allocatedRes = await client.query(
-      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'ALLOCATED' FOR UPDATE`,
+      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'ALLOCATED' ORDER BY sku, id FOR UPDATE`,
       [orderId]
     );
 
@@ -227,12 +227,12 @@ async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipA
       released.push(updated.rows[0]);
     }
 
-    await client.query('COMMIT');
+    if (!callerClient) await client.query('COMMIT');
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (!callerClient) await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
-    client.release();
+    if (!callerClient) client.release();
   }
 
   if (released.length > 0) {
@@ -244,7 +244,7 @@ async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipA
       entity: 'Inventory',
       entityId: orderId,
       metadata: { orderId, releasedCount: released.length }
-    });
+    }, callerClient);
   }
 
   return { success: true, released };
@@ -254,16 +254,16 @@ async function releaseStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipA
  * Permanently allocate and deduct physical inventory (e.g. upon payment verification / lab dispatch)
  * Strictly idempotent: subsequent invocations find 0 RESERVED rows and do not double-decrement.
  */
-async function allocateStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipAddress = null }) {
+async function allocateStock({ orderId, actorId = null, actorRole = 'SYSTEM', ipAddress = null, client: callerClient = null }) {
   const pool = getPool();
-  const client = await pool.connect();
+  const client = callerClient || await pool.connect();
   const allocated = [];
 
   try {
-    await client.query('BEGIN');
+    if (!callerClient) await client.query('BEGIN');
 
     const activeRes = await client.query(
-      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'RESERVED' FOR UPDATE`,
+      `SELECT * FROM inventory_reservations WHERE order_id = $1 AND status = 'RESERVED' ORDER BY sku, id FOR UPDATE`,
       [orderId]
     );
 
@@ -286,12 +286,12 @@ async function allocateStock({ orderId, actorId = null, actorRole = 'SYSTEM', ip
       allocated.push(updated.rows[0]);
     }
 
-    await client.query('COMMIT');
+    if (!callerClient) await client.query('COMMIT');
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (!callerClient) await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
-    client.release();
+    if (!callerClient) client.release();
   }
 
   if (allocated.length > 0) {
@@ -303,7 +303,7 @@ async function allocateStock({ orderId, actorId = null, actorRole = 'SYSTEM', ip
       entity: 'Inventory',
       entityId: orderId,
       metadata: { orderId, allocatedCount: allocated.length }
-    });
+    }, callerClient);
   }
 
   return { success: true, allocated };
@@ -412,8 +412,6 @@ async function adjustStock({ sku, delta = null, newStock = null, reason = null, 
       [targetStock, cleanSku]
     );
 
-    await client.query('COMMIT');
-
     const availableStock = targetStock - reservedStock;
 
     // Operational audit trail
@@ -433,7 +431,8 @@ async function adjustStock({ sku, delta = null, newStock = null, reason = null, 
         availableStock,
         reason: reason.trim()
       }
-    });
+    }, client);
+    await client.query('COMMIT');
 
     return {
       success: true,

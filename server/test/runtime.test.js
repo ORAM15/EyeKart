@@ -1,0 +1,317 @@
+const { after, before, test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+
+process.env.NODE_ENV = 'test';
+process.env.EYEKART_MODE = 'demo';
+process.env.MPESA_ENVIRONMENT = 'DISABLED';
+process.env.STORAGE_PROVIDER = 'DISABLED';
+process.env.DB_SSL = 'false';
+
+const { runMigrations, dropAllTables } = require('../src/db/schema');
+const { closePool, query } = require('../src/db/pool');
+const { seed } = require('../src/db/seed');
+const { buildApp } = require('../src/app');
+
+let app;
+before(async () => {
+  await dropAllTables();
+  const results = await Promise.all([runMigrations(), runMigrations()]);
+  assert.equal(results.filter(result => result.applied.length > 0).length, 1);
+  await seed();
+  app = buildApp({ logger: false });
+});
+after(async () => {
+  await app?.close();
+  await closePool();
+});
+
+test('fresh install exposes a healthy demo and real catalog', async () => {
+  for (const url of ['/health', '/ready', '/', '/api/products']) {
+    const response = await app.inject(url);
+    assert.equal(response.statusCode, 200, url);
+  }
+  assert.equal((await app.inject('/ready')).json().mode, 'demo');
+  const catalog = (await app.inject('/api/products')).json();
+  assert.ok(catalog.data.length >= 13);
+});
+
+test('re-running migrations and seed preserves staff edits', async () => {
+  const product = await query("SELECT sku, base_price FROM products ORDER BY sku LIMIT 1");
+  const { sku, base_price: price } = product.rows[0];
+  await query('UPDATE products SET base_price = 23456.50 WHERE sku = $1', [sku]);
+  try {
+    assert.deepEqual((await runMigrations()).applied, []);
+    assert.equal((await seed()).alreadySeeded, true);
+    const current = await query('SELECT base_price FROM products WHERE sku = $1', [sku]);
+    assert.equal(current.rows[0].base_price, '23456.50');
+  } finally {
+    await query('UPDATE products SET base_price = $2 WHERE sku = $1', [sku, price]);
+  }
+});
+
+test('unsafe production TLS configuration fails closed', () => {
+  const command = 'require("./src/config/env")';
+  const result = spawnSync(process.execPath, ['-e', command], {
+    cwd: require('node:path').resolve(__dirname, '..'),
+    encoding: 'utf8', env: {
+      ...process.env, NODE_ENV: 'production', EYEKART_MODE: 'live',
+      DB_SSL: 'true', DB_SSL_INSECURE_SKIP_VERIFY: 'true'
+    }
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /strict database TLS/);
+});
+
+test('live mode has no simulator fallback', () => {
+  const result = spawnSync(process.execPath, ['-e', `
+    const assert = require('node:assert/strict');
+    const { getPaymentProvider } = require('./src/services/payment');
+    const { seed } = require('./src/db/seed');
+    assert.throws(() => getPaymentProvider(), { code: 'PAYMENT_PROVIDER_DISABLED' });
+    assert.throws(() => getPaymentProvider('DEMO'), { code: 'PAYMENT_PROVIDER_DISABLED' });
+    assert.rejects(seed(), /Synthetic fixtures require/).catch(error => { throw error; });
+  `], {
+    cwd: require('node:path').resolve(__dirname, '..'),
+    encoding: 'utf8', env: { ...process.env, EYEKART_MODE: 'live' }
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+async function login(email, password) {
+  const result = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } });
+  assert.equal(result.statusCode, 200, result.body);
+  assert.match(result.headers['set-cookie'], /HttpOnly/);
+  return { cookie: result.headers['set-cookie'].split(';')[0], origin: 'http://localhost:3000' };
+}
+
+test('owner dashboard reconciles successful simulated payments and requires owner access', async () => {
+  assert.equal((await app.inject('/api/admin/overview')).statusCode, 401);
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  assert.equal((await app.inject({ url: '/api/admin/overview', headers: customer })).statusCode, 403);
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const response = await app.inject({ url: '/api/admin/overview?days=30', headers: admin });
+  assert.equal(response.statusCode, 200, response.body);
+  const stats = response.json();
+  const payments = await query("SELECT sum(amount) AS amount FROM payment_attempts WHERE status = 'SUCCESS' AND provider = 'DEMO'");
+  assert.equal(Number(stats.payments), Number(payments.rows[0].amount));
+  assert.equal(stats.orders, 26);
+  assert.equal(stats.appointments, 6);
+  assert.equal(stats.series.length, 30);
+});
+
+test('owner edits are audited and published products appear in database search', async () => {
+  const headers = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const created = await app.inject({
+    method: 'POST', url: '/api/admin/products', headers,
+    payload: { sku: 'DEMO-TEST-001', name: 'Ngong Studio Frame', brand: 'EyeKart',
+      shape: 'Oval', material: 'Acetate', dimensions: '53 / 18 / 140 mm', basePrice: 5400 }
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const product = '/api/products/DEMO-TEST-001';
+  assert.equal((await app.inject(product)).statusCode, 404);
+  const change = await app.inject({
+    method: 'PATCH', url: '/api/admin/products/DEMO-TEST-001', headers, payload: { isActive: true, basePrice: 5600 }
+  });
+  assert.equal(change.statusCode, 200, change.body);
+  const stock = await app.inject({
+    method: 'POST', url: '/api/admin/inventory/adjust', headers,
+    payload: { sku: 'DEMO-TEST-001', newStock: 8, reason: 'Synthetic stock intake' }
+  });
+  assert.equal(stock.statusCode, 200, stock.body);
+  const result = await app.inject('/api/products?search=Ngong&limit=1');
+  assert.equal(result.json().data[0].stock, 8);
+  assert.equal(result.json().data[0].price, 5600);
+  const audit = await query("SELECT action FROM audit_logs WHERE entity_id = 'DEMO-TEST-001'");
+  assert.ok(audit.rows.some(row => row.action === 'PRODUCT_UPDATED'));
+});
+
+test('checkout reserves combined quantities, replays safely and records a simulated settlement', async () => {
+  const headers = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const sku = 'EK-804';
+  const beforeStock = await query('SELECT stock, reserved_stock FROM products WHERE sku = $1', [sku]);
+  const checkout = await app.inject({ method: 'POST', url: '/api/checkout/quote', headers,
+    payload: { items: [{ sku, qty: 1 }, { sku, qty: 1 }] } });
+  assert.equal(checkout.statusCode, 201, checkout.body);
+  const quote = checkout.json().quote;
+  const payload = { quoteId: quote.id, deliveryAddress: 'Synthetic Nairobi delivery address' };
+  const orderHeaders = { ...headers, 'idempotency-key': 'checkout-demo-test' };
+  const submit = () => app.inject({ method: 'POST', url: '/api/orders', headers: orderHeaders, payload });
+  const [first, second] = await Promise.all([submit(), submit()]);
+  assert.equal(first.statusCode, 201, first.body);
+  assert.equal(second.statusCode, 201, second.body);
+  const order = first.json().order;
+  assert.equal(second.json().order.id, order.id);
+  const reserved = await query('SELECT qty FROM inventory_reservations WHERE order_id = $1', [order.id]);
+  assert.deepEqual(reserved.rows, [{ qty: 2 }]);
+  const consumed = await app.inject({ method: 'POST', url: '/api/orders', headers, payload });
+  assert.equal(consumed.statusCode, 409);
+  const payment = await app.inject({ method: 'POST', url: '/api/payments/demo/initiate', headers,
+    payload: { orderId: order.id } });
+  assert.equal(payment.statusCode, 200, payment.body);
+  const settle = await app.inject({ method: 'POST', url: '/api/payments/demo/confirm', headers,
+    payload: { attemptId: payment.json().attempt.attemptId } });
+  assert.equal(settle.statusCode, 200, settle.body);
+  assert.equal(settle.json().status, 'SUCCESS');
+  const stock = await query('SELECT stock, reserved_stock FROM products WHERE sku = $1', [sku]);
+  assert.equal(stock.rows[0].stock, beforeStock.rows[0].stock - 2);
+  assert.equal(stock.rows[0].reserved_stock, beforeStock.rows[0].reserved_stock);
+});
+
+test('website copy appears on the public content API only when published', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const url = '/api/admin/site-content/footer-note';
+  const copy = { title: 'Sample footer', body: 'Demonstration copy', published: false, expectedRevision: 0 };
+  const save = payload => app.inject({ method: 'PUT', url, headers: admin, payload });
+  assert.equal((await save(copy)).statusCode, 200);
+  let publicContent = await app.inject('/api/site-content');
+  assert.equal(publicContent.json().data.some(row => row.content_key === 'footer-note'), false);
+  assert.equal((await save({ ...copy, published: true })).statusCode, 409);
+  assert.equal((await save({ ...copy, published: true, expectedRevision: 1 })).statusCode, 200);
+  publicContent = await app.inject('/api/site-content');
+  assert.equal(publicContent.json().data.find(row => row.content_key === 'footer-note').body, copy.body);
+});
+
+test('promotion limits hold across concurrently submitted valid quotes', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const promo = await app.inject({ method: 'PUT', url: '/api/admin/promotions/DEMO-ONCE', headers: admin,
+    payload: { label: 'One use test promotion', percent: 10, maxRedemptions: 1,
+      expiresAt: new Date(Date.now() + 86400000).toISOString(), active: true } });
+  assert.equal(promo.statusCode, 200, promo.body);
+  const getQuote = async () => {
+    const response = await app.inject({ method: 'POST', url: '/api/checkout/quote', headers: customer,
+      payload: { items: [{ sku: 'EK-804', qty: 1 }], promotionCode: 'demo-once' } });
+    assert.equal(response.statusCode, 201, response.body);
+    const quote = response.json().quote;
+    assert.ok(quote.discountAmount > 0);
+    return quote;
+  };
+  const quotes = await Promise.all([getQuote(), getQuote()]);
+  const orders = await Promise.all(quotes.map(quote => app.inject({ method: 'POST', url: '/api/orders', headers: customer,
+    payload: { quoteId: quote.id, deliveryAddress: 'Synthetic address in Nairobi' } })));
+  assert.deepEqual(orders.map(response => response.statusCode).sort(), [201, 409]);
+  const saved = orders.find(response => response.statusCode === 201).json().order;
+  assert.equal(saved.promotion_code, 'DEMO-ONCE');
+  assert.equal(Number(saved.discount_amount), quotes[0].discountAmount);
+});
+
+test('a clinician can save versioned synthetic reports for assigned appointments', async () => {
+  const clinician = await login('dev-optom@eyekart.test', 'EyeKartDevOptom2026!');
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const result = await query("SELECT id FROM appointments WHERE booking_reference = 'DEMO-EYE-2'");
+  const url = '/api/optometrist/examination-reports/' + result.rows[0].id;
+  const current = await app.inject({ url, headers: clinician });
+  assert.equal(current.statusCode, 200, current.body);
+  assert.equal(current.json().revisions[0].revision, 1);
+  assert.equal((await app.inject({ url, headers: customer })).statusCode, 403);
+  const payload = { findings: 'Synthetic revised observation', followUp: 'Demo follow-up', expectedRevision: 1, status: 'DRAFT' };
+  const save = () => app.inject({ method: 'POST', url, headers: clinician, payload });
+  assert.deepEqual((await Promise.all([save(), save()])).map(value => value.statusCode).sort(), [201, 409]);
+  const updated = await app.inject({ url, headers: clinician });
+  assert.deepEqual(updated.json().revisions.map(row => row.revision), [2, 1]);
+  const queue = await app.inject({ url: '/api/optometrist/prescriptions?status=ALL', headers: clinician });
+  assert.equal(queue.statusCode, 200, queue.body);
+  assert.equal(queue.json().queue.length, 2);
+});
+
+test('the outbox recovers a timed-out simulated worker without duplicate delivery', async () => {
+  const service = require('../src/services/notification/notificationService');
+  const { withTransaction } = require('../src/db/pool');
+  const key = 'recovery-demo-only';
+  const notice = await withTransaction(client => service.enqueueOutbox({
+    client, recipient: 'outbox-demo@eyekart.test', channel: 'EMAIL', templateId: 'ORDER_CREATED',
+    payload: { orderNumber: 'DEMO-CI', total: 5400 }, idempotencyKey: key
+  }));
+  await query(`
+    UPDATE notifications SET status = 'PROCESSING', attempt_count = 1, updated_at = CURRENT_TIMESTAMP - interval '6 minutes'
+    WHERE id = $1
+  `, [notice.notification.id]);
+  await query(`
+    UPDATE notification_outbox SET status = 'PROCESSING', lease_until = CURRENT_TIMESTAMP - interval '1 minute'
+    WHERE notification_id = $1
+  `, [notice.notification.id]);
+  await Promise.all([service.processOutbox(), service.processOutbox()]);
+  const recovered = await query(`
+    SELECT n.status, n.attempt_count, o.status AS outbox_status
+    FROM notifications n JOIN notification_outbox o ON n.id = o.notification_id WHERE n.id = $1
+  `, [notice.notification.id]);
+  assert.deepEqual(recovered.rows[0], { status: 'SENT', attempt_count: 2, outbox_status: 'COMPLETED' });
+  assert.equal(service.testProvider.findEmailByRecipient('outbox-demo@eyekart.test').length, 1);
+});
+
+test('the owner can edit variant pricing without replacing historical order snapshots', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const url = '/api/admin/products/EK-804/variants/-DVR';
+  const response = await app.inject({ method: 'PUT', url, headers: admin,
+    payload: { name: 'Demo Viridian', colorHex: '#1d6957', priceDelta: 450, active: true } });
+  assert.equal(response.statusCode, 200, response.body);
+  const publicFrame = await app.inject('/api/products/EK-804');
+  assert.equal(publicFrame.json().data.variants.find(row => row.skuSuffix === '-DVR').priceDelta, 450);
+  const historic = await query("SELECT count(*)::int AS total FROM order_items WHERE sku = 'EK-804' AND variant = 'DEMO Viridian'");
+  assert.equal(historic.rows[0].total, 0);
+});
+
+test('the owner can open appointment slots without double booking the clinician', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const response = await app.inject({ url: '/api/admin/appointment-options', headers: admin });
+  assert.equal(response.statusCode, 200, response.body);
+  const practitionerId = response.json().practitioners[0].id;
+  const day = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
+  const startsAt = day + 'T09:00:00+03:00';
+  const create = clinicId => app.inject({ method: 'POST', url: '/api/admin/appointment-slots', headers: admin,
+    payload: { clinicId, practitionerId, startsAt, minutes: 45 } });
+  const results = await Promise.all([create('westlands'), create('sarit_centre')]);
+  assert.deepEqual(results.map(row => row.statusCode).sort(), [201, 409]);
+  const slot = results.find(row => row.statusCode === 201).json().data;
+  const availability = await app.inject(`/api/appointments/availability?clinicId=${slot.clinic_id}&date=${day}`);
+  assert.equal(availability.statusCode, 200, availability.body);
+  assert.ok(availability.json().slots.some(row => row.id === slot.id));
+});
+
+test('a guest cart survives a browser reload through its own cookie', async () => {
+  const add = await app.inject({ method: 'POST', url: '/api/cart/items',
+    payload: { sku: 'EK-804', qty: 1 } });
+  assert.equal(add.statusCode, 201, add.body);
+  assert.match(add.headers['set-cookie'], /^eyekart_guest_cart=.*HttpOnly/);
+  const cookie = add.headers['set-cookie'].split(';')[0];
+  const reload = await app.inject({ url: '/api/cart', headers: { cookie } });
+  assert.equal(reload.json().cart.id, add.json().cart.id);
+  assert.equal(reload.json().cart.items[0].sku, 'EK-804');
+  const independent = await app.inject('/api/cart');
+  assert.deepEqual(independent.json().cart.items, []);
+});
+
+test('simulated dispatch is idempotent and preserves recorded timeline', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const order = await query("SELECT id FROM orders WHERE order_number = 'DEMO-NBI-0003'");
+  const fulfillment = await query('SELECT id FROM fulfillments WHERE order_id = $1', [order.rows[0].id]);
+  const id = fulfillment.rows[0].id;
+  const advance = targetState => app.inject({ method: 'POST', url: `/api/fulfillments/${id}/transition`,
+    headers: admin, payload: { targetState } });
+  const dispatched = await Promise.all([advance('DISPATCHED'), advance('DISPATCHED')]);
+  for (const result of dispatched) assert.equal(result.statusCode, 200, result.body);
+  const events = await query("SELECT count(*)::int AS total FROM fulfillment_events WHERE fulfillment_id = $1 AND to_status = 'DISPATCHED'", [id]);
+  assert.equal(events.rows[0].total, 1);
+  const delivered = await advance('DELIVERED');
+  assert.equal(delivered.statusCode, 200, delivered.body);
+  assert.ok(delivered.json().fulfillment.delivered_at);
+});
+
+test('sample reviews require completed purchases and publish only after owner moderation', async () => {
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const submit = await app.inject({ method: 'POST', url: '/api/products/EK-804/reviews', headers: customer,
+    payload: { stars: 5, body: 'Synthetic customer feedback.' } });
+  assert.equal(submit.statusCode, 403);
+  const adminList = await app.inject({ url: '/api/admin/product-reviews', headers: admin });
+  assert.equal(adminList.statusCode, 200, adminList.body);
+  const pending = adminList.json().data.find(row => row.status === 'PENDING');
+  const url = `/api/products/${pending.sku}/reviews`;
+  const published = async () => (await app.inject(url)).json().reviews.some(row => row.id === pending.id);
+  assert.equal(await published(), false);
+  const approve = await app.inject({ method: 'PATCH', url: '/api/admin/product-reviews/' + pending.id, headers: admin,
+    payload: { status: 'PUBLISHED' } });
+  assert.equal(approve.statusCode, 200, approve.body);
+  assert.equal(await published(), true);
+});

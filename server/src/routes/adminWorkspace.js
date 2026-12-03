@@ -1,0 +1,51 @@
+const config = require('../config/env');
+const { requireRole } = require('../middleware/auth');
+const { getOverview, listStaff, updateStaffStatus, appointmentOptions, createAppointmentSlot } = require('../services/adminWorkspaceService');
+
+const admin = requireRole('ADMIN');
+const staffId = { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' };
+
+async function adminWorkspaceRoutes(app) {
+  app.get('/api/admin/overview', {
+    preHandler: admin,
+    schema: { querystring: { type: 'object', properties: { days: { type: 'integer', enum: [7, 30, 90] } } } }
+  }, async req => {
+    const days = req.query.days || 30;
+    return { mode: config.mode, currency: 'KES', timeZone: 'Africa/Nairobi', days,
+      ...(await getOverview({ days, demo: config.isDemo })) };
+  });
+
+  app.get('/api/admin/appointment-options', { preHandler: admin }, appointmentOptions);
+  app.post('/api/admin/appointment-slots', {
+    preHandler: admin,
+    schema: { body: { type: 'object', required: ['clinicId', 'practitionerId', 'startsAt', 'minutes'],
+      additionalProperties: false, properties: {
+        clinicId: { type: 'string', minLength: 1, maxLength: 64 },
+        practitionerId: staffId,
+        startsAt: { type: 'string', format: 'date-time' },
+        minutes: { type: 'integer', minimum: 15, maximum: 180 }
+      }
+    } }
+  }, async (req, reply) => reply.code(201).send({ data: await createAppointmentSlot(req.body, req.user, req.ip) }));
+
+  app.get('/api/admin/staff', {
+    preHandler: admin,
+    schema: { querystring: { type: 'object', properties: {
+      limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+      offset: { type: 'integer', minimum: 0, maximum: 100000, default: 0 },
+      search: { type: 'string', maxLength: 100, default: '' }
+    } } }
+  }, async req => listStaff(req.query));
+
+  app.patch('/api/admin/staff/:id', {
+    preHandler: admin,
+    schema: {
+      params: { type: 'object', properties: { id: staffId }, required: ['id'] },
+      body: { type: 'object', required: ['active'], additionalProperties: false, properties: { active: { type: 'boolean' } } }
+    }
+  }, async req => ({ data: await updateStaffStatus({
+    id: req.params.id, active: req.body.active, actor: req.user, ipAddress: req.ip
+  }) }));
+}
+
+module.exports = adminWorkspaceRoutes;

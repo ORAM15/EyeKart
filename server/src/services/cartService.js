@@ -3,7 +3,7 @@
  * Server-authoritative shopping cart management.
  * Validates SKU, variant, quantity, and recomputes all totals server-side.
  */
-const { query } = require('../db/pool');
+const { query, withTransaction } = require('../db/pool');
 const { getProductBySku, getProductRecord } = require('./catalogService');
 const { calculateAuthoritativeQuote } = require('./pricingService');
 const { validateVariant, validateLensConfig } = require('./opticalConfigService');
@@ -13,42 +13,23 @@ const { logAuditEvent } = require('./auditService');
  * Get or create active cart for a user (or guest session)
  */
 async function getOrCreateCart(userId, sessionId = null) {
-  if (userId) {
-    const existing = await query(
-      `SELECT * FROM carts WHERE user_id = $1 AND status = 'ACTIVE' ORDER BY created_at DESC LIMIT 1`,
-      [userId]
-    );
-    if (existing.rows.length > 0) {
-      return existing.rows[0];
-    }
-    const created = await query(
-      `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE') RETURNING *`,
-      [userId]
-    );
+  if (!userId && !sessionId) {
+    const created = await query("INSERT INTO carts (status) VALUES ('ACTIVE') RETURNING *");
     return created.rows[0];
   }
-
-  // Guest Cart
-  if (sessionId) {
-    const existing = await query(
-      `SELECT * FROM carts WHERE session_id = $1 AND status = 'ACTIVE' ORDER BY created_at DESC LIMIT 1`,
-      [sessionId]
-    );
-    if (existing.rows.length > 0) {
-      return existing.rows[0];
-    }
-    const created = await query(
-      `INSERT INTO carts (session_id, status) VALUES ($1, 'ACTIVE') RETURNING *`,
-      [sessionId]
-    );
-    return created.rows[0];
-  }
-
-  // Ephemeral guest cart without session ID
-  const created = await query(
-    `INSERT INTO carts (status) VALUES ('ACTIVE') RETURNING *`
-  );
-  return created.rows[0];
+  const key = userId ? 'user_id' : 'session_id';
+  const owner = userId || sessionId;
+  return withTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(154577529, hashtext($1))', [`cart:${key}:${owner}`]);
+    const { rows: [existing] } = await client.query(`
+      SELECT * FROM carts WHERE ${key} = $1 AND status = 'ACTIVE' ORDER BY created_at DESC, id LIMIT 1
+    `, [owner]);
+    if (existing) return existing;
+    const { rows: [created] } = await client.query(`
+      INSERT INTO carts (${key}, status) VALUES ($1, 'ACTIVE') RETURNING *
+    `, [owner]);
+    return created;
+  });
 }
 
 /**

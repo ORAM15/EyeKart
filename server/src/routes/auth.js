@@ -29,7 +29,7 @@ async function authRoutes(fastify, options) {
     const { email, password, fullName, phone, role } = req.body || {};
 
     // Input Validation
-    if (!email || typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
+    if (!email || typeof email !== 'string' || email.length > 255 || !EMAIL_REGEX.test(email.trim())) {
       return reply.status(400).send({
         success: false,
         error: 'A valid email address is required.',
@@ -37,18 +37,18 @@ async function authRoutes(fastify, options) {
       });
     }
 
-    if (!password || typeof password !== 'string' || password.length < 8) {
+    if (!password || typeof password !== 'string' || (password.length < 8 || password.length > 128)) {
       return reply.status(400).send({
         success: false,
-        error: 'Password must be at least 8 characters in length.',
+        error: 'Password must be 8 to 128 characters.',
         code: 'WEAK_PASSWORD'
       });
     }
 
-    if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
+    if (!fullName || typeof fullName !== 'string' || (fullName.trim().length < 2 || fullName.trim().length > 128)) {
       return reply.status(400).send({
         success: false,
-        error: 'Full name must be at least 2 characters.',
+        error: 'Full name must be 2 to 128 characters.',
         code: 'INVALID_NAME'
       });
     }
@@ -158,7 +158,7 @@ async function authRoutes(fastify, options) {
   fastify.post('/api/auth/login', { preHandler: [rateLimitAuth, rateLimitLoginPerAccount] }, async (req, reply) => {
     const { email, password } = req.body || {};
 
-    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string' || email.length > 255 || password.length > 128) {
       return reply.status(400).send({
         success: false,
         error: 'Email and password are required.',

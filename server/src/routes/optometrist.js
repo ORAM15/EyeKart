@@ -20,7 +20,7 @@ async function optometristRoutes(fastify, options) {
     const limit = parseInt(req.query.limit || 50, 10);
     const offset = parseInt(req.query.offset || 0, 10);
 
-    const queue = await getReviewQueue({ status, limit, offset });
+    const queue = await getReviewQueue({ status, limit, offset, practitionerId: req.user.role === 'ADMIN' ? null : req.user.id });
     return reply.send({
       success: true,
       queue: queue.items,
@@ -39,8 +39,8 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
-      notes: notes || 'Prescription clinically verified and approved.',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
+      notes,
       ipAddress: req.ip
     });
 
@@ -61,7 +61,7 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
       notes: notes || reason,
       ipAddress: req.ip
     });
@@ -83,7 +83,7 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
       notes: notes || reason || clarificationRequest,
       ipAddress: req.ip
     });

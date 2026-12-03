@@ -37,12 +37,12 @@ function errorHandler(error, req, reply) {
     req.log.warn({
       correlationId: reqId,
       method: req.method,
-      url: req.url,
+      route: req.routeOptions.url || 'unmatched',
       statusCode,
       errorCode,
       errorCategory,
       validation: error.validation
-    }, `[API Validation Error] ${req.method} ${req.url}: ${error.message}`);
+    }, `[API Validation Error] ${req.method} ${req.routeOptions.url || 'unmatched'}: ${error.message}`);
 
     return reply.status(400).send({
       success: false,
@@ -119,7 +119,7 @@ function errorHandler(error, req, reply) {
   const logPayload = {
     correlationId: reqId,
     method: req.method,
-    url: req.url,
+    route: req.routeOptions.url || 'unmatched',
     statusCode,
     errorCode,
     errorCategory,
@@ -130,9 +130,9 @@ function errorHandler(error, req, reply) {
   };
 
   if (statusCode >= 500) {
-    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
   } else {
-    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
   }
 
   reply.status(statusCode).send({

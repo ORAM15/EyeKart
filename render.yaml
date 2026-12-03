@@ -12,7 +12,7 @@ services:
     buildCommand: cd server && npm ci --omit=dev
     startCommand: node server/src/server.js
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
@@ -20,8 +20,10 @@ services:
         value: 10000
       - key: HOST
         value: 0.0.0.0
+      - key: EYEKART_MODE
+        value: live
       - key: TRUST_PROXY
-        value: true
+        value: "1"
       # Neon (free, Frankfurt) replaced the expired Render free database
       # 2026-11-30. The pooled connection string is set in the Render
       # dashboard only (sync: false) and must never be committed here.

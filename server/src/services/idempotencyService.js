@@ -19,11 +19,12 @@ function hashPayload(payload) {
  * request hash matches. Any mismatch is a CONFLICT, not a hit: the stored
  * response must never be returned for a different user, route, or payload.
  */
-async function checkIdempotency(key, userId, route, payload = null) {
+async function checkIdempotency(key, userId, route, payload = null, client = null) {
   if (!key || typeof key !== 'string') return { hit: false };
 
   const cleanKey = key.trim().substring(0, 128);
-  const res = await query(
+  const execute = client ? client.query.bind(client) : query;
+  const res = await execute(
     `SELECT key, user_id, route, request_hash, response_status, response_body, expires_at
      FROM idempotency_keys
      WHERE key = $1 AND expires_at > CURRENT_TIMESTAMP`,
@@ -71,19 +72,20 @@ async function checkIdempotency(key, userId, route, payload = null) {
  * conflict guard blocks the write, the record is left untouched and a
  * warning is logged — the caller must not assume the save succeeded.
  */
-async function saveIdempotency(key, userId, route, payload, status, responseBody, ttlHours = 24) {
+async function saveIdempotency(key, userId, route, payload, status, responseBody, ttlHours = 24, client = null) {
   if (!key || typeof key !== 'string') return;
 
   const cleanKey = key.trim().substring(0, 128);
   const reqHash = hashPayload(payload);
   const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
 
+  const execute = client ? client.query.bind(client) : query;
   try {
-    await query(
+    await execute(
       `DELETE FROM idempotency_keys WHERE key = $1 AND expires_at <= CURRENT_TIMESTAMP`,
       [cleanKey]
     );
-    const res = await query(
+    const res = await execute(
       `INSERT INTO idempotency_keys (key, user_id, route, request_hash, response_status, response_body, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (key) DO UPDATE
@@ -96,9 +98,11 @@ async function saveIdempotency(key, userId, route, payload, status, responseBody
       [cleanKey, userId || null, route, reqHash, status, JSON.stringify(responseBody), expiresAt]
     );
     if (res.rowCount === 0) {
+      if (client) throw new Error('Idempotency record conflict.');
       console.warn('[Idempotency] Key already owned by another user/route/payload; existing record left untouched:', cleanKey);
     }
   } catch (err) {
+    if (client) throw err;
     console.error('[Idempotency] Failed to save key record:', err.message);
   }
 }

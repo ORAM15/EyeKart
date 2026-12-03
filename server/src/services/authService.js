@@ -331,8 +331,8 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
     throw err;
   }
 
-  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
-    const err = new Error('New password must be at least 8 characters in length.');
+  if (!newPassword || typeof newPassword !== 'string' || (newPassword.length < 8 || newPassword.length > 128)) {
+    const err = new Error('New password must be 8 to 128 characters.');
     err.statusCode = 400;
     err.code = 'PASSWORD_TOO_SHORT';
     throw err;
