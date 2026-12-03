@@ -350,9 +350,17 @@
     function buildStageScene(THREE, renderer, stage, model) {
       rendererRef.current = renderer;
       var scene = new THREE.Scene();
+      // Theme-gated lighting (RC5): the old recipe was tuned for dark
+      // frosted cards and never adapted. In light theme raise the ambient
+      // base and strengthen + warm the rim light, so pale gold gets a warm
+      // edge against a light stage. Dark path keeps the old values
+      // byte-identical. Theme changes reload the page (eyekart-theme.js),
+      // so build-time gating is sufficient — no scene rebuild on toggle.
+      var isDark = false;
+      try { isDark = document.documentElement.classList.contains('dark'); } catch (e) { isDark = false; }
       // One lighting recipe across the set — slightly stronger than the
       // shelf's, so thin frames read against the dark frosted cards.
-      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      scene.add(new THREE.AmbientLight(0xffffff, isDark ? 0.55 : 0.85));
       var key = new THREE.DirectionalLight(0xffffff, 1.45);
       key.position.set(4, 6, 6);
       scene.add(key);
@@ -362,13 +370,19 @@
       var fill = new THREE.DirectionalLight(0xffffff, 0.35);
       fill.position.set(-3, -2, 4);
       scene.add(fill);
-      var rim = new THREE.DirectionalLight(0xc7d2fe, 0.5);
+      var rim = new THREE.DirectionalLight(isDark ? 0xc7d2fe : 0xffd9a0, isDark ? 0.5 : 0.9);
       rim.position.set(0, 4, -7);
       scene.add(rim);
       shared.applyEnvironment(renderer, scene);
 
       var camera = new THREE.PerspectiveCamera(FOV, stage.w / Math.max(stage.h, 1), 0.1, 100);
-      var framed = shared.frameObject(model, camera, FOV, 1.12);
+      // Closer framing for the small tile stages only (RC4): the 120 px
+      // tiles fit the whole bounding sphere (temples included), so the
+      // front rim projects to ~2-4 px. Margin 1.12 -> 1.0 when the stage
+      // is a tile (height <= 130 px); hero / shelf / Try @ Home keep 1.12
+      // so their temples never clip at extreme yaw.
+      var fitMargin = (stage.h && stage.h <= 130) ? 1.0 : 1.12;
+      var framed = shared.frameObject(model, camera, FOV, fitMargin);
       if (!framed) {
         showFallback(stage);
         return;

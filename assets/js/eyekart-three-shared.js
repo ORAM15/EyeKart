@@ -140,13 +140,31 @@
   // Re-tint every mesh material named "FrameMaterial" in a loaded GLB —
   // the same convention the 3D studio uses for finish colours. Returns
   // how many meshes were re-tinted. Lenses, pads and accents are untouched.
+  // Pale-tint treatment (RC2): the metallic FrameMaterials (metalness 0.9)
+  // reflect the bright white envmap, so a pale tint renders as a white
+  // mirror on a light stage. When the applied tint is pale (relative
+  // luminance above 0.45), lower envMapIntensity and raise roughness on
+  // the re-tinted materials so the diffuse tint colour shows instead.
+  // Dark tints are untouched, and the change is theme-independent — it
+  // only keys off the tint itself. Also used by the opening film, whose
+  // pale finishes sit on black and keep reading there.
   function tintFrameMaterials(object, hex) {
     var count = 0;
     if (!object || !object.traverse) return count;
+    var pale = false;
+    try {
+      var r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+      var lin = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      pale = (0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)) > 0.45;
+    } catch (e) { pale = false; }
     object.traverse(function (child) {
       if (child.isMesh && child.material && child.material.name === 'FrameMaterial' && child.material.color) {
         try {
           child.material.color.setHex(hex);
+          if (pale) {
+            if (typeof child.material.envMapIntensity === 'number') child.material.envMapIntensity = 0.6;
+            if (typeof child.material.roughness === 'number') child.material.roughness = 0.4;
+          }
           count++;
         } catch (e) {
           /* keep the other meshes */
