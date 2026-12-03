@@ -295,8 +295,9 @@
   else global.document.addEventListener('DOMContentLoaded', mount);
 
   // Re-run the reveal after DOMContentLoaded: sections injected at load
-  // (the Find-your-shape / Material-stories / Try @ Home sections built
-  // by eyekart-lenskart-sections.js) are not in the document when the
+  // (the Find-your-shape / Material-stories sections built
+  // by eyekart-lenskart-sections.js — the Try @ Home section was removed
+  // by F06) are not in the document when the
   // first setupReveal runs during parsing. This listener registers
   // after that file's, so the injected sections exist by the time it
   // fires; already-revealed sections are skipped (see setupReveal).

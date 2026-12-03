@@ -8,10 +8,15 @@
  *    Lenskart publishes thicknesses (e.g. Titanium TI - 0.6 MM) for its
  *    own materials; EyeKart's catalog carries no such measurements, so
  *    none are shown here.
- *  - "Try @ Home": promotes EyeKart's EXISTING in-home offer (footer:
- *    "Select 4 frames for complimentary Nairobi In-Home Fitting") and
- *    the 28-point eye exam booking. No Lenskart numbers (7 frames,
- *    150+ frames) are copied — those are theirs, not EyeKart's.
+ *  - "Try @ Home": REMOVED by F06 (Wave 2, 2026-12-03). It promoted an
+ *    in-home eye test and in-home frame fitting the owner has not
+ *    confirmed as real operations ("Book the 28-point optical exam at
+ *    home" / "Select 4 frames for complimentary Nairobi in-home
+ *    fitting"). Until the owner confirms real home-visit operations the
+ *    section and its header nav link stay hidden — see
+ *    docs/enterprise/TASKS.md F06. The account Home Try-On Trial Box
+ *    (a saved-on-device shortlist) is unchanged except for an honest
+ *    "not currently available" note (assets/js/account-engine.js).
  */
 (function (global) {
   var SHAPE_NAMES = {
@@ -60,8 +65,7 @@
   // A live 3D stage for a tile or card. The stage is hydrated by
   // eyekart-section-3d.js (one shared renderer, turntable pose). Tiles
   // are links, so no turn buttons live inside them — hovering turns the
-  // frame, and reduced motion shows the composed pose only. Cards that
-  // are plain <div>s (Try @ Home) get the ‹ › step buttons instead.
+  // frame, and reduced motion shows the composed pose only.
   function stageHtml(p, heightPx, withTurn) {
     var url = modelOf(p);
     if (!url) return '';
@@ -134,33 +138,12 @@
         '<span class="ek-tile-note" style="display:block;color:#888;font-size:13px;margin-top:6px;">' + esc(mats[fam].example) + '</span></a>';
     }).join('');
 
-    // The Try @ Home fitting card carries a live 3D frame (EK-902, the
-    // hero frame) that turns slowly — the fitting, shown.
-    var heroProd = null;
-    for (var hi = 0; hi < products.length; hi++) {
-      if (products[hi].sku === 'EK-902') { heroProd = products[hi]; break; }
-    }
-    if (!heroProd) heroProd = products[0];
-    var tryAtHome =
-      '<section id="ek-try-at-home" class="w-full py-16" style="scroll-margin-top:140px;background:#0b1c30;color:#fff;"><div class="max-w-7xl mx-auto px-gutter">' +
-      '<p class="ek-eyebrow" style="color:#9fb3c8;">Try @ Home</p>' +
-      '<h2 class="ek-display" style="font-size:clamp(32px,5vw,54px);font-weight:700;margin:8px 0;">We come to you.</h2>' +
-      '<p style="color:#cbd5e1;max-width:640px;">The eye test and the fitting, at your home or office in Nairobi — no clinic trip required.</p>' +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:24px;">' +
-      '<div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:22px;"><h3 style="font-family:Georgia,serif;font-size:22px;">Free Eye Test</h3>' +
-      '<p style="color:#cbd5e1;margin-top:8px;">Book the 28-point optical exam at home, performed by EyeKart clinicians.</p>' +
-      '<a data-path="book-eye-test" href="#" style="display:inline-block;margin-top:14px;background:#fff;color:#0b1c30;font-weight:700;padding:10px 18px;border-radius:8px;">Book Appointment →</a></div>' +
-      '<div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:12px;padding:22px;"><h3 style="font-family:Georgia,serif;font-size:22px;">Try Before You Buy</h3>' +
-      stageHtml(heroProd, 150, true) +
-      '<p style="color:#cbd5e1;margin-top:12px;">Select 4 frames for complimentary Nairobi in-home fitting, and choose with them on your own face.</p>' +
-      '<a data-path="eyeglasses-collection" href="#" style="display:inline-block;margin-top:14px;background:#fff;color:#0b1c30;font-weight:700;padding:10px 18px;border-radius:8px;">Choose Your 4 Frames →</a></div>' +
-      '</div></div></section>';
-
     var wrap = document.createElement('div');
     wrap.innerHTML =
       sectionHtml('Find Your Shape', 'Find your shape.', 'Not sure where to start? Narrow by the silhouette that suits your face — every count below is a real frame in the catalog.', shapeTiles) +
-      sectionHtml('Material Stories', 'Material stories.', 'What a frame is made of decides how it feels all day. These are the material families EyeKart actually stocks.', matTiles) +
-      tryAtHome;
+      sectionHtml('Material Stories', 'Material stories.', 'What a frame is made of decides how it feels all day. These are the material families EyeKart actually stocks.', matTiles);
+    // F06: no Try @ Home section — see the file header. Home-visit
+    // operations are not confirmed, so the section stays hidden.
     hero.parentNode.insertBefore(wrap, hero.nextSibling);
     // Carousel arrows glide the row smoothly instead of jumping.
     wrap.querySelectorAll('.ek-car-btn').forEach(function (btn) {
@@ -169,18 +152,6 @@
         if (row) row.scrollBy({ left: parseInt(btn.getAttribute('data-dir'), 10) * 320, behavior: 'smooth' });
       });
     });
-
-    // Header nav entry for the new section (plain anchor: the SPA router
-    // only intercepts [data-path] links, so this scrolls normally).
-    var navRow = document.querySelector('header nav + div, header .flex.items-center.gap-5');
-    if (navRow && !document.getElementById('ek-try-at-home-link')) {
-      var a = document.createElement('a');
-      a.id = 'ek-try-at-home-link';
-      a.href = '#ek-try-at-home';
-      a.className = 'flex items-center gap-1.5 font-label-md text-label-md text-secondary hover:text-cyan-accent transition-colors';
-      a.innerHTML = '<span class="material-symbols-outlined text-[18px]">home</span><span>Try @ Home</span>';
-      navRow.insertBefore(a, navRow.firstChild);
-    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
