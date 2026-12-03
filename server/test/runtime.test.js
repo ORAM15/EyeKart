@@ -431,3 +431,27 @@ test('payment expiry closes the order and releases its reservation in one transa
   const late = await app.inject({ method: 'POST', url: '/api/payments/demo/confirm', headers, payload: { attemptId } });
   assert.ok(late.statusCode >= 400);
 });
+
+test('concurrent checkouts reserve mixed SKUs in the same order', { timeout: 10000 }, async () => {
+  const headers = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const { rows: frames } = await query(`
+    SELECT sku FROM products WHERE is_active AND stock - reserved_stock >= 3 ORDER BY sku LIMIT 2
+  `);
+  assert.equal(frames.length, 2);
+  const items = frames.map(({ sku }) => ({ sku, qty: 1 }));
+  const quotes = await Promise.all([items, [...items].reverse()].map(items => app.inject({
+    method: 'POST', url: '/api/checkout/quote', headers, payload: { items }
+  })));
+  for (const result of quotes) assert.equal(result.statusCode, 201, result.body);
+  const orders = await Promise.all(quotes.map(result => app.inject({
+    method: 'POST', url: '/api/orders', headers,
+    payload: { quoteId: result.json().quote.id, deliveryAddress: 'Synthetic Nairobi address' }
+  })));
+  for (const result of orders) assert.equal(result.statusCode, 201, result.body);
+  const orderIds = orders.map(result => result.json().order.id);
+  const { rows } = await query(`
+    SELECT sku, sum(qty)::int AS qty FROM inventory_reservations
+    WHERE order_id = ANY($1::uuid[]) AND status = 'RESERVED' GROUP BY sku ORDER BY sku
+  `, [orderIds]);
+  assert.deepEqual(rows, frames.map(({ sku }) => ({ sku, qty: 2 })));
+});

@@ -87,10 +87,10 @@ async function reserveStock({ orderId, items, client: callerClient = null, actor
         }
       }
 
-      // Lock row to prevent race conditions & overselling
+      // Serialize stock edits without conflicting with order-item foreign-key key-share locks.
       const prodRes = await client.query(
         `SELECT sku, name, stock, is_active, COALESCE(reserved_stock, 0) AS reserved_stock
-         FROM products WHERE sku = $1 FOR UPDATE`,
+         FROM products WHERE sku = $1 FOR NO KEY UPDATE`,
         [sku]
       );
 
@@ -365,7 +365,7 @@ async function adjustStock({ sku, delta = null, newStock = null, reason = null, 
     // Row lock product to serialize adjustments and prevent race conditions
     const prodRes = await client.query(
       `SELECT sku, name, stock, COALESCE(reserved_stock, 0) AS reserved_stock
-       FROM products WHERE sku = $1 FOR UPDATE`,
+       FROM products WHERE sku = $1 FOR NO KEY UPDATE`,
       [cleanSku]
     );
 
