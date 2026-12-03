@@ -45,8 +45,16 @@ this lane does not touch them.
 ## Known gaps (verified, not assumed)
 
 - Shop UI never calls the real `/api` backend (localStorage demo). Backend demo DB
-  tables exist but are EMPTY. Connecting the shop to the backend needs Codex's
-  data + contracts; frontend will build the adapter layer, not invent data.
+  tables exist but are EMPTY. Codex HAS published contracts (2026-12-03):
+  origin/enterprise/core (DRAFT PR #39) with docs/enterprise/CONTRACTS.md
+  (quote/order/simulator, products, reviews, site-content, admin APIs, mode
+  indicator) — adapter + stub/mock work is now unblocked (QA6/QA7/QA9); LIVE
+  verification awaits enterprise/integration (DRAFT PR #40) landing + deployment.
+  Frontend builds the adapter layer, never invents data. Independent QA register:
+  DRAFT PR #41 (enterprise/qa) with docs/enterprise/QA_REGISTER.md — read it
+  before QA-item work (a11y counts and VTO transfer figures are run-dependent:
+  register cites 64 critical + 42 serious across eight views, but the ec26790 run
+  recorded 39 critical + 20 serious; VTO 18.1 MB in one run, 2.65 MB in another).
 - 3D frames render as thin wireframe lines; EK-902 GLB rim is a soft oval, not
   the hexagonal product photo. Model-accuracy gap, open.
 - Product studio requests ek902.glb twice (HEAD existence check + GLTFLoader
