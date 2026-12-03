@@ -186,7 +186,78 @@
     syncAmbient(mode);
   }
 
+  // ---- PWA (F07a): service worker + offline banner + cache purge ----
+  // The worker (sw.js, site root) caches public assets + catalog snapshots
+  // only — never /api/* and never protected pages. Registration is
+  // best-effort: if /sw.js is missing (e.g. the root mount is not deployed
+  // yet) the site works exactly as before. The offline banner is honest
+  // state, not a loading spinner: it shows only while actually offline.
+  var PWA_BANNER_ID = 'ek-offline-banner';
+
+  function pwaBanner() {
+    var doc = global.document;
+    var el = doc.getElementById(PWA_BANNER_ID);
+    if (el) return el;
+    el = doc.createElement('div');
+    el.id = PWA_BANNER_ID;
+    el.className = 'ek-offline-banner';
+    el.setAttribute('role', 'status');
+    el.hidden = true;
+    el.textContent = "You're offline — you can keep browsing the catalog. Checkout and booking need a connection.";
+    doc.body.appendChild(el);
+    return el;
+  }
+
+  function pwaSyncOnline() {
+    var offline = false;
+    try { offline = global.navigator && global.navigator.onLine === false; } catch (e) {}
+    try { global.document.documentElement.toggleAttribute('data-ek-offline', offline); } catch (e) {}
+    var el = pwaBanner();
+    el.hidden = !offline;
+  }
+
+  function pwaPurgeCaches() {
+    // Logout purge: ask the worker to drop all EyeKart caches, and drop
+    // them from the page too (in case the worker is not controlling us).
+    try {
+      if (global.navigator && global.navigator.serviceWorker && global.navigator.serviceWorker.controller) {
+        global.navigator.serviceWorker.controller.postMessage({ type: 'PURGE' });
+      }
+    } catch (e) {}
+    try {
+      if (global.caches && global.caches.keys) {
+        global.caches.keys().then(function (keys) {
+          keys.forEach(function (k) { if (k.indexOf('eyekart-') === 0) global.caches.delete(k); });
+        });
+      }
+    } catch (e) {}
+  }
+
+  function initPwa() {
+    try {
+      if (global.navigator && 'serviceWorker' in global.navigator) {
+        global.navigator.serviceWorker.register('/sw.js').catch(function () {
+          /* no service worker (root mount not deployed yet) — site works as before */
+        });
+      }
+    } catch (e) {}
+    try {
+      global.addEventListener('online', pwaSyncOnline);
+      global.addEventListener('offline', pwaSyncOnline);
+      // Defensive: if a sign-out control is added later, purging caches on
+      // sign-out is already wired. (No sign-out control exists in the demo
+      // UI yet — the account is a shared demo account.)
+      global.document.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-ek-action="sign-out"]') : null;
+        if (t) pwaPurgeCaches();
+      });
+      pwaSyncOnline();
+    } catch (e) {}
+    global.EyeKartPWA = { purgeCaches: pwaPurgeCaches };
+  }
+
   function mount() {
+    initPwa();
     var doc = global.document;
     if (doc.getElementById('ek-theme-toggle')) { apply(resolve()); return; }
     var btn = doc.createElement('button');

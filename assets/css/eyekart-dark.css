@@ -1,3 +1,26 @@
+/* EyeKart dark mode layer — Saltmere style (2026-11-30, F01 2026-12-03).
+ *
+ * This file is now ONLY the .dark Tailwind-utility remaps: it re-maps the
+ * site's named theme colours to dark surfaces under .dark, which
+ * eyekart-theme.js toggles on <html>. The shared component classes that
+ * used to live here (.ek-eyebrow, .ek-reveal, .ek-theme-toggle, the
+ * clinic map, the offline banner, the buttons, the header rules) moved
+ * VERBATIM to assets/css/eyekart-design-system.css, which every page
+ * loads just before this file. The tokens (colours, fonts, spacing,
+ * radii, shadows, motion, breakpoints) also live there now, as CSS
+ * custom properties — and in the shared Tailwind config
+ * (assets/js/eyekart-tailwind-config.js) for the Tailwind classes.
+ *
+ * Why this works despite the Tailwind Play CDN: every rule below is
+ * `.dark .<utility>` (specificity 0,2,0), which beats the CDN's
+ * single-class utilities (0,1,0) regardless of injection order.
+ *
+ * Deliberately untouched: photos, product images, and the VTO camera
+ * feed (content, not chrome). A handful of inline style="background…"
+ * colours (4 instances site-wide) cannot be overridden by a stylesheet
+ * and are left as-is.
+ */
+
 /* EyeKart dark mode layer — Saltmere style (2026-11-30).
  *
  * The site already ships Tailwind with darkMode:"class" on every panel,
@@ -28,11 +51,9 @@
  * colours (4 instances site-wide) cannot be overridden by a stylesheet
  * and are left as-is.
  */
-
 html.dark {
   color-scheme: dark;
 }
-
 /* ---- Page + text ---- */
 .dark body {
   background-color: #05070d;
@@ -42,13 +63,6 @@ html.dark {
 .dark .bg-background,
 .dark .bg-surface-bright {
   background-color: #05070d;
-}
-/* Saltmere headings: clean bold sans, not the serif display face. */
-.dark h1,
-.dark h2,
-.dark h3,
-.dark h4 {
-  font-family: 'Plus Jakarta Sans', sans-serif;
 }
 .dark .text-on-surface,
 .dark .text-on-background,
@@ -124,7 +138,6 @@ html.dark {
 .dark .text-inverse-primary {
   color: #64748b;
 }
-
 /* ---- Surfaces / cards ---- */
 /* Saltmere frosted glass: translucent deep navy, blurred, with a
  * hairline light border. (The cards' own rounded corners stay.) */
@@ -232,7 +245,6 @@ html.dark {
 .dark .bg-cyan-accent {
   background-color: #0891b2;
 }
-
 /* Translucent variants collapse to their dark equivalent (frosted too). */
 .dark .bg-optical-white\/95,
 .dark .bg-optical-white\/90,
@@ -261,7 +273,6 @@ html.dark {
 .dark .bg-mpesa-green\/10 {
   background-color: #16495a;
 }
-
 /* ---- Borders + rings ---- */
 .dark .border-border-hairline,
 .dark .border-outline-variant,
@@ -284,88 +295,7 @@ html.dark {
 .dark .ring-secondary {
   --tw-ring-color: #3d4657;
 }
-
-/* ---- Editorial + flow layers ---- */
-.dark .ek-warm {
-  background-color: #0b1220;
-}
-/* Saltmere eyebrows: small grey-blue spaced capitals. */
-.dark .ek-eyebrow {
-  color: #93a4d8;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-/* ---- Saltmere scroll fade-in + starfield (driven by eyekart-theme.js) ---- */
-#ek-starfield {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-.dark .ek-reveal {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 0.7s ease, transform 0.7s ease;
-}
-.dark .ek-reveal.ek-reveal-visible {
-  opacity: 1;
-  transform: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dark .ek-reveal {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-}
-
-/* ---- Forms ---- */
-.dark input,
-.dark select,
-.dark textarea {
-  background-color: #1a2436;
-  color: #e8edf5;
-  border-color: #2a3342;
-}
-.dark input::placeholder,
-.dark textarea::placeholder {
-  color: #64748b;
-}
-
-/* ---- Theme toggle button (works in both modes) ---- */
-.ek-theme-toggle {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 9999;
-  width: 48px;
-  height: 48px;
-  border-radius: 9999px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  background: #0b1c30;
-  color: #ffffff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  line-height: 1;
-}
-.dark .ek-theme-toggle {
-  background: #e8edf5;
-  color: #0b1220;
-}
-/* Clear the mobile sticky buy bar (below-lg only) on small screens. */
-@media (max-width: 1023px) {
-  .ek-theme-toggle {
-    bottom: 88px;
-  }
-}
-
 /* ---- Saltmere animation build (2026-11-30) ---- */
-
 /* Hero gradient (fix: the hero stayed light). The named-colour re-maps
  * above do not touch Tailwind gradient stops, so the hero's
  * from-surface-subtle/50 via-surface-ivory to-surface gradient kept
@@ -381,162 +311,4 @@ html.dark {
 }
 .dark .to-surface {
   --tw-gradient-to: #05070d;
-}
-
-/* Find-your-shape / Material-stories tiles (fix: the tiles stayed white
- * with nearly invisible titles). They are built by JS with inline
- * style="background:#fff;…" (eyekart-lenskart-sections.js), so only
- * !important overrides can re-theme them — the ek-tile classes were
- * added to that file for exactly this. The 3D stage inside each tile
- * gets a soft periwinkle glow so the frame reads on the dark glass. */
-.dark .ek-carousel a.ek-tile {
-  background: rgba(13, 20, 38, 0.72) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-.dark .ek-carousel a.ek-tile .ek-tile-title {
-  color: #e8edf5 !important;
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
-}
-.dark .ek-carousel a.ek-tile .ek-tile-sub {
-  color: #aab3c2 !important;
-}
-.dark .ek-carousel a.ek-tile .ek-tile-note {
-  color: #8b93a3 !important;
-}
-.dark .ek-tile-stage,
-.dark [data-ek-shelf-stage],
-.dark [data-ek-3d] {
-  background: radial-gradient(ellipse at 50% 55%, rgba(143, 163, 255, 0.16), rgba(11, 18, 32, 0) 70%);
-}
-/* The section intro under the tile headings uses inline color:#555. */
-.dark .ek-warm p {
-  color: #aab3c2 !important;
-}
-/* Carousel arrows go glass + periwinkle in dark mode. */
-.dark .ek-car-btn {
-  background: rgba(13, 20, 38, 0.72);
-  border: 1px solid rgba(143, 163, 255, 0.4);
-  color: #e8edf5;
-}
-.dark .ek-car-btn:hover {
-  background: #8fa3ff;
-  color: #0b1220;
-}
-
-/* Header + footer logo (fix: the mark is near-black #111418 strokes on
- * transparent, so it vanished on the navy header/footer). Render it
- * white in dark mode. */
-.dark header img[src*="eyekart-logo.svg"],
-.dark footer img[src*="eyekart-logo.svg"] {
-  filter: brightness(0) invert(1);
-}
-
-/* Nav fit (fix: the nav overflowed at 1919px). The header rows are now
- * 1600px wide; these tighter gaps make every link fit without scrolling. */
-.dark header nav {
-  gap: 1rem;
-}
-.dark header nav + div {
-  gap: 0.75rem;
-  padding-left: 0.75rem;
-}
-
-/* ---- Saltmere buttons (site-wide, via the shared dark layer) ----
- * Scoped to <a>/<button> so non-button surfaces sharing the colour
- * classes (announcement bar, badges, colour blocks) are untouched.
- * Primary: blue pill with a soft glow, darker text for contrast, and a
- * brighter glow on hover. Graphite buttons become glass pills.
- * Optical-white buttons are already frosted glass (above); they get a
- * periwinkle hover glow here. */
-.dark a.bg-primary,
-.dark button.bg-primary {
-  background-color: #8fa3ff;
-  color: #0b1220;
-  border-radius: 9999px;
-  box-shadow: 0 0 24px rgba(143, 163, 255, 0.28);
-}
-.dark a.bg-primary:hover,
-.dark button.bg-primary:hover {
-  background-color: #a5b4ff;
-  box-shadow: 0 0 0 1px rgba(143, 163, 255, 0.6), 0 8px 32px rgba(143, 163, 255, 0.4);
-}
-.dark a.bg-graphite,
-.dark button.bg-graphite {
-  background-color: rgba(143, 163, 255, 0.16);
-  border: 1px solid rgba(143, 163, 255, 0.45);
-  color: #e8edf5;
-}
-.dark a.bg-graphite:hover,
-.dark button.bg-graphite:hover {
-  background-color: rgba(143, 163, 255, 0.28);
-  border-color: rgba(143, 163, 255, 0.65);
-}
-.dark a.bg-optical-white:hover,
-.dark button.bg-optical-white:hover {
-  border-color: rgba(143, 163, 255, 0.5);
-  box-shadow: 0 0 24px rgba(143, 163, 255, 0.25);
-}
-
-/* ---- Clinic contour map (dark by design in both modes) ----
- * The map panel is always deep navy, so these rules are not gated on
- * .dark. Markers are real buttons; the active clinic glows periwinkle. */
-.ek-map-marker {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  z-index: 2;
-}
-.ek-map-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 9999px;
-  background: #8fa3ff;
-  border: 2px solid #e8edf5;
-  box-shadow: 0 0 12px rgba(143, 163, 255, 0.8);
-}
-.ek-map-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #e8edf5;
-  background: rgba(11, 18, 32, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-.ek-map-marker-active .ek-map-dot {
-  background: #67e8f9;
-  box-shadow: 0 0 0 3px rgba(103, 232, 249, 0.35), 0 0 18px rgba(103, 232, 249, 0.9);
-}
-.ek-map-marker-active .ek-map-label {
-  border-color: rgba(103, 232, 249, 0.6);
-  color: #ffffff;
-}
-.ek-map-wave {
-  display: inline-block;
-  margin-top: 16px;
-  padding: 10px 20px;
-  border-radius: 9999px;
-  border: 0;
-  background: #8fa3ff;
-  color: #0b1220;
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  box-shadow: 0 0 24px rgba(143, 163, 255, 0.35);
-}
-.ek-map-wave:hover {
-  background: #a5b4ff;
-  box-shadow: 0 0 0 1px rgba(143, 163, 255, 0.6), 0 8px 32px rgba(143, 163, 255, 0.45);
 }

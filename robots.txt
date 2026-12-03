@@ -1,0 +1,7 @@
+# EyeKart — robots.txt (pre-domain)
+# The sitemap lives at /sitemap.xml. Add its absolute URL in a Sitemap
+# directive below once the production domain is approved (L02 gate);
+# the Sitemap directive needs a full URL, so no domain is hardcoded here.
+User-agent: *
+Allow: /
+Disallow: /api/

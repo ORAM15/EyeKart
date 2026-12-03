@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EyeKart sitemap (J03a, pre-domain).
+     <loc> values are relative paths on purpose: no production domain is
+     approved yet (L02 gate), so no domain is hardcoded. At deploy time,
+     prepend the production origin to every <loc> (e.g. with a build step
+     or a server rewrite) and add the absolute Sitemap URL to robots.txt.
+     Only the 13 public, indexable pages are listed. Transactional,
+     account, and clinical pages carry robots=noindex and are excluded. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_grand_optical_homepage/code.html</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_optical_catalog_faceted_filters/code.html</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_3d_product_detail_studio/code.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_clinic_appointment_28_point_eye_exam_booking/code.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_live_camera_virtual_try_on_vto_studio/code.html</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_precision_lens_configurator/code.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_catalog_collection_live_try_on_studio_active_mode/code.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_optical_catalog_quick_view_dimension_blueprint/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_vto_calibration_pd_biometric_scanner/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_split_screen_comparison_vto_frame_a_vs_frame_b/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_mobile_split_screen_vto_comparison/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_integrated_spatial_optical_master_experience/code.html</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+</urlset>
