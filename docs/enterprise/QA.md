@@ -1,0 +1,30 @@
+# Enterprise QA register
+
+Core checkpoint `0eb3b46` on `enterprise/core` ([PR #39](https://github.com/ORAM15/EyeKart/pull/39)).
+Integration `enterprise/integration` ([PR #40](https://github.com/ORAM15/EyeKart/pull/40)) includes Muse PR #38 at `eddb1b2`.
+Evidence below is local unless linked to CI.
+
+| ID | Owner | Status | Evidence / next verification |
+|---|---|---|---|
+| QA-01 | Codex | Verified locally | Fresh concurrent PostgreSQL migrations, synthetic seed, readiness in integration suite. |
+| QA-02 | Codex | Verified locally | Reservation regression combines same-SKU quantities and allocation. |
+| QA-03 | Codex | In review | `67bafb3` order-before-payment-attempt locks in callback and expiry. Checkout parallel replay passes. Payment expiry and cross-order contention need dedicated tests. |
+| QA-04 | Codex | Verified locally | Production TLS and live configuration tests reject simulator fallback. |
+| QA-05 | Codex / Muse | In review | `be5a75a` checkout submits authenticated server quote, order and simulator requests. Browser verification pending. |
+| QA-06 | Codex / Muse | Open | Wire storefront upload and review submission to durable server APIs. |
+| QA-07 | Codex / Muse | Partial | Checkout and managed catalog use authoritative DB prices. Audit existing marketing labels, PDP and storefront displays. |
+| QA-08 | Codex | Verified locally | Repeat seed preserves edits. Regression suite uses isolated disposable DB. |
+| QA-09 | Codex / Muse | Open | Owner and clinician scheduling APIs verified. Connect remaining storefront account and appointment actions. |
+| QA-10 | Codex | Verified locally | Production insecure TLS rejected by startup regression. |
+| QA-11 | Codex | Verified locally | Public catalog reports available quantity after reservations. |
+| QA-12 | Codex / Muse | Partial | Backend creates neutral live fulfillment descriptions. Check historical legacy placeholders and storefront dispatch templates. |
+| QA-13 | Codex | Verified locally | `dc56499` text search, filters, pagination and contextual facets. See [catalog search contract](CATALOG-SEARCH.md). |
+| QA-14 | Codex | Verified locally | Tested admin creation, publish, pricing and variant operations. Prior Chromium checks remain recorded in STATUS. |
+| QA-15–17 | Independent QA / Muse | Awaiting defect definitions | No descriptions supplied for these IDs. Static discovery and HTML 404 integration tests are recorded separately. |
+| QA-18 | Codex | Verified locally | `67bafb3` upgrades the Fastify static plugin and audited server lockfile reports zero vulnerabilities. |
+| QA-19 | Codex | In review | `b28656a` passes 19 local tests. Observe GitHub Actions on the exact submitted revision. |
+| C01-MFA | Codex | Verified locally | `b28656a` live staff gate, encrypted TOTP credentials, replay prevention, recovery codes and session revocation. Provision via `node server/scripts/provision-staff-mfa.js <staff-email>` in a private interactive terminal. In live mode supply a dedicated 32-byte hex `STAFF_MFA_KEY`. |
+
+## Preview
+
+The configured Codex HTTP portal maps port 3000. Fastify binds `0.0.0.0:3000`, and `/ready` showed demo PostgreSQL ready. An unauthenticated hosted request returned 401, confirming the routing request reached the portal authentication gate. Authenticated hosted rendering and preview lifecycle remain unverified. See [Windows demo setup](WINDOWS-DEMO.md).
