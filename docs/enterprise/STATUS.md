@@ -1,20 +1,20 @@
 # EyeKart engineering ledger
 
-Base `7809ab5d2287a9ef505cd6e09a0d399204aacce2` from GitHub `main`. Worktree `/workspace/EyeKart-core`, branch `enterprise/core`. Release status **LOCAL DEMO VERIFIED · COMMERCIAL RELEASE NOT READY**.
+Core checkpoint `0eb3b46` is published on [`enterprise/core` (PR #39)](https://github.com/ORAM15/EyeKart/pull/39). The owner demo and storefront reconciliation are on [`enterprise/integration` (PR #40)](https://github.com/ORAM15/EyeKart/pull/40), based on main `eddb1b2` including PR #38. The latest PR checks are the source for current remote CI status.
 
 | Tasks | Owner | State | Scope and evidence |
 | --- | --- | --- | --- |
-| A01–A02 | Codex | VERIFIED | Verified latest GitHub main and inspected the existing Fastify, PostgreSQL, Stitch and ThreeUI architecture. No repository AGENTS.md or open PR found. Local `/`, `/health`, `/ready`, `/api/products` and `/admin` served successfully. |
-| B01 | Codex / owner | PARTIAL | Synthetic prior-schema `pg_dump`, SHA-256 and isolated `pg_restore` succeeded. The marker survived all eight forward migrations. Render/Neon private access and historical restoration evidence unavailable. |
-| B02–B03 | Codex | VERIFIED locally | Fresh and upgraded PostgreSQL 16. Checksummed migrations serialized in a transaction. Live rejects seeded DB at startup and does not select demo payments. Strict TLS enforced in production config. |
-| C01–C05 | Codex | PARTIAL | Cookie-authenticated role and state tests, bounded passwords, scoped clinical reads, least-privilege staff deactivation, administrative CSP, and dependency auditing. Staff MFA, reset/recovery, broader scanner coverage, and complete release authorization review remain. |
-| D01–D05 | Codex | PARTIAL | Synthetic product/variant catalog and KES prices, simple DB filter/search, admin create/edit/publish/archive, audited adjustment and checkout reservation checks. Per-variant stock and live POS reconciliation remain. |
-| E01–E05, E07 | Codex | VERIFIED core paths | Owned carts use existing services, DB quotes persist, checkout retries replay, same-frame quantities reserve together, demo payment allocates once, order queue and simulated delivery controls are connected, capped codes redeem transactionally, and sample reviews use completed orders and owner moderation. Current web checkout still needs Muse integration. |
-| G01–G09 | Codex | VERIFIED core paths | Responsive operations shell, catalog/variants/stock, orders, scoped appointments, staff deactivate/reactivate, versioned demo examination reports and prescription review, website copy, promotions and SQL dashboard. Staff invitation/MFA, clinical file retention, live accounting, and richer CMS and reporting remain. |
-| I01–I02, I05 | Codex | VERIFIED demo slices | Existing notification outbox now uses bounded leases and a manual owner drain. Simulated recovery test completed once. Existing fulfillment transitions drive persisted delivery and tracking. Live gateway, email, tax and external delivery are unverified. |
-| K01–K05 | Codex | PARTIAL | Integration suite and CI configuration updated. Chromium verification at 360, 390, 768, 1024 and 1440 px. Existing ThreeUI build unchanged. Detailed evidence below. GitHub CI execution, full browser matrix, SLOs and independent security review are pending. |
-| F, H | Muse | BLOCKED for integration | Codex left storefront sources and VTO assets to Muse. GitHub main unchanged during this work and no completed Muse branch or PR was supplied. |
-| C06, B04–B06, K06 | Owner / Codex | BLOCKED for launch | Domain and deployment approvals, verified live storage/provider accounts, privacy review, restore/RPO evidence and physical VTO device verification. |
+| A01–A02 | Codex | Verified in demo | Existing Fastify, PostgreSQL, Stitch and ThreeUI architecture retained. `/health`, `/ready`, `/api/products` and `/admin` verified locally. |
+| B01 | Codex / owner | Demo restore verified | Synthetic prior-schema `pg_dump`, SHA-256 and isolated `pg_restore` succeeded. Managed restore and recovery objectives require provider access. |
+| B02–B03 | Codex | Verified locally | Serialized checksummed migrations, repeatable seed, readiness and production TLS checks. Live mode rejects seeded data and simulator access. |
+| C01–C05 | Codex | Demo controls verified | Role-scoped sessions and clinical records, administrative CSP, staff TOTP, one-time recovery codes and session revocation. Independent release privacy and security review remains open. |
+| D01–D05 | Codex | Catalog demo verified | Owner-editable frames, variants and lens rates, DB search and facets, sellable stock and audited inventory adjustments. Stock is allocated at SKU level. POS reconciliation requires an approved integration. |
+| E01–E05, E07 | Codex / Muse | Commerce demo verified | Server cart, authoritative quotes, transactional reserves, isolated simulated settlement, dispatch and order tracking. Includes capped promotions and moderated purchase reviews. |
+| G01–G09 | Codex | Operations demo verified | Responsive owner and clinical consoles backed by SQL, covering inventory, orders, appointments, staff, examination reports, prescription review, website copy and promotions. |
+| I01–I02, I05 | Codex | Demo providers verified | Leased notification outbox, persisted fulfillment and authenticated tracking. Provider activation requires approved credentials and operations policy. |
+| K01–K05 | Codex / QA | CI and local evidence published | See [QA evidence](QA.md) and the [independent defect register](QA_REGISTER.md) for individual revisions, local browser results and open checks. |
+| F, H | Muse / Codex | In integration review | Muse [PR #42](https://github.com/ORAM15/EyeKart/pull/42) reconciled with authenticated storefront views. See [Wave 2 evidence](STOREFRONT-WAVE2.md) and [storefront task ledger](TASKS.md). |
+| C06, B04–B06, K06 | Owner / Codex | Release dependencies | Approved deployment, verified live providers, privacy review, managed restore and physical VTO device validation remain external release gates. |
 
 ## Run the local demo
 
@@ -36,12 +36,9 @@ The seed creates demo data only in the explicit demo configuration and preserves
 
 ## Evidence and next dependencies
 
-- Set `TEST_DB_PORT` and `TEST_DB_PASSWORD` for a disposable `eyekart_test` database. `npm test` recreates the EyeKart tables in that separate database. The 16-test suite passed on Node 22 and 24 with zero failures or skips. It verifies role scope, metrics, catalog publishing, variant pricing, checkout reservations and retries, promotion cap concurrency, CMS publication, clinical report revisions, nonoverlapping slots, guest-cart persistence, delivery transitions, review moderation and outbox recovery.
-- Chromium tested sign-in, sidebar, live SQL charts, new draft, stock adjustment, publishing, public catalog lookup, archiving, dark theme, clinical report saving and clinical role restrictions. Tests used synthetic local records. Axe reported zero violations under the selected WCAG 2.x rules on sign-in, overview, the catalog dialog and clinical workspace.
-- Built the existing ThreeUI package with `npx --no-install vite build`. The committed JS/CSS bundle matched the rebuild.
-- Dependency audit found no high or critical findings in the checked lockfiles. The backend still has two moderate findings in transitive glob/minimatch dependencies from @fastify/static. The ThreeUI audit reported zero findings.
-- Synced branch base and verified no open GitHub PR. Shared path ownership and additive API contracts are in `CONTRACTS.md`.
-- No paid services, external notifications, live payments, production database writes or deployment actions. All code changes remain in the isolated local branch for owner review.
+- Set `TEST_DB_PORT` and `TEST_DB_PASSWORD` for a disposable `eyekart_test` database. `npm test` recreates the EyeKart tables in that database. See [QA evidence](QA.md) for the current regression count and CI links.
+- Follow [Windows setup](WINDOWS-DEMO.md) for a local owner demo with synthetic data. The [QA evidence](QA.md) includes actual Chromium screenshots of the owner console, checkout and tracking.
+- Use [API contracts](CONTRACTS.md) to coordinate shared request and response formats. Review changes through PR #40 before approving a release.
 
 Storefront baseline and prior evidence are preserved in [STOREFRONT-BASELINE.md](STOREFRONT-BASELINE.md). PR #38 is included in the integration branch.
 

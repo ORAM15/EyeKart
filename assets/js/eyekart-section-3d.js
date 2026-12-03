@@ -227,16 +227,28 @@
         observeVisibility(stage);
         observeResize(stage);
         resizeStage(stage);
-        shared.loadGlb(stage.url).then(function (model) {
-          if (!model) {
-            showFallback(stage);
-            return;
-          }
-          if (stage.tint !== null && shared.tintFrameMaterials) {
-            try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
-          }
-          buildStageScene(THREE, renderer, stage, model);
-        });
+        function loadModel() {
+          shared.loadGlb(stage.url).then(function (model) {
+            if (!model) {
+              showFallback(stage);
+              return;
+            }
+            if (stage.tint !== null && shared.tintFrameMaterials) {
+              try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
+            }
+            buildStageScene(THREE, renderer, stage, model);
+          });
+        }
+        if (typeof IntersectionObserver === 'undefined') {
+          loadModel();
+        } else {
+          var loader = new IntersectionObserver(function (entries) {
+            if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+            loader.disconnect();
+            loadModel();
+          }, { rootMargin: '120px' });
+          loader.observe(stage.el);
+        }
       });
       wake();
     });

@@ -23,12 +23,12 @@ $env:DB_PORT = '55432'
 $env:DB_PASSWORD = 'eyekart-local-only'
 $env:HOST = '127.0.0.1'
 $env:PORT = '3000'
-npm.cmd run db:migrate
-npm.cmd run db:seed
-npm.cmd start
+npm.cmd run db:migrate --prefix server
+npm.cmd run db:seed --prefix server
+npm.cmd start --prefix server
 ```
 
-Wait for `pg_isready` to report that PostgreSQL accepts connections before running migrations. For a later session, use `docker start eyekart-demo-db` if the container is stopped, set the environment variables again and run `npm.cmd start`. Seed is idempotent and preserves administration edits.
+Wait for `pg_isready` to report that PostgreSQL accepts connections before running migrations. For a later session, use `docker start eyekart-demo-db` if the container is stopped, set the environment variables again and run `npm.cmd start --prefix server`. Seed is idempotent and preserves administration edits.
 
 Open `http://127.0.0.1:3000/admin`. Use the synthetic credentials in [STATUS.md](STATUS.md). In a second PowerShell window, `Invoke-RestMethod http://127.0.0.1:3000/ready` should report `ready: true` and `mode: demo`.
 
@@ -38,7 +38,7 @@ To run the automated suite, create a separate disposable database and use its te
 docker exec eyekart-demo-db createdb -U postgres eyekart_test
 $env:TEST_DB_PORT = '55432'
 $env:TEST_DB_PASSWORD = 'eyekart-local-only'
-npm.cmd test
+npm.cmd test --prefix server
 ```
 
 The hosted Codex portal requires an authenticated owner session. Use the local instructions if the portal reports 503 even while the in-environment `/ready` probe succeeds.

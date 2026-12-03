@@ -20,8 +20,8 @@ Evidence below is local unless linked to CI.
 | QA-12 | Codex / Muse | Partial | Backend creates neutral live fulfillment descriptions and migration 010 removes legacy placeholder defaults. `35be113` reads authenticated tracking records at both storefront tracking routes. The Chromium result contained no invented telemetry. |
 | QA-13 | Codex | Verified locally | `dc56499` text search, filters, pagination and contextual facets. See [catalog search contract](CATALOG-SEARCH.md). |
 | QA-14 | Codex | Verified locally | Tested admin creation, publish, pricing and variant operations. Prior Chromium checks remain recorded in STATUS. |
-| QA-15 | Codex / Muse | Same-origin serving verified | The VTO model route returns correct same-origin CORS headers on a nondefault port and omits headers for a foreign origin. Camera consent is tracked in the [independent register](QA_REGISTER.md). |
-| QA-16 | Codex / Muse | In integration | Six mobile storefront views are covered by shared keyboard and axe checks. |
+| QA-15 | Codex / Muse | Verified in Chromium with a simulated camera | VTO and PD views requested no camera or MediaPipe assets on load. Start opened one stream and loaded the model using default same-origin CORS on port 3005. Stop released all tracks. Physical devices remain a separate check. |
+| QA-16 | Codex / Muse | Verified on six mobile views | Chromium verified keyboard skip links and zero serious or critical axe findings at 390 px using the Fastify-served module. Full manual WCAG review remains open. |
 | QA-17 | Codex / Muse | In progress | The opening film now plays on request and the hero image receives early fetch priority. Mobile performance thresholds require browser measurement. |
 | QA-18 | Codex | Verified locally | `67bafb3` upgrades the Fastify static plugin and audited server lockfile reports zero vulnerabilities. |
 | QA-19 | Codex | In review | `b28656a` passes 19 local tests. Observe GitHub Actions on the exact submitted revision. |
@@ -53,3 +53,5 @@ The demo runtime retries due notification outbox jobs every 30 seconds while the
 QA-07 lens extension. Migration 011 makes lens type, index and coating charges owner-editable through Products → Lens prices. Chromium verified that a real admin form edit reached the configurator and the checkout quote. The edited demo rate was restored afterward. The 24-test PostgreSQL suite also verified authorization, live price calculation and duplicate-coating handling.
 
 Muse navigation from [PR #42](https://github.com/ORAM15/EyeKart/pull/42) was reconciled with the existing authenticated commerce and clinical views. The [independent QA register](QA_REGISTER.md) and browser harnesses came from [PR #41](https://github.com/ORAM15/EyeKart/pull/41). Chromium verified the branded fallback returns HTTP 404, uses the approved email contact, and reflects the edited price on the product studio purchase button. All 25 Fastify/PostgreSQL tests passed against the isolated wave database. [CI passed at `e6d7c6e`](https://github.com/ORAM15/EyeKart/actions/runs/47063832014/job/144105639712).
+
+The camera lifecycle and accessibility source revisions are `a42dd5b` and `4ca8367` on the integration history. The independent QA register from `6318a37` records its own earlier test revisions. The browser commands in [tests/qa/README.md](../../tests/qa/README.md) cover the combined runtime.

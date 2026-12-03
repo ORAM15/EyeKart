@@ -25,6 +25,7 @@ async function withPage(width, run) {
 test('F02 Escape dismisses the visible mega-menu and returns keyboard focus', () => withPage(1440, async page => {
   const trigger = page.locator('header a[aria-haspopup=true][data-path=eyeglasses-collection]').first();
   const panelLink = trigger.locator('..').locator('a[data-path=shape-round]');
+  await page.locator('header .ek-mega-panel').first().waitFor({ state: 'attached' });
   await trigger.focus();
   await panelLink.waitFor({ state: 'visible', timeout: 4500 });
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true');

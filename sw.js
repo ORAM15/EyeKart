@@ -12,7 +12,7 @@
  * Logout: post { type: 'PURGE' } to this worker to delete all EyeKart
  * caches (wired in eyekart-theme.js as window.EyeKartPWA.purgeCaches()).
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -58,6 +58,7 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-router.js',
   '/assets/js/eyekart-runtime.js',
   '/assets/js/eyekart-theme.js',
+  '/assets/js/eyekart-accessibility.js',
   '/assets/js/eyekart-actions.js',
   '/assets/images/eyekart-logo.svg',
   '/assets/img/hero-model.jpg',

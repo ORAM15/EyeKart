@@ -281,3 +281,103 @@ test('A03r historical homepage legal links open public content', async t => {
     }));
   }
 });
+
+test('QA-06 enabled local storage persists a synthetic upload and review request', {
+  skip: process.env.QA_ENABLED_STORAGE !== '1'
+}, () => withPage(async page => {
+  await visit(page, 'account');
+  const login = page.locator('#customer-login');
+  await login.locator('[name=email]').fill('dev-customer@eyekart.test');
+  await login.locator('[name=password]').fill(process.env.QA_CUSTOMER_PASSWORD || 'EyeKartDevCustomer2026!');
+  await login.locator('button[type=submit]').click();
+  await page.locator('#customer-logout').waitFor();
+  await visit(page, 'rx', '?tab=upload');
+  await page.locator('[data-method=upload]').click();
+  const response = page.waitForResponse(res => new URL(res.url()).pathname === '/api/prescriptions'
+    && res.request().method() === 'POST', { timeout: 8000 });
+  await page.locator('#rx-upload-input').setInputFiles({
+    name: 'Synthetic-Patient-QA.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aTpkAAAAASUVORK5CYII=', 'base64')
+  });
+  const saved = await response;
+  assert.equal(saved.status(), 201, await saved.text());
+  const record = (await saved.json()).prescription;
+  assert(record?.id);
+  await page.getByText('Prescription saved. Optometrist review requested.', { exact: true }).waitFor({ timeout: 5000 });
+  await visit(page, 'account');
+  const list = page.locator('#customer-prescriptions');
+  await list.getByText(/pending optometrist review/i).first().waitFor({ timeout: 6000 });
+  const fresh = await page.request.get(new URL('/api/prescriptions', base).href);
+  const rows = (await fresh.json()).prescriptions;
+  assert(rows.some(data => data.id === record.id && data.status === 'PENDING_OPTOMETRIST_REVIEW'));
+}));
+
+test('Owner demonstration carries browser checkout through dispatch and customer tracking', () => withPage(async customer => {
+  await visit(customer, 'product', '?sku=EK-102');
+  await customer.getByRole('button', { name: /buy frame only/i }).first().click({ timeout: 7000 });
+  await visit(customer, 'checkout');
+  const login = customer.locator('#checkout-login');
+  await login.locator('[name=email]').fill('dev-customer@eyekart.test');
+  await login.locator('[name=password]').fill(process.env.QA_CUSTOMER_PASSWORD || 'EyeKartDevCustomer2026!');
+  await login.locator('button[type=submit]').click();
+  const quote = customer.locator('#checkout-quote');
+  await quote.locator('[name=address]').fill('Synthetic QA dispatch address, Nairobi');
+  await quote.locator('button[type=submit]').click();
+  const write = customer.waitForResponse(response => new URL(response.url()).pathname === '/api/orders'
+    && response.request().method() === 'POST', { timeout: 8000 });
+  await customer.locator('#checkout-pay').click();
+  const { order } = await (await write).json();
+  assert(order?.order_number);
+  await customer.getByText(/simulated payment recorded/i).waitFor({ timeout: 8000 });
+
+  await withPage(async owner => {
+    await signInStaff(owner, 'dev-admin@eyekart.test', process.env.QA_ADMIN_PASSWORD || 'EyeKartDevAdmin2026!');
+    await owner.locator('#nav').getByText('Orders', { exact: true }).click();
+    const row = owner.getByRole('row').filter({ hasText: order.order_number });
+    const editor = owner.locator('#editor');
+    async function delivery() {
+      await row.getByRole('button', { name: 'Open', exact: true }).click();
+      await editor.getByRole('button', { name: 'Delivery details' }).click();
+    }
+    await delivery();
+    await editor.getByRole('button', { name: 'Create delivery record' }).click();
+    await editor.waitFor({ state: 'hidden', timeout: 6000 });
+    for (const step of ['processing', 'production', 'quality check', 'packed', 'dispatched']) {
+      await delivery();
+      await editor.getByRole('button', { name: 'Mark ' + step, exact: true }).click({ timeout: 5000 });
+      await editor.waitFor({ state: 'hidden', timeout: 6000 });
+    }
+  });
+
+  await visit(customer, 'account');
+  await customer.getByRole('link', { name: new RegExp(order.order_number) }).click();
+  await customer.getByText('Status: dispatched', { exact: true }).waitFor({ timeout: 8000 });
+  assert.match(await customer.locator('#tracking-details').innerText(), /tracking reference/i);
+}));
+
+test('Clinician completes a demo appointment and prints its saved final report', () => withPage(async (page, context) => {
+  await context.addInitScript(() => { window.print = () => { window.qaPrintRequested = true; }; });
+  await signInStaff(page, 'dev-optom@eyekart.test', process.env.QA_OPTOMETRIST_PASSWORD || 'EyeKartDevOptom2026!');
+  await page.locator('#nav').getByText('Appointments', { exact: true }).click();
+  const row = page.getByRole('row').filter({ has: page.getByText('DEMO-EYE-2', { exact: true }) });
+  const editor = page.locator('#editor');
+  await row.getByRole('button', { name: 'Open', exact: true }).click();
+  await editor.locator('[name=action]').selectOption('complete', { timeout: 5000 });
+  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await editor.waitFor({ state: 'hidden', timeout: 6000 });
+  await row.getByRole('button', { name: 'Exam report', exact: true }).click();
+  const findings = 'Final synthetic QA examination, fictional observations only.';
+  await editor.locator('[name=findings]').fill(findings);
+  await editor.locator('[name=status]').selectOption('FINAL');
+  await editor.getByRole('button', { name: 'Save revision' }).click();
+  await editor.waitFor({ state: 'hidden', timeout: 6000 });
+  await row.getByRole('button', { name: 'Exam report', exact: true }).click();
+  assert.equal(await editor.locator('[name=findings]').inputValue(), findings);
+  await editor.getByText(/saved revision/i).click();
+  await editor.getByRole('button', { name: 'Print saved report' }).click();
+  await editor.getByText(findings, { exact: true }).waitFor();
+  assert.match(await editor.innerText(), /synthetic document · demo use only/i);
+  await editor.getByRole('button', { name: 'Print or save as PDF' }).click();
+  assert.equal(await page.evaluate(() => window.qaPrintRequested), true);
+}));

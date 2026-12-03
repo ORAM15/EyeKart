@@ -523,6 +523,13 @@ header [class~="group-hover:block"] h4 {
   padding-bottom: 0.5rem;
 }
 
+header a[aria-expanded="false"] + .ek-mega-panel {
+  display: none !important;
+}
+header a[aria-expanded="true"] + .ek-mega-panel {
+  display: block !important;
+}
+
 /* 4. Breadcrumbs: small-caps editorial treatment — uppercase, tracked,
    current page semibold. Text-transform is presentation only; the words
    (copy) are unchanged. */
