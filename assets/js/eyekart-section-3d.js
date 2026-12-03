@@ -338,6 +338,9 @@
       try {
         renderer.setSize(stage.w, stage.h, false);
         renderer.render(stage.scene, stage.camera);
+        // Transparent WebGL pixels must replace, not blend over, the previous pose.
+        // Clear the full backing buffer (including high-DPR pixels) before copying.
+        stage.ctx2d.clearRect(0, 0, stage.canvas2d.width, stage.canvas2d.height);
         stage.ctx2d.drawImage(renderer.domElement, 0, 0, stage.canvas2d.width, stage.canvas2d.height);
       } catch (e) {
         showFallback(stage);
