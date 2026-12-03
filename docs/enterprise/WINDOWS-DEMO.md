@@ -1,6 +1,7 @@
 # Run the EyeKart demonstration on Windows
 
 Use PowerShell with Git, Node 22 and Docker Desktop running Linux containers. Use the integration branch from GitHub. The commands create a Docker volume named `eyekart-demo-pgdata` so edits survive a container restart.
+After cloning the integration branch, run `./docs/enterprise/Start-EyeKartDemo.ps1` from PowerShell for the automated launch. The steps below also work separately.
 
 ```powershell
 git clone --branch enterprise/integration https://github.com/ORAM15/EyeKart.git EyeKart

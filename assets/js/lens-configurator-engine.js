@@ -21,7 +21,8 @@
       this.verificationStatus = 'USER_ENTERED';
     }
 
-    init() {
+    async init() {
+      if (global.CatalogService?.ready) await global.CatalogService.ready;
       console.info('[EyeKart Lens Engine] Initializing Lens Configurator...');
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.lensConfigurator) || {};
 

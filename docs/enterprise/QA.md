@@ -8,16 +8,16 @@ Evidence below is local unless linked to CI.
 |---|---|---|---|
 | QA-01 | Codex | Verified locally | Fresh concurrent PostgreSQL migrations, synthetic seed, readiness in integration suite. |
 | QA-02 | Codex | Verified locally | Reservation regression combines same-SKU quantities and allocation. |
-| QA-03 | Codex | In review | `67bafb3` order-before-payment-attempt locks in callback and expiry. Checkout parallel replay passes. Concurrent expiry regression verifies terminal order and released stock. The reverse-SKU regression reproduced a deadlock and passes after `8342330` uses PostgreSQL no-key-update locks for stock rows. |
+| QA-03 | Codex | Verified locally | `67bafb3` order-before-payment-attempt locks in callback and expiry. Checkout parallel replay passes. Concurrent expiry regression verifies terminal order and released stock. The reverse-SKU regression reproduced a deadlock and passes after `8342330` uses PostgreSQL no-key-update locks for stock rows. |
 | QA-04 | Codex | Verified locally | Production TLS and live configuration tests reject simulator fallback. |
-| QA-05 | Codex / Muse | In review | `be5a75a` checkout submits authenticated server quote, order and simulator requests. Chromium verified authoritative KES quote, persisted order and simulation on port 3000. |
-| QA-06 | Codex / Muse | Open | Wire storefront upload and review submission to durable server APIs. |
-| QA-07 | Codex / Muse | Partial | Checkout and managed catalog use authoritative DB prices. Audit existing marketing labels, PDP and storefront displays. |
+| QA-05 | Codex / Muse | Verified locally | `be5a75a` checkout submits authenticated server quote, order and simulator requests. Chromium verified authoritative KES quote, persisted order and simulation on port 3000. Offline submission left history unchanged, and reconnection allowed checkout. |
+| QA-06 | Codex / Muse | Verified locally | `a97f800`, `7e85729`: Chromium uploaded a synthetic document and verified its pending review, plus a PostgreSQL test checked concurrent retries reuse the same review. |
+| QA-07 | Codex / Muse | Partial | Checkout, managed catalog and online storefront cards use authoritative DB prices. Static marketing copy and offline snapshots still need audit. |
 | QA-08 | Codex | Verified locally | Repeat seed preserves edits. Regression suite uses isolated disposable DB. |
-| QA-09 | Codex / Muse | Open | Owner and clinician scheduling APIs verified. Connect remaining storefront account and appointment actions. |
+| QA-09 | Codex / Muse | Verified locally | `a5ad758`: authenticated account history and slot booking were independently verified through Chromium against integration. |
 | QA-10 | Codex | Verified locally | Production insecure TLS rejected by startup regression. |
 | QA-11 | Codex | Verified locally | Public catalog reports available quantity after reservations. |
-| QA-12 | Codex / Muse | Partial | Backend creates neutral live fulfillment descriptions and migration 010 removes legacy placeholder defaults. Check historical legacy placeholders and storefront dispatch templates. |
+| QA-12 | Codex / Muse | Partial | Backend creates neutral live fulfillment descriptions and migration 010 removes legacy placeholder defaults. `35be113` reads authenticated tracking records at both storefront tracking routes. The Chromium result contained no invented telemetry. |
 | QA-13 | Codex | Verified locally | `dc56499` text search, filters, pagination and contextual facets. See [catalog search contract](CATALOG-SEARCH.md). |
 | QA-14 | Codex | Verified locally | Tested admin creation, publish, pricing and variant operations. Prior Chromium checks remain recorded in STATUS. |
 | QA-15–17 | Independent QA / Muse | Awaiting defect definitions | No descriptions supplied for these IDs. Static discovery and HTML 404 integration tests are recorded separately. |
@@ -36,5 +36,8 @@ Screenshots from Chromium against the isolated integration demo database. All vi
 - [Owner console, desktop](evidence/admin-desktop.png)
 - [Owner console, mobile](evidence/admin-mobile.png)
 - [Storefront checkout quote](evidence/checkout-review.png)
+- [Authenticated storefront tracking](evidence/tracking.png)
 
 Twenty Fastify/PostgreSQL tests passed locally after migration 010, including concurrent payment expiry. GitHub Actions passed the preceding published revision with nineteen tests. Follow the checks on PR #40 for the new head.
+
+At `a5ad758`, [GitHub CI passed](https://github.com/ORAM15/EyeKart/actions/runs/47058067707/job/144086353771). The subsequent integrated prescription regression suite passed 22 tests locally.

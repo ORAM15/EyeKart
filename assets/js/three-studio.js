@@ -34,6 +34,7 @@
     }
 
     async init() {
+      if (global.CatalogService?.ready) await global.CatalogService.ready;
       console.info('[EyeKart 3D Studio] Initializing Product Studio Viewer Engine...');
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.productStudio) || {};
 

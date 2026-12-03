@@ -48,12 +48,12 @@ jobs:
           TEST_DB_PASSWORD: eyekart-ci-only
 
       - name: Audit server runtime dependencies
-        run: npm audit --prefix server --omit=dev --audit-level=high
+        run: npm audit --prefix server --omit=dev --audit-level=moderate
 
       - name: Syntax-check all JavaScript
         run: |
           fail=0
-          for f in $(find server/src assets/js threeui-island/src -name "*.js" -not -path "*node_modules*"); do
+          for f in $(find server/src server/scripts assets/admin assets/js threeui-island/src -name "*.js" -not -path "*node_modules*"); do
             node --check "$f" || fail=1
           done
           exit $fail
