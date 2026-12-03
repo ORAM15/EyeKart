@@ -199,8 +199,8 @@
       var photo = (f.gallery && f.gallery[0]) || '';
       var href = window.location.pathname + '?sku=' + encodeURIComponent(f.sku);
       return '<article class="ek-related-card bg-optical-white rounded-xl shadow-sm overflow-hidden" data-ek-related data-sku="' + f.sku + '">' +
-        '<a href="' + href + '" aria-label="View ' + f.name + ' (' + f.sku + ')">' +
-        '<img src="' + photo + '" alt="' + f.sku + ' ' + f.name + '" loading="lazy" class="ek-related-img w-full object-contain bg-surface-container-lowest">' +
+        '<a href="' + href + '">' +
+        '<img src="' + photo + '" alt="" loading="lazy" class="ek-related-img w-full object-contain bg-surface-container-lowest">' +
         '<span class="block p-4"><span class="block font-label-md text-label-md text-primary font-bold">' + f.name + '</span>' +
         '<span class="block font-body-sm text-body-sm text-on-surface-variant">' + f.sku + ' • ' + (f.material || '') + '</span>' +
         '<span class="block font-data-metric text-data-metric text-primary font-bold pt-1">' + fmt(f.price) + '</span></span>' +

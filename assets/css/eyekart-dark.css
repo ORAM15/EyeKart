@@ -92,16 +92,16 @@ html.dark {
   color: #8fa3ff;
 }
 .dark .text-outline {
-  color: #8b93a3;
+  color: #aab3c2;
 }
 .dark .text-outline-variant {
-  color: #64748b;
+  color: #94a3b8;
 }
 .dark .text-graphite {
   color: #d1d5db;
 }
 .dark .text-secondary-fixed-dim {
-  color: #2a6a80;
+  color: #7dd3e8;
 }
 .dark .text-secondary-fixed {
   color: #c7d2fe;
@@ -240,10 +240,10 @@ html.dark {
   background-color: #e8edf5;
 }
 .dark .bg-mpesa-green {
-  background-color: #059669;
+  background-color: #047857;
 }
 .dark .bg-cyan-accent {
-  background-color: #0891b2;
+  background-color: #0e7490;
 }
 /* Translucent variants collapse to their dark equivalent (frosted too). */
 .dark .bg-optical-white\/95,
@@ -271,7 +271,7 @@ html.dark {
 }
 .dark .bg-secondary\/10,
 .dark .bg-mpesa-green\/10 {
-  background-color: #16495a;
+  background-color: #0f2f3d;
 }
 /* ---- Borders + rings ---- */
 .dark .border-border-hairline,
@@ -311,4 +311,83 @@ html.dark {
 }
 .dark .to-surface {
   --tw-gradient-to: #05070d;
+}
+
+/* ---- QA10 accessibility triage (2026-12-03) --------------------------------
+ * Axe-core 4.14.1 re-run (23 pages x 390/1440, +360 VTO): 118 critical +
+ * 110 serious @390. Root causes found by computed-style probes:
+ * (1) several /opacity text and background utilities had NO dark remap, so
+ *     the LIGHT value rendered on a dark page (or vice versa);
+ * (2) dimmed wrappers (opacity-40/50/60) pushed real text under 4.5:1;
+ * (3) children of the periwinkle .dark a/button.bg-primary rule set their
+ *     own light text colours (fixed in markup by inheriting instead).
+ * Every value below was contrast-checked in Python against its real
+ * background (see the QA10 triage note in TASKS.md); light mode is
+ * untouched — all rules are scoped under .dark. */
+.dark .text-on-surface-variant\/80 {
+  color: rgba(170, 179, 194, 0.8);
+}
+.dark .text-on-surface-variant\/70 {
+  color: rgba(170, 179, 194, 0.7);
+}
+.dark .text-tertiary {
+  /* Unmapped: black "MIL" clinic badge text on dark brown #4a2c14 (1.66). */
+  color: #ffdcc3;
+}
+.dark .text-amber-700 {
+  /* Unmapped: #b45309 on near-black (3.68). */
+  color: #fbbf24;
+}
+.dark .text-\[\#075E54\] {
+  /* WhatsApp link text (clinical report): dark teal on a dark tint (2.32). */
+  color: #86efac;
+}
+.dark .text-\[\#128C7E\] {
+  /* "Opinion" share button (mobile split VTO): dark teal on a tint (2.40). */
+  color: #86efac;
+}
+/* Translucent backgrounds that kept their LIGHT value in dark mode while
+ * their text was remapped light — the largest single contrast cluster
+ * (comparison, quickview, tracking, VTO, configurator, mobile checkout). */
+.dark .bg-surface-cream\/30,
+.dark .bg-surface-cream\/40,
+.dark .bg-surface-cream\/60 {
+  background-color: #0b1220;
+}
+.dark .bg-surface-container-high\/40 {
+  background-color: rgba(22, 34, 58, 0.4);
+}
+.dark .bg-surface-container-high\/50 {
+  background-color: rgba(22, 34, 58, 0.5);
+}
+.dark .bg-surface-container-high\/60 {
+  background-color: rgba(22, 34, 58, 0.6);
+}
+.dark .bg-surface-container-high\/15,
+.dark .bg-surface-container-high\/20 {
+  background-color: rgba(22, 34, 58, 0.2);
+}
+.dark .bg-surface-container\/60 {
+  background-color: rgba(17, 26, 46, 0.6);
+}
+.dark .bg-surface-container-lowest\/70 {
+  background-color: rgba(13, 20, 38, 0.7);
+}
+.dark .bg-surface-container-lowest\/90 {
+  background-color: rgba(13, 20, 38, 0.9);
+}
+.dark .bg-surface-subtle\/40 {
+  background-color: rgba(11, 18, 32, 0.4);
+}
+.dark .bg-surface-ivory\/80 {
+  background-color: rgba(13, 20, 38, 0.8);
+}
+.dark .bg-surface-ivory\/85 {
+  background-color: rgba(13, 20, 38, 0.85);
+}
+.dark .bg-surface-ivory\/90 {
+  background-color: rgba(13, 20, 38, 0.9);
+}
+.dark .bg-surface-ivory\/95 {
+  background-color: rgba(13, 20, 38, 0.95);
 }

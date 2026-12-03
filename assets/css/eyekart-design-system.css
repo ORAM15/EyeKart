@@ -628,6 +628,11 @@ header [class~="group-hover:block"] h4 {
   margin-top: 0.5rem;
   border-top: 1px solid var(--ek-color-border-hairline);
 }
+/* QA10: the hours note inherits the LIGHT on-surface-variant token
+ * (#45474a, 2.03:1 on the dark stage card) — the dark value is #aab3c2. */
+.dark .ek-f06-hours-note {
+  color: #aab3c2;
+}
 .ek-f06-try-note {
   font-size: 0.8125rem;
   line-height: 1.5;

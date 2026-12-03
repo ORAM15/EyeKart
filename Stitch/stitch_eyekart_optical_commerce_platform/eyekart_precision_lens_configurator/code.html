@@ -39,8 +39,8 @@
 </div>
 <div class="w-full max-w-7xl mx-auto px-gutter py-6">
 <div class="w-full bg-optical-white rounded-xl shadow-sm p-4 mb-6">
-<div class="flex items-center justify-between overflow-x-auto gap-3 pb-2 md:pb-0" id="stepper-rail">
-<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-60" data-step-target="1">
+<div class="flex items-center justify-between overflow-x-auto gap-3 pb-2 md:pb-0" id="stepper-rail" tabindex="0" role="region" aria-label="Lens configurator steps">
+<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-80" data-step-target="1">
 <div class="w-7 h-7 rounded-full bg-secondary text-on-secondary font-data-metric text-xs flex items-center justify-center">1</div>
 <div class="flex flex-col">
 <span class="font-label-sm text-[10px] text-outline uppercase tracking-wider">Step 1</span>
@@ -56,7 +56,7 @@
 </div>
 </div>
 <div class="w-8 h-0.5 bg-surface-container shrink-0"></div>
-<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-60" data-step-target="3">
+<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-80" data-step-target="3">
 <div class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-data-metric text-xs flex items-center justify-center">3</div>
 <div class="flex flex-col">
 <span class="font-label-sm text-[10px] text-outline uppercase tracking-wider">Step 3</span>
@@ -64,7 +64,7 @@
 </div>
 </div>
 <div class="w-8 h-0.5 bg-surface-container shrink-0"></div>
-<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-60" data-step-target="4">
+<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-80" data-step-target="4">
 <div class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-data-metric text-xs flex items-center justify-center">4</div>
 <div class="flex flex-col">
 <span class="font-label-sm text-[10px] text-outline uppercase tracking-wider">Step 4</span>
@@ -72,7 +72,7 @@
 </div>
 </div>
 <div class="w-8 h-0.5 bg-surface-container shrink-0"></div>
-<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-60" data-step-target="5">
+<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-80" data-step-target="5">
 <div class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-data-metric text-xs flex items-center justify-center">5</div>
 <div class="flex flex-col">
 <span class="font-label-sm text-[10px] text-outline uppercase tracking-wider">Step 5</span>
@@ -80,7 +80,7 @@
 </div>
 </div>
 <div class="w-8 h-0.5 bg-surface-container shrink-0"></div>
-<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-60" data-step-target="6">
+<div class="flex items-center gap-2.5 shrink-0 cursor-pointer step-indicator opacity-80" data-step-target="6">
 <div class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface font-data-metric text-xs flex items-center justify-center">6</div>
 <div class="flex flex-col">
 <span class="font-label-sm text-[10px] text-outline uppercase tracking-wider">Step 6</span>
@@ -163,7 +163,7 @@
               </span>
 <span class="font-data-metric text-xs text-primary" id="uv-slider-readout">0% (Indoor Clear)</span>
 </div>
-<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-graphite" id="uv-range" max="100" min="0" type="range" value="0"/>
+<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-graphite" id="uv-range" max="100" min="0" type="range" value="0" aria-label="UV protection level"/>
 <div class="flex items-center justify-between text-xs font-label-sm text-outline">
 <span>Office Lumens</span>
 <span>Cloudy Savannah</span>
@@ -195,7 +195,7 @@
 </div>
 </div>
 <div class="bg-optical-white rounded-xl p-4 shadow-sm flex items-center gap-3">
-<img class="w-12 h-12 rounded-full object-cover shrink-0" data-alt="Close up professional portrait of a licensed Kenyan optometrist in a clinical white coat holding an optical precision caliper inside an elegant modern eye testing laboratory in Westlands Nairobi." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDEq3pIgMU1weNnaILOni3a7Nyaqxhjgl4hdJ6JBRuz7yTzpgogDpDMP2-dH51moyrqUEt-jdyeTvisIIRgwxojDLfC3fhkMaNjz7YNfQbsnjBbYyy4IilCZ_lwzlGQC68Pz4anOBebD3zaLIndMg6NXF3uB5L-GqA2B02jgxbweTyy-Dp9Ik6fyMj5bcS1YyjCi9wKeJnJSZbwVRPK5ersmEgWnIArGsvjXRCiIpVXNw11mIwulsoRQQ"/>
+<img class="w-12 h-12 rounded-full object-cover shrink-0" alt="Close up professional portrait of a licensed Kenyan optometrist in a clinical white coat holding an optical precision caliper inside an elegant modern eye testing laboratory in Westlands Nairobi." data-alt="Close up professional portrait of a licensed Kenyan optometrist in a clinical white coat holding an optical precision caliper inside an elegant modern eye testing laboratory in Westlands Nairobi." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDEq3pIgMU1weNnaILOni3a7Nyaqxhjgl4hdJ6JBRuz7yTzpgogDpDMP2-dH51moyrqUEt-jdyeTvisIIRgwxojDLfC3fhkMaNjz7YNfQbsnjBbYyy4IilCZ_lwzlGQC68Pz4anOBebD3zaLIndMg6NXF3uB5L-GqA2B02jgxbweTyy-Dp9Ik6fyMj5bcS1YyjCi9wKeJnJSZbwVRPK5ersmEgWnIArGsvjXRCiIpVXNw11mIwulsoRQQ"/>
 <div class="flex flex-col">
 <div class="flex items-center gap-1.5">
 <span class="font-label-md text-label-md text-primary font-bold">Dr. Wanjiku Ndwiga, MCOptom</span>
@@ -216,7 +216,7 @@
 </div>
 <div class="flex items-center justify-between p-4 bg-surface-container-low rounded-lg">
 <div class="flex items-center gap-4">
-<img class="w-20 h-14 object-contain rounded bg-optical-white p-1" data-alt="Studio product photograph of luxury round eyeglasses with slim matte black acetate frame and gold titanium temple accents resting on a textured linen surface with sharp optical reflections." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA-A0OcWm8xlymlKUCT23aQXEP4DAhdj-tCzUnpvpcXnP3Oa8RZ3qEBqwhnZSY5iaEJx6jzkSaZQrFzqnzE0eHgA772MU5EGZGXo1uIZOs8NmIalomOQ6ZGOgiRGoxoxbXjtn-x3Lr-nziSCUAy1B2t4ZykLROHfxRkof5eDkGWpZJK1vHsNfIIG_JwE0_B24cT6Ew9S3ds39WOiKiZdDpPDpj5NZUtH2vHubb--RxqzDPuruM-SoiGIA"/>
+<img class="w-20 h-14 object-contain rounded bg-optical-white p-1" alt="Studio product photograph of luxury round eyeglasses with slim matte black acetate frame and gold titanium temple accents resting on a textured linen surface with sharp optical reflections." data-alt="Studio product photograph of luxury round eyeglasses with slim matte black acetate frame and gold titanium temple accents resting on a textured linen surface with sharp optical reflections." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA-A0OcWm8xlymlKUCT23aQXEP4DAhdj-tCzUnpvpcXnP3Oa8RZ3qEBqwhnZSY5iaEJx6jzkSaZQrFzqnzE0eHgA772MU5EGZGXo1uIZOs8NmIalomOQ6ZGOgiRGoxoxbXjtn-x3Lr-nziSCUAy1B2t4ZykLROHfxRkof5eDkGWpZJK1vHsNfIIG_JwE0_B24cT6Ew9S3ds39WOiKiZdDpPDpj5NZUtH2vHubb--RxqzDPuruM-SoiGIA"/>
 <div class="flex flex-col">
 <span class="font-title-md text-title-md text-primary font-bold">The Mara Round 01</span>
 <span class="font-body-sm text-body-sm text-on-surface-variant">Japanese Acetate • 24K Gold Electroplate Rivets</span>
@@ -375,7 +375,7 @@
                       OD (Right Eye)
                     </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Right eye Sphere (SPH)">
 <option selected="" value="-4.25">-4.25</option>
 <option value="-4.50">-4.50</option>
 <option value="-4.00">-4.00</option>
@@ -389,7 +389,7 @@
 </select>
 </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Right eye Cylinder (CYL)">
 <option selected="" value="-0.75">-0.75</option>
 <option value="0.00">0.00 (None)</option>
 <option value="-0.25">-0.25</option>
@@ -399,10 +399,10 @@
 </select>
 </td>
 <td class="py-2 px-3">
-<input class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" max="180" min="1" placeholder="1-180" type="number" value="95"/>
+<input class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" max="180" min="1" placeholder="1-180" type="number" value="95" aria-label="Right eye axis (degrees)"/>
 </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Right eye Add Power (ADD)">
 <option value="none">N/A (Distance)</option>
 <option value="+1.00">+1.00</option>
 <option value="+1.50">+1.50</option>
@@ -416,7 +416,7 @@
                       OS (Left Eye)
                     </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Left eye Sphere (SPH)">
 <option selected="" value="-3.75">-3.75</option>
 <option value="-4.25">-4.25</option>
 <option value="-4.00">-4.00</option>
@@ -428,7 +428,7 @@
 </select>
 </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Left eye Cylinder (CYL)">
 <option selected="" value="-0.50">-0.50</option>
 <option value="0.00">0.00 (None)</option>
 <option value="-0.25">-0.25</option>
@@ -437,10 +437,10 @@
 </select>
 </td>
 <td class="py-2 px-3">
-<input class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" max="180" min="1" placeholder="1-180" type="number" value="85"/>
+<input class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" max="180" min="1" placeholder="1-180" type="number" value="85" aria-label="Left eye axis (degrees)"/>
 </td>
 <td class="py-2 px-3">
-<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white">
+<select class="w-full bg-surface-bright border-hairline rounded px-2.5 py-2 font-data-metric text-xs text-primary focus:outline-none focus:bg-optical-white" aria-label="Left eye Add Power (ADD)">
 <option value="none">N/A (Distance)</option>
 <option value="+1.00">+1.00</option>
 <option value="+1.50">+1.50</option>
@@ -468,14 +468,14 @@
 <span class="text-on-surface-variant">Right Pupil (OD PD)</span>
 <span class="font-data-metric text-primary font-bold" id="pd-od-readout">31.5 mm</span>
 </div>
-<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary" id="pd-od-slider" max="38" min="26" step="0.5" type="range" value="31.5"/>
+<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary" id="pd-od-slider" max="38" min="26" step="0.5" type="range" value="31.5" aria-label="Right pupil distance (OD)"/>
 </div>
 <div class="space-y-1.5">
 <div class="flex justify-between font-label-sm text-xs">
 <span class="text-on-surface-variant">Left Pupil (OS PD)</span>
 <span class="font-data-metric text-primary font-bold" id="pd-os-readout">32.0 mm</span>
 </div>
-<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary" id="pd-os-slider" max="38" min="26" step="0.5" type="range" value="32.0"/>
+<input class="w-full h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer accent-secondary" id="pd-os-slider" max="38" min="26" step="0.5" type="range" value="32.0" aria-label="Left pupil distance (OS)"/>
 </div>
 </div>
 <p class="font-body-sm text-[11px] text-outline">Need assistance measuring your PD? Use our live <a class="text-secondary font-bold hover:underline" href="#">3D Webcam Pupil Gauge</a> or visit our Junction Mall clinic.</p>
@@ -616,7 +616,7 @@
 <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
 <div class="flex items-center gap-4 w-full sm:w-auto">
 <div class="hidden md:flex items-center gap-3 pr-4 border-r border-border-hairline">
-<img class="w-12 h-10 object-contain rounded bg-surface-container-low p-1" data-alt="Minimalist overhead angle showing acetate eyeglasses resting next to a micro-fibre pouch on a wooden optometrist table." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAqBDCZmb2WhbVFR76IxKwC19n2Cd53zwjPNp3WztbhWKQ-MmhQ5TbwqNDmFvxxZKTUh-oDa3OXewDZ5SB0nT_sxW49W9qgc9F0-J312CpO-plWhZRg1HG4qsHR5lpgv7SdeP0E9VP-EMY4vBh-lvibaqcG8_9IJn2G0dYjUvInsGci6i_YcFiDljQYyo2y2NuE71zZj09_PvthC-q8i_qn2SGu7--TjyOuwKjbqk5nFJXACmuXlHqQkA"/>
+<img class="w-12 h-10 object-contain rounded bg-surface-container-low p-1" alt="Minimalist overhead angle showing acetate eyeglasses resting next to a micro-fibre pouch on a wooden optometrist table." data-alt="Minimalist overhead angle showing acetate eyeglasses resting next to a micro-fibre pouch on a wooden optometrist table." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAqBDCZmb2WhbVFR76IxKwC19n2Cd53zwjPNp3WztbhWKQ-MmhQ5TbwqNDmFvxxZKTUh-oDa3OXewDZ5SB0nT_sxW49W9qgc9F0-J312CpO-plWhZRg1HG4qsHR5lpgv7SdeP0E9VP-EMY4vBh-lvibaqcG8_9IJn2G0dYjUvInsGci6i_YcFiDljQYyo2y2NuE71zZj09_PvthC-q8i_qn2SGu7--TjyOuwKjbqk5nFJXACmuXlHqQkA"/>
 <div class="flex flex-col">
 <span class="font-label-md text-label-md text-primary font-bold">The Mara Round 01</span>
 <span class="font-body-sm text-xs text-on-surface-variant">Single Vision • 1.67 Ultra-Thin</span>
@@ -736,7 +736,7 @@
       });
     })();
   </script>
-</form></div></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="/assets/images/eyekart-logo.svg"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div></div></footer>
+</form></div></main><footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><img alt="EyeKart Brand Logo" class="h-8 w-auto object-contain" src="/assets/images/eyekart-logo.svg"/><span class="font-headline-sm text-headline-sm font-bold tracking-tight text-primary">EYEKART ATELIER</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h4><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h4><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="virtual-try-on" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h4 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h4><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email" aria-label="Your email address"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 EyeKart Optical Kenya Ltd. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div></div></footer>
 <!-- EyeKart Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>
 <script src="/assets/js/eyekart-store.js"></script>

@@ -119,7 +119,7 @@
 <!-- Step Indicator Navigation Rail -->
 <section class="w-full bg-optical-white border-y border-border-hairline sticky top-28 z-30 shadow-sm backdrop-blur-md bg-optical-white/95">
 <div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin">
-<div class="flex items-center justify-between overflow-x-auto py-3.5 scrollbar-none gap-4">
+<div class="flex items-center justify-between overflow-x-auto py-3.5 scrollbar-none gap-4" tabindex="0" role="region" aria-label="Booking steps">
 <div class="flex items-center gap-3 shrink-0">
 <span class="w-6 h-6 rounded-full bg-secondary text-optical-white font-label-sm text-label-sm flex items-center justify-center font-bold">1</span>
 <span class="font-label-md text-label-md text-primary font-semibold">Flagship Atelier</span>
@@ -571,9 +571,9 @@
 <p class="font-label-sm text-[10px] text-mpesa-green font-bold mt-0.5">Request</p>
 </button>
 <button class="px-4 py-3 rounded border-2 border-primary bg-primary text-optical-white text-left shrink-0 shadow-sm" onclick="selectDate(this, 'Tomorrow, 16 Nov')" type="button">
-<p class="font-label-sm text-[10px] uppercase text-primary-fixed">Thu (Tomorrow)</p>
-<p class="font-title-md text-title-md text-optical-white font-bold">16 Nov</p>
-<p class="font-label-sm text-[10px] text-cyan-accent font-bold mt-0.5">Recommended</p>
+<p class="font-label-sm text-[10px] uppercase">Thu (Tomorrow)</p>
+<p class="font-title-md text-title-md font-bold">16 Nov</p>
+<p class="font-label-sm text-[10px] font-bold mt-0.5">Recommended</p>
 </button>
 <button class="px-4 py-3 rounded border border-border-hairline bg-optical-white text-left shrink-0 hover:border-graphite transition-all" onclick="selectDate(this, 'Friday, 17 Nov')" type="button">
 <p class="font-label-sm text-[10px] uppercase text-on-surface-variant">Fri</p>
@@ -675,22 +675,22 @@
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 <div>
 <label class="block font-label-sm text-label-sm text-on-surface uppercase tracking-wider mb-1.5">Full Patient Legal Name *</label>
-<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" name="patient_name" required="" type="text" value="Wanjiku Muthoni"/>
+<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" name="patient_name" required="" type="text" aria-label="Full Patient Legal Name" value="Wanjiku Muthoni"/>
 </div>
 <div>
 <label class="block font-label-sm text-label-sm text-on-surface uppercase tracking-wider mb-1.5">Safaricom Mobile Number (M-PESA / WhatsApp) *</label>
 <div class="relative">
 <span class="absolute left-3 top-1/2 -translate-y-1/2 font-label-sm text-label-sm text-on-surface-variant font-bold">KE (+254)</span>
-<input class="w-full pl-24 pr-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" name="patient_phone" required="" type="tel" value="712 345 678"/>
+<input class="w-full pl-24 pr-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" name="patient_phone" required="" type="tel" aria-label="Safaricom Mobile Number (M-PESA / WhatsApp)" value="712 345 678"/>
 </div>
 </div>
 <div>
 <label class="block font-label-sm text-label-sm text-on-surface uppercase tracking-wider mb-1.5">Email Address for Ophthalmic Report *</label>
-<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" type="email" value="wanjiku.muthoni@gmail.com"/>
+<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" type="email" value="wanjiku.muthoni@gmail.com" aria-label="Email Address for Ophthalmic Report"/>
 </div>
 <div>
 <label class="block font-label-sm text-label-sm text-on-surface uppercase tracking-wider mb-1.5">National ID or Passport No. (For Health Records) *</label>
-<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" type="text" value="31892044"/>
+<input class="w-full px-4 py-2.5 rounded bg-surface border border-border-hairline font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary" type="text" value="31892044" aria-label="National ID or Passport No. (For Health Records)"/>
 </div>
 </div>
 <!-- Prescription History Vault Pull -->
@@ -707,7 +707,7 @@
 </div>
 <div class="flex items-center gap-2 shrink-0">
 <span class="font-label-sm text-label-sm font-bold text-primary">Import History</span>
-<input checked="" class="w-5 h-5 accent-primary cursor-pointer" type="checkbox"/>
+<input checked="" class="w-5 h-5 accent-primary cursor-pointer" type="checkbox" aria-label="Import History"/>
 </div>
 </div>
 </div>
@@ -1197,8 +1197,10 @@
       element.classList.add('border-2', 'border-primary', 'bg-primary', 'text-optical-white');
       const title = element.querySelector('.font-title-md');
       if (title) {
+        // QA10: no colour class on the selected title — it inherits the
+        // selected button's colour (#0b1220 dark / white light). Adding
+        // text-optical-white here put white text on the periwinkle chip.
         title.classList.remove('text-primary');
-        title.classList.add('text-optical-white');
       }
 
       updateDatetimeDossier();
@@ -1232,7 +1234,7 @@
       }
     }
   </script>
-</div></main><footer class="w-full bg-surface-cream text-on-surface pt-space-xl pb-space-lg"><div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin"><div class="bg-optical-white rounded p-space-lg lg:p-space-xl mb-space-xl shadow-[0_1px_3px_rgba(17,20,24,0.04)] flex flex-col lg:flex-row items-center justify-between gap-space-lg"><div class="max-w-xl"><span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Optical Intelligence</span><h3 class="font-headline-md text-headline-md text-primary mt-1">Subscribe to The Nairobi Optical Gazette</h3><p class="font-body-md text-body-md text-on-surface-variant mt-2">Curated ophthalmic breakthroughs, seasonal frame drops from Milan and Tokyo, and priority clinical booking slots in Nairobi.</p></div><div class="w-full lg:w-auto flex flex-col sm:flex-row gap-space-xs"><input class="px-space-md py-3 rounded bg-surface-ivory text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:bg-optical-white w-full min-w-0 sm:min-w-[280px]" placeholder="Enter your personal or clinical email" type="email"/><button class="px-space-lg py-3 rounded bg-primary text-optical-white font-label-lg text-label-lg hover:bg-graphite transition-colors" type="button" data-ek-action="subscribe">Get updates on WhatsApp</button></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl mb-space-xl"><div class="flex flex-col gap-space-sm"><div class="flex items-center gap-space-xs mb-space-xs"><img alt="Brand logo. - Primary color: #111418
+</div></main><footer class="w-full bg-surface-cream text-on-surface pt-space-xl pb-space-lg"><div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin"><div class="bg-optical-white rounded p-space-lg lg:p-space-xl mb-space-xl shadow-[0_1px_3px_rgba(17,20,24,0.04)] flex flex-col lg:flex-row items-center justify-between gap-space-lg"><div class="max-w-xl"><span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Optical Intelligence</span><h3 class="font-headline-md text-headline-md text-primary mt-1">Subscribe to The Nairobi Optical Gazette</h3><p class="font-body-md text-body-md text-on-surface-variant mt-2">Curated ophthalmic breakthroughs, seasonal frame drops from Milan and Tokyo, and priority clinical booking slots in Nairobi.</p></div><div class="w-full lg:w-auto flex flex-col sm:flex-row gap-space-xs"><input class="px-space-md py-3 rounded bg-surface-ivory text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:bg-optical-white w-full min-w-0 sm:min-w-[280px]" placeholder="Enter your personal or clinical email" type="email" aria-label="Enter your personal or clinical email"/><button class="px-space-lg py-3 rounded bg-primary text-optical-white font-label-lg text-label-lg hover:bg-graphite transition-colors" type="button" data-ek-action="subscribe">Get updates on WhatsApp</button></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-xl mb-space-xl"><div class="flex flex-col gap-space-sm"><div class="flex items-center gap-space-xs mb-space-xs"><img alt="Brand logo. - Primary color: #111418
 - Font: playfairDisplay
 - Mode: light
 - Roundness: rounded-sm
