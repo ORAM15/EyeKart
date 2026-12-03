@@ -12,6 +12,7 @@
       this.activeVariant = 'Standard';
       this.framePrice = 18500;
       this.selectedLensType = 'Digital Single Vision';
+      this.selectedLensKey = 'Digital Single Vision';
       this.lensBasePrice = 0;
       this.selectedIndex = '1.67';
       this.indexPrice = 8200;
@@ -23,6 +24,12 @@
 
     async init() {
       if (global.CatalogService?.ready) await global.CatalogService.ready;
+      try {
+        const response = await fetch('/api/pricing/lens-options', { signal: AbortSignal.timeout(3500), cache: 'no-store' });
+        if (response.ok) this.lensPrices = (await response.json()).pricesMinor;
+      } catch {
+        // Offline the displayed estimates remain browsable. The order requires a server quote.
+      }
       console.info('[EyeKart Lens Engine] Initializing Lens Configurator...');
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.lensConfigurator) || {};
 
@@ -524,6 +531,16 @@
       }
     }
 
+    _showOptionPrice(input, minor) {
+      if (minor == null) return;
+      const price = [...(input.closest('label')?.querySelectorAll('.font-data-metric') || [])]
+        .find(node => node.textContent.includes('KSh'));
+      if (price) {
+        const amount = new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(minor / 100);
+        price.textContent = (minor ? '+ ' : '') + 'KSh ' + amount;
+      }
+    }
+
     _bindLensOptions(dom) {
       // Vision Type radio options
       const visionInputs = document.querySelectorAll(dom.visionTypeRadios || 'input[name="vision_type"]');
@@ -534,7 +551,7 @@
         'digital_single': 0,
         'screen_zeropower': 1800,
         'anti_fatigue': 1800,
-        'progressive': 8500
+        'progressive': 12500
       };
 
       const visionTitles = {
@@ -546,16 +563,27 @@
         'progressive': 'Free-Form Progressive'
       };
 
+      const lensKeys = {
+        single_distance: 'Single Vision',
+        single_reading: 'Single Vision',
+        screen_zeropower: 'Blue Defense Plano',
+        progressive: 'Digital Free-Form Progressive'
+      };
+      const selectVision = value => {
+        this.selectedLensKey = lensKeys[value] || 'Digital Single Vision';
+        const storedPrice = this.lensPrices?.type[this.selectedLensKey];
+        this.lensBasePrice = storedPrice == null ? (visionPrices[value] || 0) : storedPrice / 100;
+        this.selectedLensType = visionTitles[value] || 'Digital Single Vision';
+      };
       visionInputs.forEach(input => {
+        this._showOptionPrice(input, this.lensPrices?.type[lensKeys[input.value] || 'Digital Single Vision']);
         if (input.checked) {
-          this.lensBasePrice = visionPrices[input.value] !== undefined ? visionPrices[input.value] : 0;
-          this.selectedLensType = visionTitles[input.value] || 'Digital Single Vision';
+          selectVision(input.value);
         }
         if (input.__eyekart_bound) return;
         input.__eyekart_bound = true;
         input.addEventListener('change', () => {
-          this.lensBasePrice = visionPrices[input.value] !== undefined ? visionPrices[input.value] : 0;
-          this.selectedLensType = visionTitles[input.value] || 'Digital Single Vision';
+          selectVision(input.value);
           if (input.value === 'screen_zeropower') {
             this.verificationStatus = 'PLANO_NO_RX';
           } else if (this.prescriptionMode === 'upload') {
@@ -573,22 +601,22 @@
       const indexInputs = document.querySelectorAll(dom.lensIndexRadios || 'input[name="lens_index"]');
       const indexPrices = {
         '1.50': 0,
-        '1.56': 2500,
-        '1.60': 5000,
-        '1.61': 5000,
+        '1.56': 2400,
+        '1.60': 4800,
         '1.67': 8200,
-        '1.74': 13000
+        '1.74': 14500
       };
 
       indexInputs.forEach(input => {
+        this._showOptionPrice(input, this.lensPrices?.index[input.value]);
         if (input.checked) {
-          this.indexPrice = indexPrices[input.value] !== undefined ? indexPrices[input.value] : 8200;
+          this.indexPrice = (this.lensPrices?.index[input.value] ?? (indexPrices[input.value] ?? 8200) * 100) / 100;
           this.selectedIndex = input.value;
         }
         if (input.__eyekart_bound) return;
         input.__eyekart_bound = true;
         input.addEventListener('change', () => {
-          this.indexPrice = indexPrices[input.value] !== undefined ? indexPrices[input.value] : 8200;
+          this.indexPrice = (this.lensPrices?.index[input.value] ?? (indexPrices[input.value] ?? 8200) * 100) / 100;
           this.selectedIndex = input.value;
           this.updateTotal();
         });
@@ -601,6 +629,8 @@
         const label = cb.closest('label');
         if (!label || (!label.textContent.includes('Anti-Glare') && !label.textContent.includes('BlueShield') && !label.textContent.includes('Hard-Coat'))) return;
 
+        const title = label.querySelector('.font-title-md')?.textContent?.trim();
+        this._showOptionPrice(cb, this.lensPrices?.coating[title]);
         if (cb.__eyekart_coating_bound) return;
         cb.__eyekart_coating_bound = true;
         cb.addEventListener('change', () => {
@@ -622,7 +652,10 @@
         if (cb && cb.checked) {
           const title = lbl.querySelector('.font-title-md')?.textContent?.trim() || 'Coating';
           this.selectedCoatings.push(title);
-          if (lbl.textContent.includes('+ KSh')) {
+          const storedPrice = this.lensPrices?.coating[title];
+          if (storedPrice != null) {
+            extraCoatPrice += storedPrice / 100;
+          } else if (lbl.textContent.includes('+ KSh')) {
             const match = lbl.textContent.match(/\+\s*KSh\s*([0-9,]+)/);
             if (match) {
               extraCoatPrice += parseInt(match[1].replace(/,/g, ''), 10);
@@ -752,11 +785,11 @@
           if (global.EyeKartStore) {
             const activeFrame = frame || global.CatalogService?.getBySku(this.activeSku);
             const lensConfigData = {
-              lensType: this.selectedLensType,
+              lensType: this.selectedLensKey,
               index: this.selectedIndex,
               coatings: this.selectedCoatings,
               lensPrice: this.lensBasePrice + this.indexPrice + this.coatingsPrice,
-              prescriptionMode: this.prescriptionMode,
+              prescriptionMode: this.selectedLensKey === 'Blue Defense Plano' ? 'no_rx' : this.prescriptionMode,
               prescriptionId: this.prescriptionMode === 'upload' ? this.uploadedPrescriptionId : undefined,
               verificationStatus: this.verificationStatus
             };

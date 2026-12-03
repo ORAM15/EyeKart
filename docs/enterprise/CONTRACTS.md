@@ -34,3 +34,9 @@ Keep current storefront and VTO file ownership. The repository still contains a 
 - **Payments**. Demo mode requires `MPESA_ENVIRONMENT=DISABLED`. The simulated rail is available in demo. For an owner-approved staging activation, provision a separate Daraja sandbox merchant context and HTTPS callback, then verify reconciliation in that isolated environment. Verify amount, receipt and merchant identity with authoritative provider evidence before enabling live settlement. This branch did not validate Daraja.
 - **Notifications, delivery and tax**. The demo captures internal notifications and staff record simulated deliveries. Notifications are disabled in live mode until a provider is explicitly implemented and approved. Delivery is manually managed. An approved sender, opt-in policies, an authorized courier and accountant review are separate activation steps.
 - **Clinical**. Demonstration reports require the assigned synthetic practitioner. Clinical policy review, MFA, private storage validation, retention and the Kenya data-transfer assessment precede any real clinical data.
+
+## Lens pricing
+
+`GET /api/pricing/lens-options` returns KES prices in minor units, grouped by `type`, `index`, and `coating`. The configuration keys are the values accepted in an order quote. Existing compatibility rules still validate combinations before pricing. An available rate is snapshotted with the customer quote.
+
+Administrators can change a rate in **Products → Lens prices** or use `PATCH /api/admin/lens-prices` with `{kind, option, priceMinor}`. Changes are audited and apply to new quotes. Migration 011 preserves the previous backend default rates as configurable starting values. Commercial sign-off is required for any live price list.

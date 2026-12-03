@@ -380,12 +380,13 @@ test('catalog search, filters, pagination and facets use sellable database inven
   }
 });
 
-test('staff MFA revokes previous sessions and consumes TOTP and recovery codes once', async () => {
+test('staff MFA revokes previous sessions and consumes TOTP and recovery codes once', async t => {
   const { provisionStaffMfa, totpCode } = require('../src/services/staffMfaService');
   const email = 'dev-admin@eyekart.test';
   const password = 'EyeKartDevAdmin2026!';
   const previous = await login(email, password);
   const { enrollmentUri, recoveryCodes } = await provisionStaffMfa(email);
+  t.after(() => query('DELETE FROM staff_mfa_credentials WHERE user_id = (SELECT id FROM users WHERE email = $1)', [email]));
   const signIn = mfaCode => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password, mfaCode } });
 
   const revoked = await app.inject({ method: 'GET', url: '/api/me', headers: previous });
@@ -497,4 +498,21 @@ test('live mode does not serve synthetic clinical or insurance prototype pages',
     encoding: 'utf8'
   });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test('only owners can edit lens prices and checkout reads the changed database rate', async () => {
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
+  const option = { kind: 'index', option: '1.56', priceMinor: 234567 };
+  const patch = headers => app.inject({ method: 'PATCH', url: '/api/admin/lens-prices', headers, payload: option });
+  assert.equal((await patch(customer)).statusCode, 403);
+  const updated = await patch(admin);
+  assert.equal(updated.statusCode, 200, updated.body);
+  const rates = await app.inject('/api/pricing/lens-options');
+  assert.equal(rates.json().pricesMinor.index['1.56'], option.priceMinor);
+  const quote = await app.inject({ method: 'POST', url: '/api/checkout/quote', headers: customer,
+    payload: { items: [{ sku: 'EK-804', qty: 1, lensConfig: { lensType: 'Blue Defense Plano',
+      index: '1.56', coatings: ['Anti-Glare AR', 'Anti-Glare AR'], prescriptionMode: 'no_rx', lensPrice: 0 } }] } });
+  assert.equal(quote.statusCode, 201, quote.body);
+  assert.equal(quote.json().quote.items[0].lensPrice, 5645.67);
 });

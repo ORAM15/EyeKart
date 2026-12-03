@@ -305,11 +305,35 @@ async function variantEditor(product) {
   } catch (error) { notify(error.message); }
 }
 
+async function lensPriceEditor() {
+  try {
+    const { pricesMinor } = await api('/api/pricing/lens-options');
+    const options = Object.entries(pricesMinor).flatMap(([kind, values]) =>
+      Object.entries(values).map(([option, priceMinor]) => ({ kind, option, priceMinor })));
+    const choices = select(options.map(({ kind, option }, index) =>
+      [String(index), `${kind} · ${option}`]), '0', 'Lens option');
+    choices.name = 'choice';
+    const priceField = inputField('price', 'Price (KSh)', options[0]?.priceMinor / 100,
+      { type: 'number', min: '0', max: '1000000', step: '0.01', required: '' });
+    choices.addEventListener('change', () => {
+      priceField.querySelector('input').value = options[Number(choices.value)].priceMinor / 100;
+    });
+    openEditor('Lens prices', el('div', { class: 'form-grid' }, el('label', {}, 'Lens option', choices), priceField),
+      async fields => {
+        const { kind, option } = options[Number(fields.get('choice'))];
+        await api('/api/admin/lens-prices', 'PATCH', {
+          kind, option, priceMinor: Math.round(Number(fields.get('price')) * 100)
+        });
+      });
+  } catch (error) { notify(error.message); }
+}
+
 async function products(state) {
   const [data, taxonomy] = await Promise.all([
     api('/api/admin/products?' + listQuery(state)), api('/api/categories')
   ]);
-  return [heading('Products', 'Manage frames, publication, prices and stock.', button('New frame', () => productEditor(null, taxonomy.data), true)),
+  return [heading('Products', 'Manage frames, publication, prices and stock.', el('div', { class: 'actions' }, button('Lens prices', lensPriceEditor),
+      button('New frame', () => productEditor(null, taxonomy.data), true))),
     rowsTable(['Frame', 'Price', 'On hand', 'Available', 'Publication', 'Actions'],
       data.products.map(row => [nameWithNote(row.name, row.sku), currency.format(row.basePrice), String(row.stock),
         String(row.availableStock), badge(row.is_active ? 'PUBLISHED' : 'DRAFT'),

@@ -4,25 +4,24 @@
  * Strictly ignores and rejects client-submitted totals.
  */
 const { getProductBySku } = require('./catalogService');
-const {
-  validateVariant,
-  validateLensConfig,
-  LENS_TYPES,
-  LENS_INDICES,
-  COATINGS
-} = require('./opticalConfigService');
+const { query } = require('../db/pool');
+const { validateVariant, validateLensConfig } = require('./opticalConfigService');
 
-const LENS_INDEX_PRICING = Object.fromEntries(
-  Object.entries(LENS_INDICES).map(([k, v]) => [k, v.price])
-);
+async function getLensPrices() {
+  const { rows } = await query('SELECT kind, option_key, price_minor FROM lens_prices ORDER BY kind, option_key');
+  const prices = { type: {}, index: {}, coating: {} };
+  for (const { kind, option_key, price_minor } of rows) prices[kind][option_key] = price_minor;
+  return prices;
+}
 
-const LENS_TYPE_PRICING = Object.fromEntries(
-  Object.entries(LENS_TYPES).map(([k, v]) => [k, v.price])
-);
-
-const COATING_PRICING = Object.fromEntries(
-  Object.entries(COATINGS).map(([k, v]) => [k, v.price])
-);
+function lensOptionPrice(prices, kind, key) {
+  if (key == null) return 0;
+  const price = prices[kind][String(key).trim()];
+  if (!Number.isInteger(price)) {
+    throw Object.assign(new Error('Lens option is unavailable.'), { statusCode: 400, code: 'LENS_PRICE_UNAVAILABLE' });
+  }
+  return price;
+}
 
 /**
  * Calculate authoritative quote for a list of cart/order items
@@ -35,6 +34,7 @@ async function calculateAuthoritativeQuote(items = []) {
     throw err;
   }
 
+  const prices = items.some(item => item.lensConfig) ? await getLensPrices() : null;
   let subtotalMinor = 0;
   let computedItems = [];
 
@@ -67,25 +67,16 @@ async function calculateAuthoritativeQuote(items = []) {
     const framePrice = product.price + validatedVariant.priceDelta;
 
     // Validate lens config if provided
-    let lensPrice = 0;
+    let lensMinor = 0;
     const cfg = item.lensConfig;
-    if (cfg && typeof cfg === 'object') {
+    if (cfg) {
       validateLensConfig(product, cfg);
-
-      const indexFee = LENS_INDEX_PRICING[cfg.index] !== undefined ? LENS_INDEX_PRICING[cfg.index] : 0;
-      const typeFee = LENS_TYPE_PRICING[cfg.lensType] !== undefined ? LENS_TYPE_PRICING[cfg.lensType] : 0;
-      let coatingsFee = 0;
-      if (Array.isArray(cfg.coatings)) {
-        for (const c of cfg.coatings) {
-          if (COATING_PRICING[c] !== undefined) {
-            coatingsFee += COATING_PRICING[c];
-          }
-        }
-      }
-      lensPrice = indexFee + typeFee + coatingsFee;
+      lensMinor += lensOptionPrice(prices, 'index', cfg.index);
+      lensMinor += lensOptionPrice(prices, 'type', cfg.lensType);
+      for (const coating of new Set(cfg.coatings || [])) lensMinor += lensOptionPrice(prices, 'coating', coating);
     }
 
-    const itemTotalMinor = (Math.round(framePrice * 100) + Math.round(lensPrice * 100)) * qty;
+    const itemTotalMinor = (Math.round(framePrice * 100) + lensMinor) * qty;
     const itemTotal = itemTotalMinor / 100;
     subtotalMinor += itemTotalMinor;
 
@@ -96,7 +87,7 @@ async function calculateAuthoritativeQuote(items = []) {
       qty,
       lensConfig: item.lensConfig || null,
       authoritativeFramePrice: framePrice,
-      authoritativeLensPrice: lensPrice,
+      authoritativeLensPrice: lensMinor / 100,
       authoritativeItemTotal: itemTotal,
       clientSubmittedTotalIgnored: item.totalPrice !== undefined ? item.totalPrice : null
     });
@@ -121,7 +112,7 @@ async function calculateAuthoritativeQuote(items = []) {
     items: computedItems,
     pricingSource: {
       frame: 'VERIFIED_CANONICAL_CATALOG',
-      opticalConfiguration: 'CONFIGURATION_REQUIRED_ENGINEERING_DEFAULT',
+      opticalConfiguration: 'DATABASE_LENS_OPTIONS',
       taxEngine: 'STATUTORY_KENYA_VAT_16_INCLUSIVE'
     }
   };
@@ -129,7 +120,5 @@ async function calculateAuthoritativeQuote(items = []) {
 
 module.exports = {
   calculateAuthoritativeQuote,
-  LENS_INDEX_PRICING,
-  LENS_TYPE_PRICING,
-  COATING_PRICING
+  getLensPrices
 };

@@ -47,3 +47,5 @@ At `f63bf2a`, [GitHub Actions passed the stricter moderate-severity dependency g
 The demo runtime retries due notification outbox jobs every 30 seconds while the app is running. It uses the existing PostgreSQL lease and simulated providers. The service worker bypasses API writes, operations pages and admin assets. Cached storefront assets from PR #38 are replaced by the revised cache version.
 
 [CI passed at `2b16a88`](https://github.com/ORAM15/EyeKart/actions/runs/47058740545/job/144088586177), including all 23 regressions, the bundle check and the dependency gate. The next browser slice verified that a newly published owner-created frame appears in the storefront and can be found through the database search with its stored KSh price. The browser fixture was archived after the test.
+
+QA-07 lens extension. Migration 011 makes lens type, index and coating charges owner-editable through Products → Lens prices. Chromium verified that a real admin form edit reached the configurator and the checkout quote. The edited demo rate was restored afterward. The 24-test PostgreSQL suite also verified authorization, live price calculation and duplicate-coating handling.

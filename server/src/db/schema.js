@@ -810,7 +810,8 @@ const MIGRATIONS = [
     CREATE INDEX idx_product_reviews_feed ON product_reviews(sku, status, created_at DESC);
   ` },
   require('./migrations/staffMfa'),
-  require('./migrations/fulfillmentDefaults')
+  require('./migrations/fulfillmentDefaults'),
+  require('./migrations/lensPrices')
 ];
 
 async function runMigrations() {
@@ -858,6 +859,7 @@ async function dropAllTables() {
     DROP TABLE IF EXISTS staff_mfa_recovery_codes;
     DROP TABLE IF EXISTS staff_mfa_credentials;
     DROP TABLE IF EXISTS eyekart_demo_dataset;
+    DROP TABLE IF EXISTS lens_prices;
     DROP TABLE IF EXISTS eyekart_schema_migrations;
     DROP TABLE IF EXISTS notification_outbox CASCADE;
     DROP TABLE IF EXISTS notifications CASCADE;
