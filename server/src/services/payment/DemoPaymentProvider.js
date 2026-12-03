@@ -7,13 +7,13 @@
  * - initiatePayment() creates attempt in INITIATED and transitions to PENDING (never directly to SUCCESS)
  * - confirmDemoPayment() simulates user PIN entry / confirmation to transition PENDING -> SUCCESS or FAILED
  * - allocateStock() is invoked upon transition to SUCCESS
- * - releaseStock() is invoked upon transition to CANCELLED or EXPIRED
+ * - A cancelled or expired attempt retains the order reservation for retry
  */
 const { PaymentProvider, PAYMENT_STATES, isValidPaymentTransition } = require('./PaymentProvider');
 const DarajaClient = require('./DarajaClient');
 const { query, getClient } = require('../../db/pool');
 const { logAuditEvent } = require('../auditService');
-const { allocateStock, releaseStock } = require('../inventoryService');
+const { allocateStock } = require('../inventoryService');
 
 // An INITIATED attempt means the row was inserted but the transition to
 // PENDING has not completed yet. A demo transition takes milliseconds, so
@@ -513,10 +513,6 @@ class DemoPaymentProvider extends PaymentProvider {
           [targetState, currentAttempt.authoritative_order_id]
         );
 
-        await releaseStock({
-          client, orderId: currentAttempt.authoritative_order_id,
-          actorId: actorId || currentAttempt.order_user_id, ipAddress
-        });
         await client.query('COMMIT');
 
         await logAuditEvent({

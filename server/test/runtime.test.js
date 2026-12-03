@@ -315,3 +315,17 @@ test('sample reviews require completed purchases and publish only after owner mo
   assert.equal(approve.statusCode, 200, approve.body);
   assert.equal(await published(), true);
 });
+
+test('Fastify serves storefront discovery files and returns a branded navigation 404', async () => {
+  for (const [path, type] of [['/robots.txt', 'text/plain'], ['/sitemap.xml', 'application/xml'], ['/sw.js', 'application/javascript']]) {
+    const response = await app.inject(path);
+    assert.equal(response.statusCode, 200, path);
+    assert.ok(response.headers['content-type'].startsWith(type), path);
+  }
+  const missing = await app.inject({ url: '/missing-page', headers: { accept: 'text/html' } });
+  assert.equal(missing.statusCode, 404);
+  assert.match(missing.body, /EyeKart/);
+  const api = await app.inject('/api/missing');
+  assert.equal(api.statusCode, 404);
+  assert.equal(api.json().error, 'Not Found');
+});

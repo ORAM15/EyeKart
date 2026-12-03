@@ -21,7 +21,7 @@ RUN cd server && npm ci --omit=dev --ignore-scripts
 # 2. Copy root configuration and package files
 COPY package*.json ./
 COPY favicon.ico ./
-COPY index.html ./
+COPY index.html robots.txt sitemap.xml sw.js ./
 
 # 3. Copy application assets and frontend Stitch panels
 COPY assets ./assets

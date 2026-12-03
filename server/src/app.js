@@ -299,6 +299,40 @@ function buildApp(opts = {}) {
     return reply.status(204).send();
   });
 
+  const siteOrigin = process.env.PUBLIC_SITE_ORIGIN;
+  if (siteOrigin) {
+    const parsedOrigin = new URL(siteOrigin);
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== siteOrigin) {
+      throw new Error('PUBLIC_SITE_ORIGIN must be an HTTPS origin without a trailing slash.');
+    }
+  }
+
+  app.get('/robots.txt', async (request, reply) => {
+    const rules = config.isDemo
+      ? 'User-agent: *\nDisallow: /\n'
+      : 'User-agent: *\nDisallow: /api/\nDisallow: /admin\n';
+    return reply.type('text/plain').send(rules + (!config.isDemo && siteOrigin ? `Sitemap: ${siteOrigin}/sitemap.xml\n` : ''));
+  });
+
+  app.get('/sitemap.xml', async (request, reply) => {
+    if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
+    const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
+    return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
+  });
+
+  app.get('/sw.js', async (request, reply) => reply.type('application/javascript').sendFile('sw.js', projectRoot));
+
+  app.setNotFoundHandler((request, reply) => {
+    const pathname = request.url.split('?')[0];
+    const acceptsHtml = request.headers.accept?.includes('text/html') || request.headers.accept === undefined;
+    if (['GET', 'HEAD'].includes(request.method) && acceptsHtml
+      && !/^\/(?:api|assets)(?:\/|$)/.test(pathname)
+      && (!/\.[a-z\d]+$/i.test(pathname) || pathname.endsWith('.html'))) {
+      return reply.code(404).sendFile('stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html', stitchDir);
+    }
+    return reply.code(404).send({ error: 'Not Found' });
+  });
+
   return app;
 }
 
