@@ -18,3 +18,9 @@ NODE_PATH=/path/to/qa-tools/node_modules node --test tests/qa/browser.test.cjs
 ```
 
 Set QA_ORIGIN if the port differs. The harness checks loopback, demo mode and readiness before writes. Run `npm test` separately on an isolated test database for repository-owned API, migrations, inventory, payment, admin and clinical checks. See [QA_REGISTER.md](../../docs/enterprise/QA_REGISTER.md) for the exact tested revisions and outstanding gates.
+
+For QA-04, point the live-mode harness at a separate disposable loopback PostgreSQL instance or database. Start the application with production and live mode, strict database TLS, simulated QA-only configuration values, providers disabled and fresh migrations. Do not seed that database. The test creates a fictional account and checks the disabled payment paths.
+
+```sh
+QA_LIVE_ORIGIN=http://127.0.0.1:3327 node --test tests/qa/live.test.cjs
+```

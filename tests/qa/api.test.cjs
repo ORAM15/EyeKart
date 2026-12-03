@@ -74,3 +74,25 @@ test('QA-03 two distinct checkout quotes compete for the final unit', async () =
   assert([400, 409].includes(statuses[1]), JSON.stringify(responses.map(result => [result.status, result.data.code])));
   assert.equal((await request('/api/products/' + sku)).data.data.stock, 0);
 });
+
+test('QA-12 new orders expose no invented fulfillment details', async () => {
+  const cookie = await register();
+  const product = (await request('/api/products/EK-001')).data.data;
+  const quote = await request('/api/checkout/quote', {
+    method: 'POST', cookie,
+    body: { items: [{ sku: product.sku, qty: 1, variant: product.variants[0].name }] }
+  });
+  assert.equal(quote.status, 201, JSON.stringify(quote.data));
+  const order = await request('/api/orders', {
+    method: 'POST', cookie, headers: { 'idempotency-key': randomUUID() },
+    body: { quoteId: quote.data.quote.id, deliveryAddress: 'Synthetic QA tracking, Nairobi' }
+  });
+  assert.equal(order.status, 201, JSON.stringify(order.data));
+  const result = await request('/api/orders/' + order.data.order.id + '/tracking', { cookie });
+  assert.equal(result.status, 200);
+  const { tracking } = result.data;
+  assert.equal(tracking.status, 'AWAITING_FULFILLMENT');
+  for (const field of ['carrier', 'trackingNumber', 'riderName', 'riderPhone', 'vehicleReg']) {
+    assert(!tracking[field], 'Unexpected placeholder for ' + field);
+  }
+});
