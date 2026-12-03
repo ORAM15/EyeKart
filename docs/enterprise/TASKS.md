@@ -52,3 +52,7 @@ explicit owner authorization. No production writes.
 - Backend, DB migrations, security, admin dashboard, integrations: Codex lane.
 - Domain/DNS/HTTPS, real provider credentials, live payments: post-sprint gate.
 - Gold membership, coupons, document uploads, loyalty: P2/P3, after core gate passes.
+
+## Independent acceptance
+
+See the [independent QA register](QA_REGISTER.md) for release gates, verified commit IDs and failures. The regression harnesses are in [tests/qa](../../tests/qa). QA owns verification and defect status. Codex and Muse retain application ownership.
