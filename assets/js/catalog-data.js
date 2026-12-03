@@ -609,7 +609,7 @@
       const frame = {
         ...existing,
         ...product,
-        category: product.categoryId || existing.category,
+        category: product.categoryId || existing.category || '',
         collection: existing.collection || product.collectionId,
         variants: (product.variants || []).map(variant => ({
           ...variant, price: Number(product.price) + Number(variant.priceDelta || 0)
@@ -620,7 +620,32 @@
     });
     EyeKartCatalog.splice(0, EyeKartCatalog.length, ...catalog);
 
-    for (const card of global.document.querySelectorAll('div[data-sku].group')) {
+    const cards = Array.from(global.document.querySelectorAll('div[data-sku].group'));
+    const grid = cards[0]?.parentElement;
+    if (grid && global.location.pathname.includes('eyekart_optical_catalog_faceted_filters')) {
+      const listed = new Set(cards.map(card => card.dataset.sku));
+      for (const product of data.filter(frame => !listed.has(frame.sku))) {
+        const card = global.document.createElement('div');
+        card.className = 'group bg-optical-white rounded-xl p-5 flex flex-col gap-3';
+        card.dataset.sku = product.sku;
+        const title = global.document.createElement('h3');
+        title.className = 'font-headline-sm text-primary';
+        title.textContent = product.name;
+        const details = global.document.createElement('p');
+        details.textContent = [product.sku, product.material, product.dimensions].filter(Boolean).join(' · ');
+        const price = global.document.createElement('p');
+        price.className = 'font-data-metric font-bold text-primary';
+        price.textContent = CatalogService.formatPriceKSh(product.price);
+        const link = global.document.createElement('a');
+        link.className = 'bg-primary text-on-primary font-label-sm p-2 rounded text-center';
+        link.href = '#';
+        link.dataset.path = 'product-details';
+        link.textContent = 'Specs Sheet';
+        card.append(title, details, price, link);
+        grid.append(card);
+      }
+    }
+    for (const card of cards) {
       const product = products.get(card.dataset.sku);
       if (!product) {
         card.remove();

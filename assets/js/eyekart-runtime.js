@@ -38,7 +38,14 @@
       if (pathname.includes('eyekart_grand_optical_homepage') || pathname.endsWith('/') || pathname.endsWith('index.html')) {
         bootstrapHomepage(DOMMap.homepage);
       } else if (pathname.includes('eyekart_optical_catalog_faceted_filters')) {
-        bootstrapCatalog(DOMMap.catalog);
+        if (global.CatalogService?.ready) {
+          void global.CatalogService.ready.then(() => {
+            global.EyeKartRouter?.bindLinks();
+            bootstrapCatalog(DOMMap.catalog);
+          });
+        } else {
+          bootstrapCatalog(DOMMap.catalog);
+        }
       } else if (pathname.includes('eyekart_3d_product_detail_studio')) {
         if (global.EyeKart3DStudio) global.EyeKart3DStudio.init();
       } else if (pathname.includes('eyekart_optical_catalog_quick_view_dimension_blueprint')) {
@@ -217,6 +224,34 @@
       }
     }
 
+    let searchTimer;
+    let searchController;
+    let searchMatches = null;
+    let resolvedQuery;
+    function fetchSearchResults() {
+      clearTimeout(searchTimer);
+      searchController?.abort();
+      if (!activeFilters.query) return;
+      const query = activeFilters.query;
+      searchTimer = setTimeout(async () => {
+        searchController = new AbortController();
+        try {
+          const params = new URLSearchParams({ search: query });
+          const response = await fetch('/api/products?' + params, {
+            signal: searchController.signal, credentials: 'same-origin', cache: 'no-store'
+          });
+          if (!response.ok) return;
+          const { data } = await response.json();
+          if (query !== activeFilters.query || !Array.isArray(data)) return;
+          searchMatches = new Set(data.map(frame => frame.sku));
+          resolvedQuery = query;
+          applyCatalogFilters();
+        } catch {
+          // The already rendered catalog still supports local search offline.
+        }
+      }, 180);
+    }
+
     // 2. Search Input Binding on Page
     const searchInputs = document.querySelectorAll('input[placeholder*="Search" i]');
     searchInputs.forEach(input => {
@@ -225,8 +260,11 @@
       input.addEventListener('input', (e) => {
         activeFilters.query = e.target.value.trim();
         applyCatalogFilters();
+        fetchSearchResults();
       });
     });
+
+    fetchSearchResults();
 
     // 3. Bridge Slider Filter
     if (bridgeSlider && !bridgeSlider.__eyekart_bound) {
@@ -475,7 +513,7 @@
                         frame.shape.toLowerCase().includes(q) ||
                         frame.material.toLowerCase().includes(q) ||
                         (frame.collection && frame.collection.toLowerCase().includes(q));
-          if (!match) visible = false;
+          if (!(resolvedQuery === activeFilters.query && searchMatches ? searchMatches.has(sku) : match)) visible = false;
         }
 
         // Category Filter

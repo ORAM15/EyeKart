@@ -45,3 +45,5 @@ At `a5ad758`, [GitHub CI passed](https://github.com/ORAM15/EyeKart/actions/runs/
 At `f63bf2a`, [GitHub Actions passed the stricter moderate-severity dependency gate](https://github.com/ORAM15/EyeKart/actions/runs/47058458063/job/144087662734). Chromium verified that the catalog card, product studio and lens configurator loaded database prices. The local integration suite subsequently passed 23 tests, including the live-mode prototype boundary.
 
 The demo runtime retries due notification outbox jobs every 30 seconds while the app is running. It uses the existing PostgreSQL lease and simulated providers. The service worker bypasses API writes, operations pages and admin assets. Cached storefront assets from PR #38 are replaced by the revised cache version.
+
+[CI passed at `2b16a88`](https://github.com/ORAM15/EyeKart/actions/runs/47058740545/job/144088586177), including all 23 regressions, the bundle check and the dependency gate. The next browser slice verified that a newly published owner-created frame appears in the storefront and can be found through the database search with its stored KSh price. The browser fixture was archived after the test.
