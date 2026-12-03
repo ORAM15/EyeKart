@@ -214,3 +214,50 @@ test('QA-07 owner-edited price reaches the frame CTA and cart', () => withPage(a
     assert.equal((await edit(original)).status(), 200);
   }
 }));
+
+async function signInStaff(page, email, password) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(new URL('/admin', base).href);
+  const login = page.locator('#login');
+  await login.locator('[name=email]').fill(email);
+  await login.locator('[name=password]').fill(password);
+  await login.locator('button[type=submit]').click();
+  await page.locator('#workspace').waitFor({ state: 'visible', timeout: 6000 });
+}
+
+test('QA-14 owner creates and publishes a frame using the admin UI', () => withPage(async page => {
+  await signInStaff(page, 'dev-admin@eyekart.test', process.env.QA_ADMIN_PASSWORD || 'EyeKartDevAdmin2026!');
+  await page.locator('#nav').getByText('Products', { exact: true }).click();
+  await page.getByRole('button', { name: 'New frame', exact: true }).click();
+  const dialog = page.locator('#editor');
+  const sku = 'AQA-' + Date.now();
+  for (const [name, value] of Object.entries({
+    sku, name: 'Synthetic QA Frame', shape: 'Round', material: 'Acetate',
+    dimensions: '50-20-140', basePrice: '15000'
+  })) await dialog.locator('[name=' + name + ']').fill(value);
+  await dialog.getByRole('button', { name: 'Create draft' }).click();
+  await dialog.waitFor({ state: 'hidden', timeout: 6000 });
+  assert.equal((await get('/api/products/' + sku)).status, 404);
+  const row = page.getByRole('row').filter({ hasText: sku });
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  await dialog.locator('[name=isActive]').selectOption('true');
+  await dialog.locator('[name=basePrice]').fill('15123.45');
+  await dialog.getByRole('button', { name: 'Save frame' }).click();
+  await dialog.waitFor({ state: 'hidden', timeout: 6000 });
+  const data = await (await get('/api/products/' + sku)).json();
+  assert.equal(data.data?.price, 15123.45);
+}));
+
+test('Clinical demonstration saves a synthetic examination revision from staff UI', () => withPage(async page => {
+  await signInStaff(page, 'dev-optom@eyekart.test', process.env.QA_OPTOMETRIST_PASSWORD || 'EyeKartDevOptom2026!');
+  await page.locator('#nav').getByText('Appointments', { exact: true }).click();
+  const open = page.getByRole('button', { name: 'Exam report', exact: true }).first();
+  await open.click({ timeout: 9000 });
+  const editor = page.locator('#editor');
+  const findings = 'Synthetic QA observation ' + Date.now();
+  await editor.locator('[name=findings]').fill(findings);
+  await editor.getByRole('button', { name: 'Save revision' }).click();
+  await editor.waitFor({ state: 'hidden', timeout: 6000 });
+  await open.click({ timeout: 9000 });
+  assert.equal(await editor.locator('[name=findings]').inputValue(), findings);
+}));
