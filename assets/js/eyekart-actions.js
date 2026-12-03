@@ -1151,18 +1151,9 @@
           : 'Card selected — pay by card at the clinic or at checkout.', 'payments');
         break;
       }
-      case 'pay-pending': {
-        var order = null;
-        if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
-        var oid = (order && (order.orderId || order.id)) || ('EK-PENDING-' + Date.now());
-        var div = doc.createElement('div');
-        div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
-        div.innerHTML = '<p><strong>Payment pending — no M-PESA push was sent.</strong></p>' +
-          '<p>Order ' + esc(oid) + ' is saved on this device. Pay at the clinic or via M-PESA Till 889211, then show this reference.</p>';
-        btn.parentNode.insertBefore(div, btn.nextSibling);
-        toast('Payment pending — order ' + oid + ' saved. No M-PESA push was sent.', 'payments');
+      case 'pay-pending':
+        nav('checkout');
         break;
-      }
       case 'download': {
         downloadText(btn, btn.getAttribute('data-ek-download') || 'file', ref);
         break;

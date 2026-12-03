@@ -299,6 +299,13 @@
       });
     }
 
+    async confirmDemoPayment(attemptId) {
+      return this._fetch('/api/payments/demo/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ attemptId })
+      });
+    }
+
     /* ==========================================================================
      * Phase 6.3: Optical & Clinical Prescriptions / Review Methods
      * ========================================================================== */
