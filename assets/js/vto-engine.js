@@ -23,8 +23,9 @@
       this.isBareFaceActive = false;
       this.isAntiReflect = true;
       this.faceLandmarker = null;
-      this.isModelLoaded = false;
-      this.modelLoading = false;
+      this.modelLoad = null;
+      this.trackingUnavailable = false;
+      this.cameraRequest = 0;
       // PD measurement state (PD calibration page only)
       this._pdMeasuring = false;
       this._pdStream = null;
@@ -126,28 +127,8 @@
       // Sync initial right-hand product panel to match selected SKU
       this._updateProductPanel(this.activeSku);
 
-      // Sync the honest status UI (camera off / sample PD) before the
-      // camera request below resolves — the page must never show a live or
-      // calibrated claim before anything is actually live or measured.
+      // Leave the sample preview in place until a visitor chooses camera or photo.
       this._updateStatusUI();
-
-      // 4. Start Camera feed immediately — ONLY when this page actually
-      // has a camera viewport stage/video element. The mobile, split-A/B
-      // and PD pages have no viewport: requesting a camera there would
-      // prompt for permission and hold a stream nobody can see.
-      // (EyeKart click audit 2026-12-01, §3 engine finding 1.)
-      const hasViewport = !!document.querySelector(DOM.viewportStage || '#vtoViewportStage');
-      this._hasViewport = hasViewport;
-      if (hasViewport) {
-        this.startCamera();
-      } else {
-        this.cameraStatus = 'IDLE';
-      }
-
-      // 5. Lazy-load MediaPipe Face Landmarker runtime in background
-      this._initMediaPipe().catch(err => {
-        console.warn('[EyeKart VTO] MediaPipe initialization error:', err);
-      });
 
       // Cleanup listener on page unload
       if (typeof window !== 'undefined') {
@@ -220,10 +201,21 @@
     }
 
     async _initMediaPipe() {
-      if (this.isModelLoaded) return;
-      if (this.modelLoading) return;
-      this.modelLoading = true;
+      if (this.faceLandmarker) return;
+      if (!this.modelLoad) {
+        this.trackingUnavailable = false;
+        this.modelLoad = this._loadMediaPipe().catch(error => {
+          this.trackingUnavailable = true;
+          throw error;
+        }).finally(() => {
+          this.modelLoad = null;
+          this._updateStatusUI();
+        });
+      }
+      return this.modelLoad;
+    }
 
+    async _loadMediaPipe() {
       // Lazy-load MediaPipe Vision bundle script
       if (!global.Vision) {
         await new Promise((resolve, reject) => {
@@ -267,13 +259,12 @@
         });
       }
 
-      this.isModelLoaded = true;
-      this.modelLoading = false;
       this.classification = 'REAL VTO — MEDIAPIPE FACE TRACKING READY';
       console.info('[EyeKart VTO] MediaPipe Face Landmarker initialized successfully (478-point 3D mesh).');
     }
 
     async startCamera() {
+      if (!this.videoEl || this.cameraStatus === 'STARTING') return;
       // If already active with live tracks, do not restart
       if (this.stream && this.stream.getVideoTracks().some(t => t.readyState === 'live')) {
         this.isCameraActive = true;
@@ -282,6 +273,8 @@
       }
       const arModelFace = document.getElementById('arModelFace');
       this.cameraStatus = 'STARTING';
+      const request = ++this.cameraRequest;
+      this._updateStatusUI();
 
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -298,7 +291,12 @@
             }
           });
         } catch (constraintErr) {
+          if (constraintErr.name !== 'OverconstrainedError' || request !== this.cameraRequest) throw constraintErr;
           stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
+        if (request !== this.cameraRequest) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
         }
         this.stream = stream;
 
@@ -309,23 +307,28 @@
           } catch (playErr) {
             // Autoplay policy: video will stream muted
           }
+          if (request !== this.cameraRequest) return;
           this.videoEl.classList.remove('hidden');
           if (arModelFace) arModelFace.classList.add('hidden');
           this.isCameraActive = true;
           this.cameraStatus = 'ACTIVE';
           this.cameraUnavailable = false;
-          this.classification = 'PASS — PHASE 4.2 REAL VTO COMPLETE';
+          this.classification = 'CAMERA ACTIVE';
           this._updateStatusUI();
         }
 
         if (global.EyeKartStore) {
-          global.EyeKartStore.showToast('Live camera on — the frame follows your face.', 'videocam');
+          global.EyeKartStore.showToast('Live camera on.', 'videocam');
         }
 
-        // Start real-time tracking animation loop
+        // Camera access and model download both follow the user's action.
+        this._initMediaPipe().catch(err => {
+          console.warn('[EyeKart VTO] MediaPipe initialization error:', err);
+        });
         this._startRenderLoop();
 
       } catch (err) {
+        if (request !== this.cameraRequest) return;
         console.info('[EyeKart VTO] Camera access denied or unavailable; showing the sample portrait fallback.', err.name || err.message);
         this.cameraStatus = 'DENIED';
         this.cameraUnavailable = true;
@@ -374,6 +377,7 @@
     // Stop the live camera and return to the portrait (sample or uploaded
     // photo). The stream tracks are released so the camera light goes out.
     stopCamera() {
+      this.cameraRequest++;
       if (this.stream) {
         try { this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
         this.stream = null;
@@ -383,7 +387,10 @@
       this.latestLandmarks = null;
       this.smoothed.initialized = false;
       this.trackingState = 'IDLE';
-      if (this.videoEl) this.videoEl.classList.add('hidden');
+      if (this.videoEl) {
+        this.videoEl.srcObject = null;
+        this.videoEl.classList.add('hidden');
+      }
       const arModelFace = document.getElementById('arModelFace');
       if (arModelFace) arModelFace.classList.remove('hidden');
       this._updateStatusUI();
@@ -401,6 +408,7 @@
       const self = this;
       const reader = new FileReader();
       reader.onload = function (ev) {
+        self.cameraRequest++;
         if (self.stream) {
           try { self.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
           self.stream = null;
@@ -419,6 +427,9 @@
           arModelFace.src = ev.target.result;
         }
         self._updateStatusUI();
+        self._initMediaPipe().catch(err => {
+          console.warn('[EyeKart VTO] MediaPipe initialization error:', err);
+        });
         self._startRenderLoop();
       };
       reader.onerror = function () {
@@ -472,7 +483,9 @@
       const fit = document.getElementById('vtoFitStatus');
       if (fit) {
         fit.textContent = live
-          ? (face ? 'Face detected — the frame is placed on your live camera feed.' : 'Camera is live — move your face into the frame.')
+          ? (this.trackingUnavailable ? 'Camera is live, but face tracking did not load.'
+            : this.faceLandmarker ? (face ? 'Face detected — the frame is placed on your live camera feed.' : 'Camera is live — move your face into the frame.')
+            : 'Camera is live — loading face tracking…')
           : (photo
             ? (face ? 'Face detected — the frame is placed on your photo.' : 'Photo loaded — no face detected in this photo.')
             : 'Start the camera or upload a photo — the frame will be placed on your face so you can check the fit.');
@@ -480,10 +493,15 @@
       const faceCell = document.getElementById('vtoFaceCell');
       if (faceCell) faceCell.textContent = face ? 'Detected' : 'Not detected';
 
+      const starting = this.cameraStatus === 'STARTING';
+      for (const id of ['vtoStartCamera', 'vtoStartCameraDock']) {
+        const button = document.getElementById(id);
+        if (button) button.disabled = starting;
+      }
       const vpStatus = document.getElementById('vtoViewportStatus');
       if (vpStatus) {
-        vpStatus.textContent = this.cameraUnavailable
-          ? 'Camera unavailable — upload a photo to try on.'
+        vpStatus.textContent = starting ? 'Starting the camera…'
+          : this.cameraUnavailable ? 'Camera unavailable — upload a photo to try on.'
           : 'Camera off — start the camera or upload a photo to try on.';
       }
       const overlay = document.getElementById('vtoCameraOffOverlay');
@@ -940,10 +958,7 @@
         });
       }
 
-      // Start / stop camera and photo-upload controls. The page requests
-      // the camera on load (init → startCamera); these buttons let the
-      // user retry after a denial, stop the camera, or upload a photo
-      // instead — so the page is usable even where there is no camera.
+      // Camera and local photo access are initiated by these controls.
       const startBtn = document.getElementById('vtoStartCamera');
       if (startBtn && !startBtn.__eyekart_bound) {
         startBtn.__eyekart_bound = true;
@@ -1401,13 +1416,6 @@
         setText('pdScanStatusTitle', 'Measuring your PD…');
         setText('pdScanStatusText', 'Starting the camera — look straight at the camera and hold still.');
         await this._initMediaPipe();
-        // _initMediaPipe() returns at once if a load is already in
-        // progress (started by init()); wait for that load to finish.
-        let waitedMs = 0;
-        while (!this.faceLandmarker && this.modelLoading && waitedMs < 20000) {
-          await new Promise(r => setTimeout(r, 250));
-          waitedMs += 250;
-        }
         if (!this.faceLandmarker) throw new Error('Face landmark model did not load');
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           throw new Error('Camera is not available in this browser');
@@ -1534,6 +1542,8 @@
     }
 
     cleanup() {
+      this.cameraRequest++;
+      this._stopPdStream();
       console.info('[EyeKart VTO] Teardown & Privacy Cleanup: releasing camera tracks and inference resources...');
       if (this.animFrameId) {
         cancelAnimationFrame(this.animFrameId);
