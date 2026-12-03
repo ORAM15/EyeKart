@@ -167,15 +167,11 @@ function buildApp(opts = {}) {
 
   // 2. CORS Plugin with Strict Origin Validation
   app.register(cors, {
-    origin: (origin, cb) => {
-      // Allow non-browser requests (same-origin, curl, server-to-server)
-      if (!origin) return cb(null, true);
-
+    delegator: (request, callback) => {
+      const origin = request.headers.origin;
       const allowed = config.cors?.origin || [];
-      if (allowed.includes(origin) || allowed.includes('*')) {
-        return cb(null, true);
-      }
-      return cb(new Error(`Origin '${origin}' not permitted by EyeKart CORS policy.`), false);
+      const sameOrigin = origin === `${request.protocol}://${request.host}`;
+      callback(null, { origin: Boolean(origin) && (sameOrigin || allowed.includes(origin) || allowed.includes('*')) });
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -326,13 +322,16 @@ function buildApp(opts = {}) {
 
   app.get('/sw.js', async (request, reply) => reply.type('application/javascript').sendFile('sw.js', projectRoot));
 
+  const missingPage = 'stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html';
+  app.get('/Stitch/' + missingPage, async (request, reply) => reply.code(404).sendFile(missingPage, stitchDir));
+
   app.setNotFoundHandler((request, reply) => {
     const pathname = request.url.split('?')[0];
     const acceptsHtml = request.headers.accept?.includes('text/html') || request.headers.accept === undefined;
     if (['GET', 'HEAD'].includes(request.method) && acceptsHtml
       && !/^\/(?:api|assets)(?:\/|$)/.test(pathname)
       && (!/\.[a-z\d]+$/i.test(pathname) || pathname.endsWith('.html'))) {
-      return reply.code(404).sendFile('stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html', stitchDir);
+      return reply.code(404).sendFile(missingPage, stitchDir);
     }
     return reply.code(404).send({ error: 'Not Found' });
   });

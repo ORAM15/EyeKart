@@ -332,6 +332,9 @@ test('Fastify serves storefront discovery files and returns a branded navigation
   const missing = await app.inject({ url: '/missing-page', headers: { accept: 'text/html' } });
   assert.equal(missing.statusCode, 404);
   assert.match(missing.body, /EyeKart/);
+  const routeTarget = await app.inject('/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html?from=missing');
+  assert.equal(routeTarget.statusCode, 404);
+  assert.match(routeTarget.body, /mailto:Eyekarthealthcare@gmail.com/);
   const api = await app.inject('/api/missing');
   assert.equal(api.statusCode, 404);
   assert.equal(api.json().error, 'Not Found');
@@ -515,4 +518,14 @@ test('only owners can edit lens prices and checkout reads the changed database r
       index: '1.56', coatings: ['Anti-Glare AR', 'Anti-Glare AR'], prescriptionMode: 'no_rx', lensPrice: 0 } }] } });
   assert.equal(quote.statusCode, 201, quote.body);
   assert.equal(quote.json().quote.items[0].lensPrice, 5645.67);
+});
+
+test('the VTO model loader can fetch same-origin assets on a nondefault loopback port', async () => {
+  const testOrigin = 'http://127.0.0.1:3015';
+  const path = '/assets/models/ek902.glb';
+  const local = await app.inject({ url: path, headers: { host: '127.0.0.1:3015', origin: testOrigin } });
+  assert.equal(local.statusCode, 200);
+  assert.equal(local.headers['access-control-allow-origin'], testOrigin);
+  const external = await app.inject({ url: path, headers: { host: '127.0.0.1:3015', origin: 'https://other.example' } });
+  assert.equal(external.headers['access-control-allow-origin'], undefined);
 });

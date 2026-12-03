@@ -12,7 +12,7 @@ Evidence below is local unless linked to CI.
 | QA-04 | Codex | Verified locally | Production TLS and live configuration tests reject simulator fallback. |
 | QA-05 | Codex / Muse | Verified locally | `be5a75a` checkout submits authenticated server quote, order and simulator requests. Chromium verified authoritative KES quote, persisted order and simulation on port 3000. Offline submission left history unchanged, and reconnection allowed checkout. |
 | QA-06 | Codex / Muse | Verified locally | `a97f800`, `7e85729`: Chromium uploaded a synthetic document and verified its pending review, plus a PostgreSQL test checked concurrent retries reuse the same review. |
-| QA-07 | Codex / Muse | Partial | Checkout, managed catalog and online storefront cards use authoritative DB prices. Static marketing copy and offline snapshots still need audit. |
+| QA-07 | Codex / Muse | Partial | Checkout, managed catalog and online storefront cards use authoritative DB prices. Chromium also verified an owner price edit reaches the product studio purchase button and cart. Static marketing copy and offline snapshots still need audit. |
 | QA-08 | Codex | Verified locally | Repeat seed preserves edits. Regression suite uses isolated disposable DB. |
 | QA-09 | Codex / Muse | Verified locally | `a5ad758`: authenticated account history and slot booking were independently verified through Chromium against integration. |
 | QA-10 | Codex | Verified locally | Production insecure TLS rejected by startup regression. |
@@ -20,7 +20,9 @@ Evidence below is local unless linked to CI.
 | QA-12 | Codex / Muse | Partial | Backend creates neutral live fulfillment descriptions and migration 010 removes legacy placeholder defaults. `35be113` reads authenticated tracking records at both storefront tracking routes. The Chromium result contained no invented telemetry. |
 | QA-13 | Codex | Verified locally | `dc56499` text search, filters, pagination and contextual facets. See [catalog search contract](CATALOG-SEARCH.md). |
 | QA-14 | Codex | Verified locally | Tested admin creation, publish, pricing and variant operations. Prior Chromium checks remain recorded in STATUS. |
-| QA-15–17 | Independent QA / Muse | Awaiting defect definitions | No descriptions supplied for these IDs. Static discovery and HTML 404 integration tests are recorded separately. |
+| QA-15 | Codex / Muse | Same-origin serving verified | The VTO model route returns correct same-origin CORS headers on a nondefault port and omits headers for a foreign origin. Camera consent is tracked in the [independent register](QA_REGISTER.md). |
+| QA-16 | Codex / Muse | In integration | Six mobile storefront views are covered by shared keyboard and axe checks. |
+| QA-17 | Codex / Muse | In progress | The opening film now plays on request and the hero image receives early fetch priority. Mobile performance thresholds require browser measurement. |
 | QA-18 | Codex | Verified locally | `67bafb3` upgrades the Fastify static plugin and audited server lockfile reports zero vulnerabilities. |
 | QA-19 | Codex | In review | `b28656a` passes 19 local tests. Observe GitHub Actions on the exact submitted revision. |
 | C01-MFA | Codex | Verified locally | `b28656a` live staff gate, encrypted TOTP credentials, replay prevention, recovery codes and session revocation. Provision via `node server/scripts/provision-staff-mfa.js <staff-email>` in a private interactive terminal. In live mode supply a dedicated 32-byte hex `STAFF_MFA_KEY`. |
@@ -49,3 +51,5 @@ The demo runtime retries due notification outbox jobs every 30 seconds while the
 [CI passed at `2b16a88`](https://github.com/ORAM15/EyeKart/actions/runs/47058740545/job/144088586177), including all 23 regressions, the bundle check and the dependency gate. The next browser slice verified that a newly published owner-created frame appears in the storefront and can be found through the database search with its stored KSh price. The browser fixture was archived after the test.
 
 QA-07 lens extension. Migration 011 makes lens type, index and coating charges owner-editable through Products → Lens prices. Chromium verified that a real admin form edit reached the configurator and the checkout quote. The edited demo rate was restored afterward. The 24-test PostgreSQL suite also verified authorization, live price calculation and duplicate-coating handling.
+
+Muse navigation from [PR #42](https://github.com/ORAM15/EyeKart/pull/42) was reconciled with the existing authenticated commerce and clinical views. The [independent QA register](QA_REGISTER.md) and browser harnesses came from [PR #41](https://github.com/ORAM15/EyeKart/pull/41). Chromium verified the branded fallback returns HTTP 404, uses the approved email contact, and reflects the edited price on the product studio purchase button. All 25 Fastify/PostgreSQL tests passed against the isolated wave database. [CI passed at `e6d7c6e`](https://github.com/ORAM15/EyeKart/actions/runs/47063832014/job/144105639712).

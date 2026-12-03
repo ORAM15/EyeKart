@@ -196,13 +196,18 @@
   /* ---------------- location menu ---------------- */
 
   var locMenu = null;
+  var locMenuBtn = null;
   function closeLocMenu() {
     if (locMenu && locMenu.parentNode) locMenu.parentNode.removeChild(locMenu);
     locMenu = null;
+    // F02: keep the location button's expanded state honest.
+    if (locMenuBtn) { locMenuBtn.setAttribute('aria-expanded', 'false'); locMenuBtn = null; }
   }
 
   function openLocMenu(btn) {
     closeLocMenu();
+    locMenuBtn = btn;
+    btn.setAttribute('aria-expanded', 'true');
     locMenu = doc.createElement('div');
     locMenu.className = 'bg-optical-white text-on-surface rounded-xl shadow-xl border border-outline-variant/30 py-2 z-[10000]';
     locMenu.style.cssText = 'position:fixed;min-width:230px;';
@@ -454,7 +459,10 @@
     if (l.indexOf('browline') !== -1) return 'browline';
     if (l.indexOf('cat') !== -1) return 'cat-eye';
     if (l.indexOf('geometric') !== -1 || l.indexOf('hex') !== -1) return 'octagonal';
-    if (l.indexOf('architectural') !== -1) return null;
+    // F02: "Architectural Round" is the round shape (EK-902, EK-102,
+    // EK-001 are all shape: round in catalog-data.js); previously this
+    // returned null and the pill showed all frames.
+    if (l.indexOf('architectural') !== -1 || l.indexOf('round') !== -1) return 'round';
     return null;
   }
 
@@ -652,6 +660,9 @@
         else if (chip.indexOf('tr90') !== -1 || chip.indexOf('polymer') !== -1) { done = uncheckByKeyword('tr90') || uncheckByKeyword('polymer'); }
         else if (chip.indexOf('wire') !== -1 || chip.indexOf('alloy') !== -1) { done = uncheckByKeyword('stainless') || uncheckByKeyword('alloy') || uncheckByKeyword('wire'); }
         else if (chip.indexOf('horn') !== -1) { done = uncheckByKeyword('horn'); }
+        else if (chip.indexOf('nairobi edit') !== -1) {
+          if (bridge2) { bridge2.setCollection([]); done = true; }
+        }
         else if (chip.indexOf('prescription') !== -1) { done = uncheckByKeyword('prescription'); }
         else if (chip.indexOf('sunglasses') !== -1) { done = uncheckByKeyword('equatorial sun'); }
         else if (chip.indexOf('screen glasses') !== -1) { done = uncheckByKeyword('blue defend'); }

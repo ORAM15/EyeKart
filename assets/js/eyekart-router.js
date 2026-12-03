@@ -8,15 +8,35 @@
 
   const RouteMap = {
     'home': 'eyekart_grand_optical_homepage',
-    'eyeglasses': 'eyekart_optical_catalog_faceted_filters',
-    'eyeglasses-collection': 'eyekart_optical_catalog_faceted_filters',
+    // F02: "Eyeglasses" means the eyeglasses category (10 frames), not the
+    // whole 13-frame catalog. Links that mean "the full catalog / back to
+    // the catalog" use the plain 'catalog' key instead.
+    'eyeglasses': 'eyekart_optical_catalog_faceted_filters?cat=eyeglasses',
+    'eyeglasses-collection': 'eyekart_optical_catalog_faceted_filters?cat=eyeglasses',
     'catalog': 'eyekart_optical_catalog_faceted_filters',
     'sunglasses': 'eyekart_optical_catalog_faceted_filters?cat=sunglasses',
     'sunglasses-collection': 'eyekart_optical_catalog_faceted_filters?cat=sunglasses',
     'screen-glasses': 'eyekart_optical_catalog_faceted_filters?cat=screen',
-    'kids-teens': 'eyekart_optical_catalog_faceted_filters?cat=kids',
-    'kids-teens-optics': 'eyekart_optical_catalog_faceted_filters?cat=kids',
-    'contact-lenses': 'eyekart_optical_catalog_faceted_filters?cat=contacts',
+    // F02: every shop-by link in the header mega-menu resolves to a real
+    // filter over actual stock (assets/js/catalog-data.js, 13 SKUs).
+    // Gender: men/women/unisex all have stock (unisex frames also match
+    // the men/women filters, as the catalog's gender rule intends).
+    'gender-men': 'eyekart_optical_catalog_faceted_filters?gender=men',
+    'gender-women': 'eyekart_optical_catalog_faceted_filters?gender=women',
+    'gender-unisex': 'eyekart_optical_catalog_faceted_filters?gender=unisex',
+    // Shape: every shape below has at least one SKU in the catalog.
+    'shape-aviator': 'eyekart_optical_catalog_faceted_filters?shape=aviator',
+    'shape-octagonal': 'eyekart_optical_catalog_faceted_filters?shape=octagonal',
+    'shape-cat-eye': 'eyekart_optical_catalog_faceted_filters?shape=cat-eye',
+    'shape-round': 'eyekart_optical_catalog_faceted_filters?shape=round',
+    'shape-rectangle': 'eyekart_optical_catalog_faceted_filters?shape=rectangle',
+    // Material (substring match on the catalog material text).
+    'material-acetate': 'eyekart_optical_catalog_faceted_filters?material=acetate',
+    'material-tr90': 'eyekart_optical_catalog_faceted_filters?material=tr90',
+    'material-horn': 'eyekart_optical_catalog_faceted_filters?material=horn',
+    // Sunglasses are all aviators (EK-915, EK-522), so the Safari Aviator
+    // menu item filters to exactly those two.
+    'sunglasses-aviator': 'eyekart_optical_catalog_faceted_filters?cat=sunglasses&shape=aviator',
     'premium-atelier': 'eyekart_optical_catalog_faceted_filters?material=titanium',
     'nairobi-edit': 'eyekart_optical_catalog_faceted_filters?coll=nairobi',
     'product-details': 'eyekart_3d_product_detail_studio',

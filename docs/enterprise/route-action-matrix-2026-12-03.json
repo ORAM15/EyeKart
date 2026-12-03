@@ -1,0 +1,158 @@
+{
+  "generated": "2026-12-03",
+  "base": "eddb1b2 + Wave 2 slices 1-2 (uncommitted)",
+  "pages": {
+    "eyekart_3d_product_detail_studio": {
+      "route": "eyekart_3d_product_detail_studio",
+      "clickables": 92,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_catalog_collection_live_try_on_studio_active_mode": {
+      "route": "eyekart_catalog_collection_live_try_on_studio_active_mode",
+      "clickables": 80,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_claim_approved_electronic_pre_auth_letter_modal": {
+      "route": "eyekart_claim_approved_electronic_pre_auth_letter_modal",
+      "clickables": 34,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_clinic_appointment_28_point_eye_exam_booking": {
+      "route": "eyekart_clinic_appointment_28_point_eye_exam_booking",
+      "clickables": 74,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_clinical_examination_report_precision_diopter_summary": {
+      "route": "eyekart_clinical_examination_report_precision_diopter_summary",
+      "clickables": 37,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_corporate_optical_insurance_claim_pre_authorization": {
+      "route": "eyekart_corporate_optical_insurance_claim_pre_authorization",
+      "clickables": 40,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_customer_account_orders_prescriptions_management": {
+      "route": "eyekart_customer_account_orders_prescriptions_management",
+      "clickables": 48,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_desktop_m_pesa_express_checkout": {
+      "route": "eyekart_desktop_m_pesa_express_checkout",
+      "clickables": 35,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_grand_optical_homepage": {
+      "route": "eyekart_grand_optical_homepage",
+      "clickables": 151,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_integrated_spatial_optical_master_experience": {
+      "route": "eyekart_integrated_spatial_optical_master_experience",
+      "clickables": 124,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate": {
+      "route": "eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate",
+      "clickables": 35,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_live_camera_virtual_try_on_vto_studio": {
+      "route": "eyekart_live_camera_virtual_try_on_vto_studio",
+      "clickables": 88,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_m_pesa_payment_verified_live_courier_dispatch": {
+      "route": "eyekart_m_pesa_payment_verified_live_courier_dispatch",
+      "clickables": 36,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_mobile_m_pesa_stk_push_checkout": {
+      "route": "eyekart_mobile_m_pesa_stk_push_checkout",
+      "clickables": 9,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_mobile_split_screen_vto_comparison": {
+      "route": "eyekart_mobile_split_screen_vto_comparison",
+      "clickables": 23,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_optical_catalog_faceted_filters": {
+      "route": "eyekart_optical_catalog_faceted_filters",
+      "clickables": 171,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_optical_catalog_quick_view_dimension_blueprint": {
+      "route": "eyekart_optical_catalog_quick_view_dimension_blueprint",
+      "clickables": 79,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio": {
+      "route": "eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio",
+      "clickables": 81,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_order_confirmation_live_nairobi_courier_tracking": {
+      "route": "eyekart_order_confirmation_live_nairobi_courier_tracking",
+      "clickables": 32,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_page_not_found": {
+      "route": "eyekart_page_not_found",
+      "clickables": 7,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_precision_lens_configurator": {
+      "route": "eyekart_precision_lens_configurator",
+      "clickables": 94,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_split_screen_comparison_vto_frame_a_vs_frame_b": {
+      "route": "eyekart_split_screen_comparison_vto_frame_a_vs_frame_b",
+      "clickables": 86,
+      "issues": [],
+      "status": "ok"
+    },
+    "eyekart_vto_calibration_pd_biometric_scanner": {
+      "route": "eyekart_vto_calibration_pd_biometric_scanner",
+      "clickables": 71,
+      "issues": [],
+      "status": "ok"
+    }
+  },
+  "totals": {
+    "pages": 23,
+    "clickablesStatic": 1527,
+    "issues": 0,
+    "audit77": "re-verified in Section 2 (see test output)"
+  },
+  "notes": [
+    "Static crawl counts markup clickables only; JS-injected clickables (27 in the original audit) are exercised by the behavioural suites.",
+    "A03r fix (2026-12-03): catalog pagination gained a direct page-3 button (one line, same pattern as buttons 1-2). The 13-card catalog has 3 pages at PAGE_SIZE=6; before this, the 13th card (EK-902) was reachable only via next/next. Verified: click 3 -> \"Showing 13 of 13\", 1 card.",
+    "Known pre-existing behaviour (NOT a regression): the product studio requests ek902.glb twice (HEAD existence check + GLTFLoader GET) and the second request is aborted (net::ERR_ABORTED) while the first returns 200 and the model mounts. Identical traffic on origin/main (:3001). The Playwright crawl treats a lone ERR_ABORTED as pass when the same URL also returned 200 in the session. Candidate follow-up for F04/H01: single-load the GLB.",
+    "Known open notes (NOT regressions — already in the audit as works-but-misleading): 3D studio \"Express M-PESA 1-Tap Checkout (KSh 14,800)\" label overpromises vs the honest pending handler; quick-view thumbnails keep data-img=\"placeholder\" (angle label + CAD HUD change, main image does not swap); split-AB / mobile frame swaps show a product photo in the Frame B panel, not a model wearing the frame; header \"3D Try-On Studio\" naming where the overlay is a 2D canvas drawing.",
+    "Pages with no footer legal links (minimal chrome, same as at audit time): mobile checkout, mobile split VTO, 404 page.",
+    "Footer \"Subscribe\" opens the WhatsApp handoff (labelled \"Get updates on WhatsApp\" on account/checkout pages); the email input is now included in the WhatsApp message when typed."
+  ]
+}

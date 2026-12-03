@@ -545,27 +545,13 @@
     rafId = global.requestAnimationFrame(tick);
   }
 
-  // Entry: reduced motion skips the film entirely. Otherwise the
-  // overlay mounts synchronously the moment this script runs — this
-  // tag sits at the end of <body>, so document.body already exists
-  // and the black screen is up before first paint of the page below.
-  // (The DOMContentLoaded fallback only covers a script tag moved
-  // into <head>; it never waits for the window 'load' event.)
-  if (REDUCED) { setState('skipped-reduced-motion'); return; }
-  var started = false;
-  function startOnce() {
-    if (started) return;
-    started = true;
+  // Keep the cinema overlay and model downloads off the initial page load.
+  // The hero remains available while the visitor decides whether to play.
+  var trigger = global.document.querySelector('[data-eyekart-film-play]');
+  if (!trigger) return;
+  trigger.hidden = false;
+  trigger.addEventListener('click', function () {
+    trigger.disabled = true;
     start();
-  }
-  if (global.document.body) {
-    startOnce();
-  } else if (global.document.readyState === 'loading') {
-    global.document.addEventListener('DOMContentLoaded', function onDom() {
-      global.document.removeEventListener('DOMContentLoaded', onDom);
-      startOnce();
-    });
-  } else {
-    startOnce();
-  }
+  }, { once: true });
 })(typeof window !== 'undefined' ? window : this);

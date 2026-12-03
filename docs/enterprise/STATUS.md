@@ -44,3 +44,5 @@ The seed creates demo data only in the explicit demo configuration and preserves
 - No paid services, external notifications, live payments, production database writes or deployment actions. All code changes remain in the isolated local branch for owner review.
 
 Storefront baseline and prior evidence are preserved in [STOREFRONT-BASELINE.md](STOREFRONT-BASELINE.md). PR #38 is included in the integration branch.
+
+Muse Wave 2 details are in [STOREFRONT-WAVE2.md](STOREFRONT-WAVE2.md).
