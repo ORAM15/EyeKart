@@ -1,11 +1,17 @@
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const { mkdtempSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+
+const uploadDir = mkdtempSync(join(tmpdir(), 'eyekart-test-upload-'));
 
 process.env.NODE_ENV = 'test';
 process.env.EYEKART_MODE = 'demo';
 process.env.MPESA_ENVIRONMENT = 'DISABLED';
-process.env.STORAGE_PROVIDER = 'DISABLED';
+process.env.STORAGE_PROVIDER = 'LOCAL';
+process.env.STORAGE_UPLOAD_DIR = uploadDir;
 process.env.DB_SSL = 'false';
 
 const { runMigrations, dropAllTables } = require('../src/db/schema');
@@ -24,6 +30,7 @@ before(async () => {
 after(async () => {
   await app?.close();
   await closePool();
+  rmSync(uploadDir, { recursive: true, force: true });
 });
 
 test('fresh install exposes a healthy demo and real catalog', async () => {
@@ -454,4 +461,25 @@ test('concurrent checkouts reserve mixed SKUs in the same order', { timeout: 100
     WHERE order_id = ANY($1::uuid[]) AND status = 'RESERVED' GROUP BY sku ORDER BY sku
   `, [orderIds]);
   assert.deepEqual(rows, frames.map(({ sku }) => ({ sku, qty: 2 })));
+});
+
+test('synthetic prescription upload persists and concurrent review retries reuse the request', async () => {
+  const headers = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const sample = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jElkAAAAASUVORK5CYII=';
+  const intent = await app.inject({ method: 'POST', url: '/api/storage/upload-intent', headers,
+    payload: { purpose: 'PRESCRIPTION', fileName: 'synthetic.png', mimeType: 'image/png', fileSize: Buffer.from(sample, 'base64').length } });
+  assert.equal(intent.statusCode, 200, intent.body);
+  const upload = await app.inject({ method: 'POST', url: '/api/storage/confirm-upload', headers,
+    payload: { uploadToken: intent.json().intent.uploadToken, fileContentBase64: sample } });
+  assert.equal(upload.statusCode, 201, upload.body);
+  const documentId = upload.json().document.id;
+  const results = await Promise.all([1, 2].map(() => app.inject({
+    method: 'POST', url: '/api/prescriptions', headers,
+    payload: { documentId, prescriptionMode: 'UPLOAD', source: 'CUSTOMER_UPLOAD', autoSubmit: true }
+  })));
+  for (const result of results) assert.equal(result.statusCode, 201, result.body);
+  const [first, second] = results.map(result => result.json().prescription);
+  assert.equal(first.id, second.id);
+  assert.equal(first.status, 'PENDING_OPTOMETRIST_REVIEW');
+  assert.equal(first.currentRevision.revision_number, 1);
 });
