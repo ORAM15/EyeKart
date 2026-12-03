@@ -41,3 +41,10 @@ To review a standalone storefront branch before integration, serve that checkout
 QA_STOREFRONT_ORIGIN=http://127.0.0.1:3330 NODE_PATH=/path/to/qa-tools/node_modules \
   node --test tests/qa/navigation.test.cjs
 ```
+
+To exercise the enabled upload workflow, start a separate fresh demo instance with `STORAGE_PROVIDER=LOCAL` and a disposable `STORAGE_UPLOAD_DIR`. Select just that test, since the normal suite expects storage to be disabled.
+
+```sh
+QA_ENABLED_STORAGE=1 QA_ORIGIN=http://127.0.0.1:3331 NODE_PATH=/path/to/qa-tools/node_modules \
+  node --test --test-name-pattern='enabled local storage' tests/qa/browser.test.cjs
+```
