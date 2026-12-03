@@ -1,18 +1,37 @@
-/* EyeKart service worker (F07a) — PWA foundations.
+/* EyeKart service worker (F07a foundations, QA3 cache audit) — PWA.
  *
- * Caches ONLY public assets and catalog snapshots. It NEVER caches:
+ * Caches ONLY public assets. It NEVER caches:
  *  - /api/* requests (server state, auth, payments)
  *  - protected pages: account, checkout, order confirmation, courier
  *    dispatch, clinical report, insurance, claim letter, tax invoice
  *    (these carry user/clinical/transaction state and are robots=noindex)
  * Caches are versioned; old versions are deleted on activate.
- * Offline: page navigations fall back to the cached homepage (read-only
- * browsing). Checkout stays online-only — the checkout flow itself
- * refuses to start while offline (see mpesa-service.js).
+ * Offline: page navigations fall back to the cached page, then homepage
+ * (read-only browsing). Checkout stays online-only — the checkout flow
+ * itself refuses to start while offline (see mpesa-service.js).
  * Logout: post { type: 'PURGE' } to this worker to delete all EyeKart
  * caches (wired in eyekart-theme.js as window.EyeKartPWA.purgeCaches()).
+ *
+ * QA3 AUDIT (2026-12-03): supported offline pages are the 4 precached in
+ * PRECACHE_PAGES (homepage, catalog, product detail, VTO studio). The
+ * other 9 public pages are runtime-cached only after an online visit and
+ * fall back to the cached homepage when offline. The install precache now
+ * covers EVERY local URL those 4 pages request on load, measured with a
+ * real browser (Playwright probe qa3-probe-{home,catalog,product,vto}.json:
+ * online request logs, cross-checked against the pages' static src/href
+ * refs and the JS files they load): 57 assets + 4 pages = 61 URLs.
+ * F07a precached only 13 assets — the other 44 were served offline only
+ * by luck of runtime caching (assets fetched after the worker activated)
+ * and would 404 on a cold offline load in a real browser. NOTE on the
+ * VM harness: Playwright context.setOffline(true) does NOT stop this
+ * worker's own fetch() from reaching the network (proved: a never-cached
+ * asset returned 200 and a nonexistent one 404 while "offline"), so an
+ * offline reload passing in this VM does NOT prove the precache is
+ * complete — the proof is the Cache Storage contents vs the audited list
+ * (see test-enterprise-qa3.js). MediaPipe (~16 MB) is precached
+ * best-effort: a failed fetch must not block activation of the rest.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -49,21 +68,89 @@ const PROTECTED_SEGMENTS = [
   'eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate'
 ];
 
-// Static assets + catalog snapshot precached on install (public only).
+// Static assets precached on install (public only). QA3: the full audited
+// load-time set for the 4 supported offline pages — 38 entries (~0.9 MB):
+// every CSS + JS the pages reference, the logo/hero images, the manifest +
+// icons, and /favicon.ico (linked on every page; the fetch handler only
+// caches /assets/, so the root favicon would otherwise never be cached).
 const PRECACHE_STATIC = [
+  // CSS (all 5 stylesheets the 4 pages load).
   '/assets/css/eyekart-dark.css',
+  '/assets/css/eyekart-design-system.css',
+  '/assets/css/eyekart-editorial.css',
+  '/assets/css/eyekart-flow.css',
+  '/assets/css/eyekart-premium.css',
+  // JS — every script the 4 pages load on start (static tags + the dynamic
+  // import of eyekart-api-adapter.js). No page-specific engine is omitted:
+  // account/booking/mpesa/lens engines load on the homepage too.
   '/assets/js/catalog-data.js',
   '/assets/js/eyekart-store.js',
   '/assets/js/eyekart-router.js',
   '/assets/js/eyekart-runtime.js',
   '/assets/js/eyekart-theme.js',
   '/assets/js/eyekart-actions.js',
+  '/assets/js/eyekart-dom-map.js',
+  '/assets/js/eyekart-tailwind-config.js',
+  '/assets/js/eyekart-api-adapter.js',
+  '/assets/js/account-engine.js',
+  '/assets/js/booking-engine.js',
+  '/assets/js/lens-configurator-engine.js',
+  '/assets/js/mpesa-service.js',
+  '/assets/js/vto-engine.js',
+  '/assets/js/three-studio.js',
+  '/assets/js/product-detail.js',
+  '/assets/js/eyekart-collection-tryon.js',
+  '/assets/js/eyekart-clinic-map.js',
+  '/assets/js/eyekart-feature-shelf.js',
+  '/assets/js/eyekart-lenskart-sections.js',
+  '/assets/js/eyekart-motion-3d.js',
+  '/assets/js/eyekart-opening-film.js',
+  '/assets/js/eyekart-photo-hero.js',
+  '/assets/js/eyekart-section-3d.js',
+  '/assets/js/eyekart-three-shared.js',
+  '/assets/js/eyekart-envmap.js',
+  // Images, manifest, icons, favicon.
   '/assets/images/eyekart-logo.svg',
   '/assets/img/hero-model.jpg',
   '/assets/manifest.webmanifest',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
-  '/assets/icons/icon-maskable-512.png'
+  '/assets/icons/icon-maskable-512.png',
+  '/favicon.ico'
+];
+// 3D models + viewer libraries the homepage requests on load (QA3): the
+// shelf/section engines preload all 13 SKU models + three.js/GLTFLoader.
+// 15 entries (~1.9 MB). NOT included: OrbitControls.js + cinematic-3d.js —
+// those load only when the user presses "Start 360° viewer" (F04), so the
+// product page renders offline without them; the viewer itself needs the
+// network offline — recorded as a follow-up in TASKS.md (QA3 row).
+const PRECACHE_MODELS = [
+  '/assets/vendor/three.min.js',
+  '/assets/vendor/GLTFLoader.js',
+  '/assets/models/ek001.glb',
+  '/assets/models/ek007.glb',
+  '/assets/models/ek102.glb',
+  '/assets/models/ek204.glb',
+  '/assets/models/ek308.glb',
+  '/assets/models/ek420.glb',
+  '/assets/models/ek505.glb',
+  '/assets/models/ek522.glb',
+  '/assets/models/ek612.glb',
+  '/assets/models/ek714.glb',
+  '/assets/models/ek804.glb',
+  '/assets/models/ek902.glb',
+  '/assets/models/ek915.glb'
+];
+// MediaPipe files the VTO studio page requests on load (QA3): the face
+// landmarker runtime + model. 4 entries (~16.0 MB — the bulk of the
+// precache; the VTO transfer size itself is QA11/J01's, not QA3's).
+// Best-effort at install (see install handler): a failed 16 MB fetch
+// must not block activation of the core precache above.
+const PRECACHE_MEDIAPIPE = [
+  '/assets/vendor/mediapipe/vision_bundle.js',
+  '/assets/vendor/mediapipe/vision_wasm_internal.js',
+  '/assets/vendor/mediapipe/vision_wasm_internal.wasm',
+  '/assets/vendor/mediapipe/face_landmarker.task'
 ];
 // Public pages precached so the core journey works offline.
 const PRECACHE_PAGES = [
@@ -84,7 +171,17 @@ function isPublicPage(pathname) {
 self.addEventListener('install', function (event) {
   event.waitUntil(
     Promise.all([
-      caches.open(STATIC_CACHE).then(function (cache) { return cache.addAll(PRECACHE_STATIC); }),
+      // Core + 3D models are strict: a failed fetch fails install and the
+      // previous worker (v1) keeps serving — never half-activate.
+      // MediaPipe is best-effort: its ~16 MB fetch failing must not block
+      // activation; the runtime handler caches it on the next online visit.
+      caches.open(STATIC_CACHE).then(function (cache) {
+        return Promise.all([
+          cache.addAll(PRECACHE_STATIC),
+          cache.addAll(PRECACHE_MODELS),
+          cache.addAll(PRECACHE_MEDIAPIPE).catch(function () { /* best effort */ })
+        ]);
+      }),
       caches.open(PAGES_CACHE).then(function (cache) { return cache.addAll(PRECACHE_PAGES); })
     ]).then(function () { return self.skipWaiting(); })
   );
