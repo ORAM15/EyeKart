@@ -42,8 +42,8 @@
 <!-- Top Floating Controls Pill -->
 <div class="flex items-center justify-between w-full z-10">
 <div class="flex items-center gap-2 bg-optical-white/80 backdrop-blur-md px-3 py-1.5 rounded-full shadow-sm">
-<span class="inline-block w-2 h-2 rounded-full bg-mpesa-green animate-ping"></span>
-<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-bold">360° Studio Active</span>
+<span class="inline-block w-2 h-2 rounded-full bg-mpesa-green"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-bold" id="ek-viewer-pill-label">360° Viewer Ready</span>
 </div>
 <!-- Lighting & Studio Environment Switchers -->
 <div class="flex items-center gap-1.5 bg-optical-white/85 backdrop-blur-md p-1 rounded-full shadow-sm">
@@ -59,6 +59,10 @@
 <span class="w-[1px] h-4 bg-outline-variant/40 mx-0.5"></span>
 <button class="p-1.5 rounded-full text-on-surface-variant hover:text-primary transition-all flex items-center justify-center" id="bgToggle" onclick="toggleCanvasBg()" title="Toggle Canvas Contrast" type="button">
 <span class="material-symbols-outlined text-[16px]">contrast</span>
+</button>
+<span class="w-[1px] h-4 bg-outline-variant/40 mx-0.5"></span>
+<button class="p-1.5 rounded-full text-on-surface-variant hover:text-primary transition-all flex items-center justify-center" id="ek-zoom-btn" aria-pressed="false" aria-label="Zoom in on product photo" title="Zoom product photo" type="button">
+<span class="material-symbols-outlined text-[16px]">zoom_in</span>
 </button>
 </div>
 </div>
@@ -103,36 +107,42 @@
 <span>Metric Blueprint</span>
 </button>
 <!-- AR Virtual Try-On Launcher -->
-<a class="flex items-center gap-2 bg-gradient-to-r from-secondary to-secondary-container text-on-secondary px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:scale-105 transition-all" data-path="virtual-try-on" href="#">
+<a class="flex items-center gap-2 bg-gradient-to-r from-secondary to-secondary-container text-on-secondary px-4 py-2 rounded-full font-label-md text-label-md shadow-md hover:scale-105 transition-all" data-path="virtual-try-on" href="#" id="ek-vto-launcher">
 <span class="material-symbols-outlined text-[18px] text-on-primary">view_in_ar</span>
 <span class="font-bold text-on-primary">Launch AR Try-On on Your Face</span>
 <span class="material-symbols-outlined text-[14px] text-on-primary">arrow_forward</span>
 </a>
 </div>
 </div>
+<!-- F04: user-controlled 360° viewer — the 3D model loads only on Start. -->
+<div class="flex flex-wrap items-center gap-3 pt-1" id="ek-viewer-controls">
+<button class="px-5 py-2.5 bg-primary hover:bg-graphite text-on-primary font-label-md text-label-md font-bold rounded shadow-sm transition-colors" id="ek-start-360" type="button">Start 360° viewer</button>
+<button class="px-5 py-2.5 bg-graphite hover:bg-primary text-on-primary font-label-md text-label-md font-bold rounded shadow-sm transition-colors hidden" id="ek-stop-360" type="button">Stop 360° viewer</button>
+<p class="font-body-sm text-body-sm text-on-surface-variant" id="ek-viewer-status" role="status">2D photo view. The 360° viewer and 3D model load only when you press Start 360° viewer.</p>
+</div>
 <!-- Angle Thumbnail Strip & Optical Multi-Perspective Gallery -->
 <div class="grid grid-cols-6 gap-2 sm:gap-3">
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all ring-2 ring-primary" onclick="switchAngle('front', 0, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all ring-2 ring-primary" aria-label="View: Front 0°" onclick="switchAngle('front', 0, this)" type="button">
 <img class="w-full h-full object-contain rounded" data-alt="Direct frontal optical studio photograph of Japanese titanium hexagonal eyeglasses showing geometric brow bar and precision bridge" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBVKDGyaGFAhUJRgfZJpywEu-2ehcZ0SAwyHPasa_Hz_JgY9o_SwiDH-SEAc8G9RE7Inu06JtgdtQPJhRq_HQVfiNvWiN9H9jng6ZJlefIah3dFpzyMqnqV-50Te-5yPh1nO2ARW1aOQnZBtM7uCaHqhfpe8YYDYjS90EK0IlFhwdUeHlRrMIhMa-0OWau_iIrp1BEGJtM83Ck7jcxea49CI2VBFTMp6MsH-wcx3C8rxHSF7YUIjNgchw"/>
 <span class="absolute bottom-1 inset-x-0 text-center font-label-sm text-[9px] font-bold text-on-surface bg-optical-white/90 py-0.5">0° Front</span>
 </button>
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" onclick="switchAngle('perspective', 45, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" aria-label="View: Three-quarter 45°" onclick="switchAngle('perspective', 45, this)" type="button">
 <img class="w-full h-full object-contain rounded" data-alt="Three-quarter perspective studio view of pure titanium hexagonal eyeglasses with subtle brushed champagne reflections and delicate nose pads" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCbDbAlKjJ9CGJaO3U0uXivdZmDIwGULUu00vDvL1cbSmYAjr2Sowp4iom_VoSpv6sbRqiGUr517s0KX81RY-euT4YxJdorgSq6jMGZRHqEozkNwhNtpP6yowTpF3OpbnWfNWUiNkZck2o19fSvFyiabgSSA7l-Jd9X6bWd2VXJ-JCffajhP-D-Lt1OJrSCPTpYbx44Xl3BVz3YkZPbjP942Oqe6ajgd3jurQGy8AVhltyle-RuGBtWOg"/>
 <span class="absolute bottom-1 inset-x-0 text-center font-label-sm text-[9px] font-bold text-on-surface bg-optical-white/90 py-0.5">45° Angle</span>
 </button>
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" onclick="switchAngle('macro', 90, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" aria-label="View: Hinge macro 90°" onclick="switchAngle('macro', 90, this)" type="button">
 <img class="w-full h-full object-contain rounded" data-alt="Extreme macro close-up of custom five-barrel Japanese hinge with 24k electroplated gold pin and micro-engraved EyeKart Nairobi insignia" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDrp5cWPjY4BVzGt04VIuuA6119vj7kMZ2-NL-VAc4u9P4xOaEAdVUePe6AoT18BK5r7THIUtHct4UVz8pnE2HmepCfIyjXkwHMnKTcuDzNjf7kuZXnA9zgs5J_glldvhDrw8JEkI_0jGW_ysilXd92v6rwTQDWSXC9t18eKD237kyQOy2U_SX1PCbYOPNPEROjUCeb4Q3m8eQy49Ir1Vzc7m7WTsBPh4i7OYEykiI_Ez53JK_Ov6f5BQ"/>
 <span class="absolute bottom-1 inset-x-0 text-center font-label-sm text-[9px] font-bold text-on-surface bg-optical-white/90 py-0.5">Hinge Macro</span>
 </button>
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" onclick="switchAngle('top', 180, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" aria-label="View: Folded flat 180°" onclick="switchAngle('top', 180, this)" type="button">
 <img class="w-full h-full object-contain rounded" data-alt="Top down overhead flat-lay of folded titanium optical spectacles showing pantoscopic curve and slim temple contours on clean stone slab" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBPadW7Q2ZHM92lDL-0OdjIBU4eorYQ2ILXmRlghyw5lRCBq3uaooSOUx7wp23msG6KG4fkZczcdRTddYnhHCnjO3QmYjy5Z7MZm1H5TzIwnOqpDHCzcpGgFWrv8NYL7zKXnLztb_IlQy4JXCcHZAOY5PG3kxE6XFh7FWXYLfZ6q9oQbjzixRF-s_Bltqv5jtzsBiu4iwZVez4JQHdq5NNHE4k7IPh8LscNlrV-6LeX7R7ecg0mE-i25w"/>
 <span class="absolute bottom-1 inset-x-0 text-center font-label-sm text-[9px] font-bold text-on-surface bg-optical-white/90 py-0.5">Folded Flat</span>
 </button>
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" onclick="switchAngle('lifestyle', 0, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" aria-label="View: On face" onclick="switchAngle('lifestyle', 0, this)" type="button">
 <img class="w-full h-full object-cover rounded" data-alt="High fashion portrait of an East African professional in Nairobi wearing the Kibera hexagonal titanium glasses in warm natural ambient window light" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTXe3pPebRVyqZSoPvXzkHxQXcwfJr4EQ4oZYpem7o1iSFLs0kG_K9DWNn3sYl4C7Ewv2hKZ8c9KqDyL2qFJpSBNkfqbocaOdVhLd6bcAx0MbOUG8NY8uDQSVR0uGrzh_za81uM57RQCJobL6wihDTXXRM84b2ta7bSNppDrLaHa1yh6x-oWtTzLQMXWuGJhuz6AQdmNKZiXYnNjKQp39B_Pxs1GSnfzxzzixkP75HsmHmgR0lWRPdlw"/>
 <span class="absolute bottom-1 inset-x-0 text-center font-label-sm text-[9px] font-bold text-on-surface bg-optical-white/90 py-0.5">On Face</span>
 </button>
-<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" onclick="toggleBlueprintOverlay(); switchAngle('blueprint', 0, this)" type="button">
+<button class="angle-thumb group relative aspect-square bg-surface-container-lowest rounded-lg p-1.5 shadow-sm hover:shadow-md transition-all opacity-80 hover:opacity-100" aria-label="View: Blueprint" onclick="toggleBlueprintOverlay(); switchAngle('blueprint', 0, this)" type="button">
 <div class="w-full h-full bg-surface-container-high rounded flex flex-col items-center justify-center text-secondary">
 <span class="material-symbols-outlined text-[20px]">tune</span>
 </div>
@@ -197,6 +207,7 @@
             Save KSh 2,700
           </span>
 </div>
+<p class="font-body-sm text-body-sm text-on-surface-variant pt-1" id="ek-availability" data-ek-availability>Availability: ask at any EyeKart clinic.</p>
 <!-- Real Frame Colorway Selector -->
 <div class="space-y-2.5">
 <div class="flex items-center justify-between">
@@ -222,6 +233,20 @@
 </button>
 </div>
 </div>
+<!-- F04: lens options — frame only is the default; each option opens the
+     lens configurator with this SKU + colourway preserved. -->
+<div class="space-y-2.5">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-primary font-bold">Lens options:</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Frame only by default</span>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<a class="px-3 py-1.5 bg-surface-container-low hover:bg-surface-container-high text-primary font-label-sm text-label-sm font-bold rounded-full transition-colors" data-ek-lens-option data-lens="single_vision" href="../eyekart_precision_lens_configurator/code.html?sku=EK-902">Single Vision</a>
+<a class="px-3 py-1.5 bg-surface-container-low hover:bg-surface-container-high text-primary font-label-sm text-label-sm font-bold rounded-full transition-colors" data-ek-lens-option data-lens="progressive" href="../eyekart_precision_lens_configurator/code.html?sku=EK-902">Progressive / Varifocal</a>
+<a class="px-3 py-1.5 bg-surface-container-low hover:bg-surface-container-high text-primary font-label-sm text-label-sm font-bold rounded-full transition-colors" data-ek-lens-option data-lens="office" href="../eyekart_precision_lens_configurator/code.html?sku=EK-902">Office / Occupational</a>
+<a class="px-3 py-1.5 bg-surface-container-low hover:bg-surface-container-high text-primary font-label-sm text-label-sm font-bold rounded-full transition-colors" data-ek-lens-option data-lens="polarized" href="../eyekart_precision_lens_configurator/code.html?sku=EK-902">Polarized Sun</a>
+</div>
+</div>
 <!-- Sizing & Ergonomic Fit Calibrator -->
 <div class="space-y-3 bg-optical-white p-4 rounded-xl shadow-sm">
 <div class="flex items-center justify-between">
@@ -236,19 +261,19 @@
 </div>
 <!-- Micro Spec Matrix -->
 <div class="grid grid-cols-4 gap-2 text-center pt-1">
-<div class="bg-surface p-2 rounded">
+<div class="bg-surface p-2 rounded" data-ek-dimension="lensWidth">
 <span class="font-label-sm text-[10px] uppercase text-outline block">Lens Width</span>
 <span class="font-data-metric text-data-metric text-primary">51 mm</span>
 </div>
-<div class="bg-surface p-2 rounded">
+<div class="bg-surface p-2 rounded" data-ek-dimension="bridge">
 <span class="font-label-sm text-[10px] uppercase text-outline block">Nose Bridge</span>
 <span class="font-data-metric text-data-metric text-primary">19 mm</span>
 </div>
-<div class="bg-surface p-2 rounded">
+<div class="bg-surface p-2 rounded" data-ek-dimension="temple">
 <span class="font-label-sm text-[10px] uppercase text-outline block">Temple Arm</span>
 <span class="font-data-metric text-data-metric text-primary">145 mm</span>
 </div>
-<div class="bg-surface p-2 rounded">
+<div class="bg-surface p-2 rounded" data-ek-dimension="weight">
 <span class="font-label-sm text-[10px] uppercase text-outline block">Net Weight</span>
 <span class="font-data-metric text-data-metric text-mpesa-green font-bold">12.8 g</span>
 </div>
@@ -286,7 +311,7 @@
 <div class="pt-1">
 <button class="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-mpesa-green hover:bg-[#008f4c] text-on-primary font-label-lg text-label-lg rounded shadow-sm transition-colors" data-ek-action="pay-pending" type="button">
 <span class="material-symbols-outlined text-[20px]">cell_tower</span>
-<span>Express M-PESA 1-Tap Checkout (KSh 14,800)</span>
+<span>Express M-PESA Checkout (KSh 14,800)</span>
 </button>
 </div>
 </div>
@@ -441,6 +466,14 @@
 </div>
 </div>
 </div>
+<!-- F04: related products — deterministic from catalog-data.js. -->
+<div class="space-y-4">
+<div>
+<span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">COMPLETE THE LOOK — FROM THE ATELIER</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight pt-1">You may also like</h2>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" id="ek-related-grid" data-ek-related-count="0"></div>
+</div>
 <!-- Nairobi Care & Maintenance Guarantee Banner -->
 <div class="bg-gradient-to-r from-graphite to-primary text-on-primary p-8 rounded-xl shadow-lg flex flex-col lg:flex-row items-center justify-between gap-6">
 <div class="space-y-2 max-w-2xl">
@@ -464,7 +497,7 @@
 </div>
 </div>
 <!-- Face Fit Measurement Modal (Hidden by Default) -->
-<div class="fixed inset-0 z-50 bg-graphite/60 backdrop-blur-sm hidden items-center justify-center p-4" id="fitModal">
+<div class="fixed inset-0 z-50 bg-graphite/60 backdrop-blur-sm hidden items-center justify-center p-4" id="fitModal" role="dialog" aria-modal="true" aria-label="Facial fit guide">
 <div class="bg-optical-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-6 animate-in fade-in zoom-in-95 duration-200">
 <div class="flex items-center justify-between">
 <div class="flex items-center gap-2">
@@ -681,21 +714,21 @@
 <script src="/assets/js/eyekart-store.js"></script>
 <script src="/assets/js/eyekart-router.js"></script>
 <script src="/assets/js/eyekart-dom-map.js"></script>
-<script src="/assets/vendor/three.min.js"></script>
-<script src="/assets/vendor/OrbitControls.js"></script>
-<script src="/assets/vendor/GLTFLoader.js"></script>
-<script src="/assets/js/eyekart-cinematic-3d.js"></script>
+<!-- F04/QA12: Three.js + GLB + VTO code load ONLY on explicit user action
+     ("Start 360° viewer"); three-studio.js lazy-loads the vendor libs +
+     cinematic-3d on demand. vto-engine.js is not loaded here — the VTO
+     studio page loads it itself. -->
 <script src="/assets/js/three-studio.js"></script>
 <script src="/assets/js/lens-configurator-engine.js"></script>
-<script src="/assets/js/vto-engine.js"></script>
 <script src="/assets/js/booking-engine.js"></script>
 <script src="/assets/js/mpesa-service.js"></script>
 <script src="/assets/js/account-engine.js"></script>
 <script src="/assets/js/eyekart-runtime.js"></script>
+<script src="/assets/js/product-detail.js"></script>
 <!-- Sticky buy bar (Lens2Cart standard): name + catalog price + Try On / Lenses / Book -->
 <div id="ek-sticky-buy" style="position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(255,255,255,0.96);backdrop-filter:blur(12px);border-top:1px solid #e5e7eb;box-shadow:0 -8px 30px rgba(0,0,0,0.08);">
 <div style="max-width:80rem;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-<div style="min-width:0;"><b id="ek-sticky-name">Kibera Minimalist Titanium</b> <span style="color:#666;">· EK-902</span><br><span id="ek-sticky-price" style="font-weight:700;">KSh 18,500</span> <span style="color:#666;font-size:13px;">Frame only · Lenses added separately</span></div>
+<div style="min-width:0;"><b id="ek-sticky-name" style="color:#0b1c30;">Kibera Minimalist Titanium</b> <span style="color:#666;">· EK-902</span><br><span id="ek-sticky-price" style="font-weight:700;color:#0b1c30;">KSh 18,500</span> <span style="color:#666;font-size:13px;">Frame only · Lenses added separately</span></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;">
 <a href="../eyekart_live_camera_virtual_try_on_vto_studio/code.html?sku=EK-902" style="background:#0b1c30;color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;">Try On</a>
 <a data-path="lens-customizer" href="#" style="background:#eef2f7;color:#0b1c30;padding:10px 18px;border-radius:8px;font-weight:600;">Choose Lenses</a>

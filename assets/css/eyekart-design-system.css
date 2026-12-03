@@ -546,3 +546,21 @@ header [class~="group-hover:block"] h4 {
 .dark header nav a[data-path]:focus-visible {
   color: #e8edf5;
 }
+
+/* 6. F04 product detail: gallery zoom + related-product images. Zoom is a
+   transform on the photo only — it cannot shift layout (QA11). The stage
+   clips the zoomed photo so it never overflows the page. */
+#mainFrameImage {
+  cursor: zoom-in;
+  transition: transform 0.3s ease;
+}
+#mainFrameImage.ek-zoomed {
+  transform: scale(1.8);
+  cursor: zoom-out;
+}
+#frameDisplayContainer {
+  overflow: hidden;
+}
+.ek-related-img {
+  aspect-ratio: 4 / 3;
+}
