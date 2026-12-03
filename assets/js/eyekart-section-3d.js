@@ -168,6 +168,10 @@
               if (stage.pivot) stage.pivot.rotation.y = stage.yaw;
               stage.dirty = true;
             }
+            // QA12: a tap is a need — load this stage's model now if it
+            // has not started yet (no-op until THREE is ready; the
+            // approach observer below is the normal trigger).
+            requestStageModel(stage);
             wake();
           });
         })(stage.turnBtns[b]);
@@ -195,6 +199,33 @@
       }
     }
 
+    // QA12: load one stage's GLB only when needed. The hero stage loads
+    // on entry (it is the visible hero — see TASKS.md QA12); every other
+    // stage loads when it approaches the viewport (600px rootMargin, so
+    // it is ready before the user reaches it) or when the user interacts
+    // with it first. Until then the stage keeps its static fallback and
+    // no GLB is fetched. On the homepage the opening film already
+    // fetches 12 of the 13 GLBs, so this saves the 13th (ek308) on
+    // entry plus the duplicate requests — and the full saving if the
+    // film is ever skipped. No-op until THREE + the renderer exist.
+    var threeCtx = null;
+    function requestStageModel(stage) {
+      if (stage._loadStarted || !threeCtx) return;
+      stage._loadStarted = true;
+      var THREE = threeCtx.THREE;
+      var renderer = threeCtx.renderer;
+      shared.loadGlb(stage.url).then(function (model) {
+        if (!model) {
+          showFallback(stage);
+          return;
+        }
+        if (stage.tint !== null && shared.tintFrameMaterials) {
+          try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
+        }
+        buildStageScene(THREE, renderer, stage, model);
+      });
+    }
+
     shared.load().then(function (THREE) {
       if (!THREE) {
         stages.forEach(showFallback);
@@ -216,6 +247,7 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: stage bg shows through
+      threeCtx = { THREE: THREE, renderer: renderer };
 
       stages.forEach(function (stage) {
         try {
@@ -227,16 +259,17 @@
         observeVisibility(stage);
         observeResize(stage);
         resizeStage(stage);
-        shared.loadGlb(stage.url).then(function (model) {
-          if (!model) {
-            showFallback(stage);
-            return;
+        // QA12: hero loads now (visible on entry); other stages load
+        // when they approach the viewport, or immediately where
+        // IntersectionObserver is unavailable (today's behaviour).
+        if (stage.hero) { requestStageModel(stage); return; }
+        if (typeof IntersectionObserver === 'undefined') { requestStageModel(stage); return; }
+        var io = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) { io.disconnect(); requestStageModel(stage); }
           }
-          if (stage.tint !== null && shared.tintFrameMaterials) {
-            try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
-          }
-          buildStageScene(THREE, renderer, stage, model);
-        });
+        }, { rootMargin: '600px 0px' });
+        io.observe(stage.el);
       });
       wake();
     });
@@ -418,6 +451,9 @@
         // scrolls the page.
         stage.el.addEventListener('pointerdown', function (e) {
           if (REDUCED) return;
+          // QA12: a drag is a need — load this stage's model now if it
+          // has not started yet.
+          requestStageModel(stage);
           stage.dragging = true;
           stage.lastDragAt = nowMs();
           stage.dragX = e.clientX;

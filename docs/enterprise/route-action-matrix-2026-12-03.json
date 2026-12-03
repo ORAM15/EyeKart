@@ -4,19 +4,19 @@
   "pages": {
     "eyekart_3d_product_detail_studio": {
       "route": "eyekart_3d_product_detail_studio",
-      "clickables": 99,
+      "clickables": 101,
       "issues": [],
       "status": "ok"
     },
     "eyekart_catalog_collection_live_try_on_studio_active_mode": {
       "route": "eyekart_catalog_collection_live_try_on_studio_active_mode",
-      "clickables": 80,
+      "clickables": 82,
       "issues": [],
       "status": "ok"
     },
     "eyekart_claim_approved_electronic_pre_auth_letter_modal": {
       "route": "eyekart_claim_approved_electronic_pre_auth_letter_modal",
-      "clickables": 34,
+      "clickables": 36,
       "issues": [],
       "status": "ok"
     },
@@ -28,25 +28,25 @@
     },
     "eyekart_clinical_examination_report_precision_diopter_summary": {
       "route": "eyekart_clinical_examination_report_precision_diopter_summary",
-      "clickables": 37,
+      "clickables": 39,
       "issues": [],
       "status": "ok"
     },
     "eyekart_corporate_optical_insurance_claim_pre_authorization": {
       "route": "eyekart_corporate_optical_insurance_claim_pre_authorization",
-      "clickables": 40,
+      "clickables": 42,
       "issues": [],
       "status": "ok"
     },
     "eyekart_customer_account_orders_prescriptions_management": {
       "route": "eyekart_customer_account_orders_prescriptions_management",
-      "clickables": 50,
+      "clickables": 51,
       "issues": [],
       "status": "ok"
     },
     "eyekart_desktop_m_pesa_express_checkout": {
       "route": "eyekart_desktop_m_pesa_express_checkout",
-      "clickables": 35,
+      "clickables": 36,
       "issues": [],
       "status": "ok"
     },
@@ -58,25 +58,25 @@
     },
     "eyekart_integrated_spatial_optical_master_experience": {
       "route": "eyekart_integrated_spatial_optical_master_experience",
-      "clickables": 124,
+      "clickables": 125,
       "issues": [],
       "status": "ok"
     },
     "eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate": {
       "route": "eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate",
-      "clickables": 35,
+      "clickables": 37,
       "issues": [],
       "status": "ok"
     },
     "eyekart_live_camera_virtual_try_on_vto_studio": {
       "route": "eyekart_live_camera_virtual_try_on_vto_studio",
-      "clickables": 87,
+      "clickables": 88,
       "issues": [],
       "status": "ok"
     },
     "eyekart_m_pesa_payment_verified_live_courier_dispatch": {
       "route": "eyekart_m_pesa_payment_verified_live_courier_dispatch",
-      "clickables": 36,
+      "clickables": 37,
       "issues": [],
       "status": "ok"
     },
@@ -100,19 +100,19 @@
     },
     "eyekart_optical_catalog_quick_view_dimension_blueprint": {
       "route": "eyekart_optical_catalog_quick_view_dimension_blueprint",
-      "clickables": 79,
+      "clickables": 81,
       "issues": [],
       "status": "ok"
     },
     "eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio": {
       "route": "eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio",
-      "clickables": 81,
+      "clickables": 83,
       "issues": [],
       "status": "ok"
     },
     "eyekart_order_confirmation_live_nairobi_courier_tracking": {
       "route": "eyekart_order_confirmation_live_nairobi_courier_tracking",
-      "clickables": 32,
+      "clickables": 33,
       "issues": [],
       "status": "ok"
     },
@@ -124,26 +124,26 @@
     },
     "eyekart_precision_lens_configurator": {
       "route": "eyekart_precision_lens_configurator",
-      "clickables": 94,
+      "clickables": 96,
       "issues": [],
       "status": "ok"
     },
     "eyekart_split_screen_comparison_vto_frame_a_vs_frame_b": {
       "route": "eyekart_split_screen_comparison_vto_frame_a_vs_frame_b",
-      "clickables": 86,
+      "clickables": 88,
       "issues": [],
       "status": "ok"
     },
     "eyekart_vto_calibration_pd_biometric_scanner": {
       "route": "eyekart_vto_calibration_pd_biometric_scanner",
-      "clickables": 71,
+      "clickables": 73,
       "issues": [],
       "status": "ok"
     }
   },
   "totals": {
     "pages": 23,
-    "clickablesStatic": 1547,
+    "clickablesStatic": 1575,
     "issues": 0,
     "audit77": "re-verified in Section 2 (see test output)"
   },
