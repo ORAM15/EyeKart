@@ -34,3 +34,10 @@ CHROME_PATH=/path/to/chromium lighthouse http://127.0.0.1:3324/ \
 ```
 
 For desktop add `--preset=desktop`. Use a fresh browser profile and record the application revision, form factor, LCP, CLS, TBT, transfer size and run count. These are lab observations.
+
+To review a standalone storefront branch before integration, serve that checkout on loopback with its static server and set QA_STOREFRONT_ORIGIN. These checks cover navigation behavior without making commerce claims.
+
+```sh
+QA_STOREFRONT_ORIGIN=http://127.0.0.1:3330 NODE_PATH=/path/to/qa-tools/node_modules \
+  node --test tests/qa/navigation.test.cjs
+```

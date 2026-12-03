@@ -246,6 +246,11 @@ test('QA-14 owner creates and publishes a frame using the admin UI', () => withP
   await dialog.waitFor({ state: 'hidden', timeout: 6000 });
   const data = await (await get('/api/products/' + sku)).json();
   assert.equal(data.data?.price, 15123.45);
+  await visit(page, 'catalog', '?q=' + encodeURIComponent(sku));
+  const card = page.locator('main div[data-sku="' + sku + '"]').filter({ visible: true });
+  await card.first().waitFor({ state: 'visible', timeout: 8000 });
+  assert.match(await card.first().innerText(), /Synthetic QA Frame/);
+  assert.match(await card.first().innerText(), /15,123/);
 }));
 
 test('Clinical demonstration saves a synthetic examination revision from staff UI', () => withPage(async page => {
@@ -261,3 +266,18 @@ test('Clinical demonstration saves a synthetic examination revision from staff U
   await open.click({ timeout: 9000 });
   assert.equal(await editor.locator('[name=findings]').inputValue(), findings);
 }));
+
+test('A03r historical homepage legal links open public content', async t => {
+  for (const [route, heading] of [
+    ['privacy-policy', /privacy/i],
+    ['terms-conditions', /terms|disclaimers/i],
+    ['warranty-protocol', /warranty/i]
+  ]) {
+    await t.test(route, () => withPage(async page => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(base.href, { waitUntil: 'domcontentloaded' });
+      await page.locator('footer a[data-path="' + route + '"]').first().click({ timeout: 8000 });
+      await page.getByRole('heading', { name: heading }).first().waitFor({ state: 'visible', timeout: 5000 });
+    }));
+  }
+});
