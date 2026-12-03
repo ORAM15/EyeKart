@@ -41,3 +41,7 @@ Screenshots from Chromium against the isolated integration demo database. All vi
 Twenty Fastify/PostgreSQL tests passed locally after migration 010, including concurrent payment expiry. GitHub Actions passed the preceding published revision with nineteen tests. Follow the checks on PR #40 for the new head.
 
 At `a5ad758`, [GitHub CI passed](https://github.com/ORAM15/EyeKart/actions/runs/47058067707/job/144086353771). The subsequent integrated prescription regression suite passed 22 tests locally.
+
+At `f63bf2a`, [GitHub Actions passed the stricter moderate-severity dependency gate](https://github.com/ORAM15/EyeKart/actions/runs/47058458063/job/144087662734). Chromium verified that the catalog card, product studio and lens configurator loaded database prices. The local integration suite subsequently passed 23 tests, including the live-mode prototype boundary.
+
+The demo runtime retries due notification outbox jobs every 30 seconds while the app is running. It uses the existing PostgreSQL lease and simulated providers. The service worker bypasses API writes, operations pages and admin assets. Cached storefront assets from PR #38 are replaced by the revised cache version.

@@ -12,7 +12,7 @@
  * Logout: post { type: 'PURGE' } to this worker to delete all EyeKart
  * caches (wired in eyekart-theme.js as window.EyeKartPWA.purgeCaches()).
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -52,6 +52,7 @@ const PROTECTED_SEGMENTS = [
 // Static assets + catalog snapshot precached on install (public only).
 const PRECACHE_STATIC = [
   '/assets/css/eyekart-dark.css',
+  '/assets/css/eyekart-design-system.css',
   '/assets/js/catalog-data.js',
   '/assets/js/eyekart-store.js',
   '/assets/js/eyekart-router.js',
@@ -74,6 +75,7 @@ const PRECACHE_PAGES = [
 ];
 
 function isProtected(pathname) {
+  if (/^\/admin(?:\/|$)/.test(pathname) || pathname.startsWith('/assets/admin/')) return true;
   return PROTECTED_SEGMENTS.some(function (seg) { return pathname.indexOf(seg) !== -1; });
 }
 

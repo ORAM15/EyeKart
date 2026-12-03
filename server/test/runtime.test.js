@@ -483,3 +483,18 @@ test('synthetic prescription upload persists and concurrent review retries reuse
   assert.equal(first.status, 'PENDING_OPTOMETRIST_REVIEW');
   assert.equal(first.currentRevision.revision_number, 1);
 });
+
+test('live mode does not serve synthetic clinical or insurance prototype pages', () => {
+  const testCode = `
+    const assert = require('node:assert/strict');
+    const { buildApp } = require('./src/app');
+    const app = buildApp({ logger: false });
+    const path = '/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_clinical_examination_report_precision_diopter_summary/code.html';
+    app.inject(path).then(result => assert.equal(result.statusCode, 404)).finally(() => app.close());
+  `;
+  const result = spawnSync(process.execPath, ['-e', testCode], {
+    cwd: join(__dirname, '..'), env: { ...process.env, EYEKART_MODE: 'live', STORAGE_PROVIDER: 'DISABLED' },
+    encoding: 'utf8'
+  });
+  assert.equal(result.status, 0, result.stderr);
+});

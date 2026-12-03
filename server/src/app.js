@@ -248,6 +248,10 @@ function buildApp(opts = {}) {
     app.register(fastifyStatic, {
       root: stitchDir,
       prefix: '/Stitch/',
+      // These inherited mockups embed clinical findings, insurance approvals
+      // and invoice examples. Exclude their normalized paths outside demo.
+      allowedPath: pathname => config.isDemo
+        || !/eyekart_(?:clinical_examination_report|corporate_optical_insurance_claim|claim_approved_electronic|kra_etr_tax_invoice)/.test(pathname),
       decorateReply: false
     });
   }
@@ -333,7 +337,29 @@ function buildApp(opts = {}) {
     return reply.code(404).send({ error: 'Not Found' });
   });
 
-  app.addHook('onClose', () => require('./services/notification/notificationService').waitForOutbox());
+  const notifications = require('./services/notification/notificationService');
+  if (config.isDemo && !config.isTest) {
+    let timer;
+    let processing = false;
+    app.addHook('onListen', async () => {
+      const processDueNotifications = async () => {
+        if (processing) return;
+        processing = true;
+        try {
+          await notifications.processOutbox();
+        } catch (error) {
+          app.log.warn({ code: error.code }, 'Demo notification sweep failed');
+        } finally {
+          processing = false;
+        }
+      };
+      timer = setInterval(processDueNotifications, 30000);
+      timer.unref();
+      void processDueNotifications();
+    });
+    app.addHook('preClose', async () => clearInterval(timer));
+  }
+  app.addHook('onClose', () => notifications.waitForOutbox());
 
   return app;
 }
