@@ -8,6 +8,7 @@
   const login = document.getElementById('customer-login');
   const data = document.getElementById('customer-data');
   const booking = page.dataset.view === 'booking';
+  const tracking = page.dataset.view === 'tracking';
   const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' });
   const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit' });
   let user;
@@ -48,9 +49,57 @@
     target.replaceChildren(...rows.map(value => {
       const row = document.createElement('li');
       row.className = 'rounded border p-3';
-      row.textContent = value;
+      if (typeof value === 'string') row.textContent = value;
+      else row.append(value);
       return row;
     }));
+  }
+
+  function trackingLink(order) {
+    const link = document.createElement('a');
+    link.href = '../eyekart_order_confirmation_live_nairobi_courier_tracking/code.html?order=' + encodeURIComponent(order.id);
+    link.textContent = `${order.order_number} · ${money.format(order.total)} · ${order.status}`;
+    return link;
+  }
+
+  async function loadTracking() {
+    const select = document.getElementById('tracking-order');
+    const summary = document.getElementById('tracking-status');
+    const details = document.getElementById('tracking-details');
+    const eventList = document.getElementById('tracking-events');
+    details.replaceChildren();
+    eventList.replaceChildren();
+    const order = select.value;
+    if (!order) {
+      summary.textContent = 'No orders available.';
+      return;
+    }
+    summary.textContent = 'Loading order tracking…';
+    try {
+      const result = required(await api.getOrderTracking(order));
+      if (select.value !== order) return;
+      const delivery = result.tracking;
+      const label = value => value.replaceAll('_', ' ').toLowerCase();
+      summary.textContent = 'Status: ' + label(delivery.status);
+      for (const [key, value] of [
+        ['Carrier', delivery.carrier], ['Tracking reference', delivery.trackingNumber],
+        ['Delivery address', delivery.shippingAddress]
+      ]) {
+        if (!value) continue;
+        const name = document.createElement('dt');
+        name.className = 'font-bold';
+        name.textContent = key;
+        const text = document.createElement('dd');
+        text.textContent = value;
+        details.append(name, text);
+      }
+      records('#tracking-events', delivery.events, event => [
+        label(event.to_status || 'Update'),
+        event.created_at ? new Date(event.created_at).toLocaleString('en-KE', { timeZone: 'Africa/Nairobi' }) + ' EAT' : ''
+      ].filter(Boolean).join(' · '), 'No delivery events recorded yet.');
+    } catch (error) {
+      if (select.value === order) summary.textContent = error.message;
+    }
   }
 
   async function prepare() {
@@ -61,18 +110,27 @@
       status.textContent = 'Sign in with your EyeKart account.';
       return;
     }
-    status.textContent = `Signed in as ${user.full_name || user.email}.`;
+    status.textContent = `Signed in as ${user.fullName || user.full_name || user.email}.`;
     if (booking) {
-      data.elements.name.value = user.full_name || '';
+      data.elements.name.value = user.fullName || user.full_name || '';
       data.elements.phone.value = user.phone || '';
       data.elements.date.min = dayFormat.format(new Date());
+      return;
+    }
+    if (tracking) {
+      const [orders, health] = await Promise.all([api.getOrders(), api.checkHealth()]).then(results => results.map(required));
+      document.getElementById('tracking-mode').hidden = health.mode !== 'demo';
+      const select = document.getElementById('tracking-order');
+      select.replaceChildren(...orders.orders.map(order => new Option(order.order_number, order.id)));
+      const requested = new URLSearchParams(location.search).get('order');
+      if (requested && orders.orders.some(order => order.id === requested)) select.value = requested;
+      await loadTracking();
       return;
     }
     const [orders, appointments, prescriptions] = await Promise.all([
       api.getOrders(), api.getAppointments(), api.getPrescriptions()
     ]).then(results => results.map(required));
-    records('#customer-orders', orders.orders, order =>
-      `${order.order_number} · ${money.format(order.total)} · ${order.status}`, 'No orders yet.');
+    records('#customer-orders', orders.orders, trackingLink, 'No orders yet.');
     records('#customer-appointments', appointments.appointments, appointment =>
       `${appointment.booking_reference} · ${appointment.clinic_name || 'Clinic'} · ${appointment.date_eat || ''} ${appointment.time_eat || ''} · ${appointment.status}`, 'No appointments yet.');
     records('#customer-prescriptions', prescriptions.prescriptions, prescription =>
@@ -92,6 +150,8 @@
     required(await api.logout());
     await prepare();
   }));
+
+  document.getElementById('tracking-order')?.addEventListener('change', loadTracking);
 
   if (booking) {
     data.elements.date.addEventListener('change', async () => {
