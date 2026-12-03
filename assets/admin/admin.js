@@ -74,7 +74,7 @@ async function api(path, method = 'GET', data) {
   if (!response.ok) {
     const field = value.details?.[0]?.params?.missingProperty;
     const message = field ? `Required field: ${titleCase(field)}.` : (value.error?.message || value.error || value.message);
-    throw Object.assign(new Error(message || 'The request could not be completed.'), { status: response.status });
+    throw Object.assign(new Error(message || 'The request could not be completed.'), { status: response.status, code: value.code });
   }
   return value;
 }
@@ -685,9 +685,15 @@ byId('login').addEventListener('submit', async event => {
   try {
     const response = await api('/api/auth/login', 'POST', Object.fromEntries(new FormData(form)));
     form.reset();
+    byId('login-mfa').hidden = true;
     showSession(response.user);
   } catch (error) {
     errorText.textContent = error.message;
+    if (error.code === 'MFA_REQUIRED') {
+      const field = byId('login-mfa');
+      field.hidden = false;
+      field.querySelector('input').focus();
+    }
   } finally {
     submit.disabled = false;
   }

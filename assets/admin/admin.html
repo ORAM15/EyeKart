@@ -41,6 +41,7 @@
         <form id="login">
           <label>Email <input name="email" type="email" autocomplete="username" required maxlength="255"></label>
           <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+          <label id="login-mfa" hidden>Authenticator or recovery code <input name="mfaCode" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="32"></label>
           <p class="form-error" role="alert"></p>
           <button class="primary" type="submit">Sign in <svg><use href="#arrow-icon"/></svg></button>
         </form>

@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db/pool');
 const config = require('../config/env');
+const { isStaffRole, verifyStaffMfa } = require('./staffMfaService');
 const notificationService = require('./notification/notificationService');
 
 const SCRYPT_PARAMS = {
@@ -72,19 +73,36 @@ function hashToken(rawToken) {
 /**
  * Create a new authenticated session in database
  */
-async function createSession(userId, ipAddress, userAgent) {
+async function createSession(userId, ipAddress, userAgent, { client = null, staffMfaVerified = false } = {}) {
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
   const ttlMs = config.session.ttlHours * 60 * 60 * 1000;
   const expiresAt = new Date(Date.now() + ttlMs);
 
-  await query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [tokenHash, userId, expiresAt.toISOString(), ipAddress, userAgent]
+  const execute = client ? client.query.bind(client) : query;
+  await execute(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, user_agent, staff_mfa_verified)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tokenHash, userId, expiresAt.toISOString(), ipAddress, userAgent, staffMfaVerified]
   );
 
   return { rawToken, expiresAt };
+}
+
+async function createStaffSession(user, code, ipAddress, userAgent) {
+  return withTransaction(async client => {
+    const { rows: [current] } = await client.query(
+      'SELECT is_active, role, password_hash FROM users WHERE id = $1 FOR UPDATE',
+      [user.id]
+    );
+    if (!current?.is_active || current.role !== user.role || current.password_hash !== user.password_hash) {
+      return { status: 'credentials-changed' };
+    }
+    const status = await verifyStaffMfa(client, user.id, code);
+    if (!['verified', 'optional'].includes(status)) return { status };
+    const session = await createSession(user.id, ipAddress, userAgent, { client, staffMfaVerified: status === 'verified' });
+    return { status, session };
+  });
 }
 
 /**
@@ -95,9 +113,10 @@ async function resolveSession(rawToken) {
 
   const tokenHash = hashToken(rawToken);
   const res = await query(
-    `SELECT s.id AS session_id, s.expires_at, s.is_revoked,
+    `SELECT s.id AS session_id, s.expires_at, s.is_revoked, s.staff_mfa_verified,
             u.id AS user_id, u.email, u.phone, u.full_name, u.role, u.is_active, u.created_at,
-            u.default_shipping_address, u.preferences
+            u.default_shipping_address, u.preferences,
+            EXISTS (SELECT 1 FROM staff_mfa_credentials WHERE user_id = u.id) AS has_staff_mfa
      FROM sessions s
      JOIN users u ON s.user_id = u.id
      WHERE s.token_hash = $1`,
@@ -110,6 +129,9 @@ async function resolveSession(rawToken) {
   if (row.is_revoked || new Date(row.expires_at) < new Date() || !row.is_active) {
     return null;
   }
+
+  const staffMfaRequired = isStaffRole(row.role) && (!config.isDemo || config.isProd || row.has_staff_mfa);
+  if (staffMfaRequired && !row.staff_mfa_verified) return null;
 
   return {
     sessionId: row.session_id,
@@ -406,6 +428,7 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
 }
 
 module.exports = {
+  createStaffSession,
   hashPassword,
   verifyPassword,
   createSession,

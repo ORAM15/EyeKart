@@ -372,3 +372,39 @@ test('catalog search, filters, pagination and facets use sellable database inven
     await query('UPDATE products SET reserved_stock = $2 WHERE sku = $1', [frame.sku, frame.reserved_stock]);
   }
 });
+
+test('staff MFA revokes previous sessions and consumes TOTP and recovery codes once', async () => {
+  const { provisionStaffMfa, totpCode } = require('../src/services/staffMfaService');
+  const email = 'dev-admin@eyekart.test';
+  const password = 'EyeKartDevAdmin2026!';
+  const previous = await login(email, password);
+  const { enrollmentUri, recoveryCodes } = await provisionStaffMfa(email);
+  const signIn = mfaCode => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password, mfaCode } });
+
+  const revoked = await app.inject({ method: 'GET', url: '/api/me', headers: previous });
+  assert.equal(revoked.statusCode, 401);
+  const missing = await signIn();
+  assert.equal(missing.statusCode, 401);
+  assert.equal(missing.json().code, 'MFA_REQUIRED');
+  assert.equal(missing.headers['set-cookie'], undefined);
+
+  assert.equal(totpCode(Buffer.from('12345678901234567890'), 1), '287082');
+  const base32Secret = new URL(enrollmentUri).searchParams.get('secret');
+  const bits = [...base32Secret].map(ch => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(ch).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from(bits.match(/.{8}/g).map(byte => Number.parseInt(byte, 2)));
+  const otp = totpCode(secret, Math.floor(Date.now() / 30_000));
+  const authResults = await Promise.all([signIn(otp), signIn(otp)]);
+  assert.deepEqual(authResults.map(res => res.statusCode).sort(), [200, 401]);
+
+  const recovered = await signIn(recoveryCodes[0]);
+  assert.equal(recovered.statusCode, 200);
+  const session = recovered.cookies.find(cookie => cookie.name === 'eyekart_session');
+  const profile = await app.inject({ url: '/api/me', headers: { cookie: `eyekart_session=${session.value}` } });
+  assert.equal(profile.statusCode, 200);
+  assert.equal((await signIn(recoveryCodes[0])).statusCode, 401);
+  const { rows } = await query('SELECT code_hash FROM staff_mfa_recovery_codes');
+  assert.equal(rows.length, recoveryCodes.length - 1);
+  assert.ok(rows.every(row => !recoveryCodes.includes(row.code_hash)));
+  await assert.rejects(provisionStaffMfa(email), /already has MFA/);
+  await assert.rejects(provisionStaffMfa('dev-customer@eyekart.test'), /Active staff account required/);
+});

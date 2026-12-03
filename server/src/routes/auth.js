@@ -8,7 +8,8 @@
 const { 
   hashPassword, 
   verifyPassword, 
-  createSession, 
+  createSession,
+  createStaffSession,
   invalidateSession, 
   sanitizeUser,
   updateUserProfile,
@@ -20,6 +21,7 @@ const { requireAuth } = require('../middleware/auth');
 const { rateLimitAuth, rateLimitLoginPerAccount, rateLimitChangePasswordPerAccount } = require('../middleware/rateLimit');
 const notificationService = require('../services/notification/notificationService');
 const config = require('../config/env');
+const { isStaffRole } = require('../services/staffMfaService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -156,7 +158,7 @@ async function authRoutes(fastify, options) {
   // 2. User Login (IP limiter + per-account limiter: rotating source IPs
   // cannot evade the per-account bucket)
   fastify.post('/api/auth/login', { preHandler: [rateLimitAuth, rateLimitLoginPerAccount] }, async (req, reply) => {
-    const { email, password } = req.body || {};
+    const { email, password, mfaCode } = req.body || {};
 
     if (!email || !password || typeof email !== 'string' || typeof password !== 'string' || email.length > 255 || password.length > 128) {
       return reply.status(400).send({
@@ -219,7 +221,23 @@ async function authRoutes(fastify, options) {
       });
     }
 
-    const session = await createSession(user.id, req.ip, req.headers['user-agent']);
+    let session;
+    if (isStaffRole(user.role)) {
+      const result = await createStaffSession(user, mfaCode, req.ip, req.headers['user-agent']);
+      session = result.session;
+      if (!session) {
+        const responses = {
+          unenrolled: [403, 'MFA_ENROLLMENT_REQUIRED', 'Contact your account administrator to enroll staff MFA.'],
+          throttled: [429, 'MFA_RATE_LIMITED', 'Too many attempts. Wait before trying another code.'],
+          'credentials-changed': [401, 'INVALID_CREDENTIALS', 'Invalid email or password.'],
+          invalid: [401, 'MFA_REQUIRED', 'Enter a current authenticator code or an unused recovery code.']
+        };
+        const [status, code, error] = responses[result.status];
+        return reply.code(status).send({ success: false, error, code });
+      }
+    } else {
+      session = await createSession(user.id, req.ip, req.headers['user-agent']);
+    }
 
     reply.setCookie('eyekart_session', session.rawToken, {
       path: '/',
