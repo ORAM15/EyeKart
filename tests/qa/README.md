@@ -24,3 +24,13 @@ For QA-04, point the live-mode harness at a separate disposable loopback Postgre
 ```sh
 QA_LIVE_ORIGIN=http://127.0.0.1:3327 node --test tests/qa/live.test.cjs
 ```
+
+For a repeatable mobile homepage lab sample, run the local Lighthouse CLI on the same isolated demo instance.
+
+```sh
+CHROME_PATH=/path/to/chromium lighthouse http://127.0.0.1:3324/ \
+  --only-categories=performance --output=json --output-path=/tmp/eyekart-home-lab.json \
+  --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage"
+```
+
+For desktop add `--preset=desktop`. Use a fresh browser profile and record the application revision, form factor, LCP, CLS, TBT, transfer size and run count. These are lab observations.
