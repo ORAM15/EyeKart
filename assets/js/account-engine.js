@@ -6,6 +6,43 @@
 (function (global) {
   'use strict';
 
+  // ---- F05: account/support constants ---------------------------------
+  // Contact + hours + clinics are the CONFIRMED site facts only (see
+  // TASKS.md F05): phone +254 700 393 527, Corner Plaza Building, 4th
+  // Floor, Westlands, Nairobi; hours Mon–Sat 08:30–19:30, Sun 10:00–17:00;
+  // clinic wordings copied verbatim from the site footer. Do NOT change
+  // them here. The Junction Mall wording discrepancy (map "Ngong Road,
+  // 1st Level" vs clinic list "1st Floor Arcade") is Oram's open call —
+  // both wordings are left exactly as they are on the site.
+  var F05_PHONE_DISPLAY = '+254 700 393 527';
+  var F05_PHONE_TEL = 'tel:+254700393527';
+  var F05_WHATSAPP = 'https://wa.me/254700393527?text=Hello%20EyeKart%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
+  var F05_HOURS = 'Mon – Sat: 8:30 AM – 7:30 PM EAT, Sun: 10:00 AM – 5:00 PM EAT';
+  var F05_HEAD_OFFICE = 'Corner Plaza Building, 4th Floor, Westlands, Nairobi, Kenya';
+  var F05_CLINICS = [
+    { name: 'Westlands Square Clinic', detail: '2nd Floor, Ring Rd Parklands • Full Diagnostics' },
+    { name: 'Sarit Centre Atelier', detail: 'Ground Floor, New Wing • 3D Precision Lens Lab' },
+    { name: 'The Junction Mall', detail: '1st Floor, Ngong Road • Pediatric & Family Care' },
+    { name: 'Village Market Suite', detail: 'Courtyard Level, Limuru Road • Luxury Bespoke Salon' }
+  ];
+  // Default delivery address: the demo client's address as shown in the
+  // profile header of the account page. Labelled demo; replaced with the
+  // customer's real address after handover.
+  var F05_DEFAULT_ADDRESS = 'Riverside Green Suites, Riverside Drive, Nairobi';
+  // QA6 plug-in points (no adapter code here — F05 only displays local
+  // demo data; see TASKS.md F05 for the seam list the QA6 worker needs).
+  // Seams that already exist in assets/js/eyekart-api-adapter.js:
+  // orders -> getOrders() GET /api/orders, getOrder(id)
+  // GET /api/orders/:id, getOrderTracking(id) GET /api/orders/:id/tracking;
+  // appointments -> getAppointments() GET /api/appointments,
+  // bookAppointment() POST /api/appointments, cancel/reschedule;
+  // prescriptions -> getPrescriptions() GET /api/prescriptions,
+  // getPrescription(id) GET /api/prescriptions/:id;
+  // auth -> login() POST /api/auth/login, logout() POST /api/auth/logout.
+  // GAPS the QA6 worker must close first: the adapter has NO addresses
+  // methods and NO password-reset method — the F05 addresses tab (local
+  // 'eyekart-addresses' key) and recovery form have no backend seam yet.
+
   class AccountEngine {
     constructor() {
       this.activeTab = 'orders';
@@ -33,15 +70,29 @@
           this.activeTab = 'terms';
         } else if (tabParam === 'warranty') {
           this.activeTab = 'warranty';
+        } else if (tabParam === 'addresses') {
+          // F05: delivery addresses tab.
+          this.activeTab = 'addresses';
+        } else if (tabParam === 'appointments') {
+          // F05: appointments tab.
+          this.activeTab = 'appointments';
+        } else if (tabParam === 'faq') {
+          // F05: FAQ tab.
+          this.activeTab = 'faq';
+        } else if (tabParam === 'support') {
+          // F05: help & contact tab.
+          this.activeTab = 'support';
         }
       }
 
       this._bindTabs(DOM);
       this._bindActionButtons(DOM);
+      this._bindSignOut();
       this._renderDynamicContent();
       this._renderOrders();
       this._renderPrescriptionCard();
       this._renderTabContent();
+      this._renderSession();
 
       // Subscribe to updates to keep view in sync
       if (global.EyeKartStore) {
@@ -67,6 +118,14 @@
             this._renderScansTab();
           }
         });
+        // F05: keep the appointments tab + badge in sync when a booking
+        // is saved (the booking flow calls store.bookAppointment()).
+        global.EyeKartStore.subscribe('appointments', () => {
+          this._renderDynamicContent();
+          if (this.activeTab === 'appointments') {
+            this._renderAppointmentsTab();
+          }
+        });
       }
     }
 
@@ -79,7 +138,15 @@
         { label: 'Saved Frames', key: 'wishlist' },
         { label: 'Privacy & Patient Records', key: 'privacy' },
         { label: 'Terms & Clinical Disclaimers', key: 'terms' },
-        { label: 'Warranty Protocol', key: 'warranty' }
+        { label: 'Warranty Protocol', key: 'warranty' },
+        // F05: account/support tabs. Labels must stay unique substrings —
+        // tab switching matches buttons by textContent.includes(label).
+        // 'Delivery Addresses' (plural) does not collide with the static
+        // 'Reroute Delivery Address' button (singular).
+        { label: 'Delivery Addresses', key: 'addresses' },
+        { label: 'Appointments', key: 'appointments' },
+        { label: 'FAQ', key: 'faq' },
+        { label: 'Help & Contact', key: 'support' }
       ];
 
       // Inject Wishlist Tab button if not present in tab bar
@@ -115,6 +182,43 @@
           tabContainer.appendChild(legalTabBtn);
         }
       });
+
+      // F05: inject Addresses / Appointments / FAQ / Help & Contact tab
+      // buttons. These go in the ACCOUNT tab bar itself (the
+      // overflow-x-auto row inside <main>), NOT the shared
+      // '.overflow-x-auto .flex' container the wishlist/legal tabs use —
+      // that selector resolves to the header nav row, which is hidden
+      // below md, so F05 tabs would be unreachable on phones. The
+      // Appointments button carries the count badge that
+      // _renderDynamicContent() already updates via
+      // #account-appointments-count.
+      const acctTabBar = document.querySelector('main .overflow-x-auto') || tabContainer;
+      const supportTabs = [
+        { label: 'Delivery Addresses', key: 'addresses', icon: 'home' },
+        { label: 'Appointments', key: 'appointments', icon: 'calendar_month', badge: 'account-appointments-count' },
+        { label: 'FAQ', key: 'faq', icon: 'help' },
+        { label: 'Help & Contact', key: 'support', icon: 'support_agent' }
+      ];
+      supportTabs.forEach(tab => {
+        if (acctTabBar && !document.getElementById('tab-btn-' + tab.key)) {
+          const btn = document.createElement('button');
+          btn.id = 'tab-btn-' + tab.key;
+          btn.type = 'button';
+          btn.className = 'px-5 py-3 rounded-lg bg-optical-white text-on-surface-variant hover:text-primary hover:bg-surface-cream font-label-md text-label-md flex items-center gap-2 shrink-0 transition-all shadow-sm';
+          let inner = '<span class="material-symbols-outlined text-[18px] text-secondary">' + tab.icon + '</span><span>' + tab.label + '</span>';
+          if (tab.badge) {
+            const n = global.EyeKartStore ? global.EyeKartStore.state.appointments.length : 0;
+            inner += '<span class="px-1.5 py-0.5 rounded-full bg-surface-cream text-primary text-[11px] font-bold" id="' + tab.badge + '">' + n + '</span>';
+          }
+          btn.innerHTML = inner;
+          acctTabBar.appendChild(btn);
+        }
+      });
+
+      // F05 note (pre-existing, not changed here): the wishlist + legal
+      // tabs above inject into '.overflow-x-auto .flex', which resolves to
+      // the header nav row — hidden below md. They stay where they are;
+      // only the new F05 tabs use the account tab bar (see TASKS.md F05b).
 
       const allButtons = Array.from(document.querySelectorAll(dom.tabButtons || 'button'));
       const tabButtons = allButtons.filter(btn =>
@@ -263,7 +367,12 @@
         'account-tryon-view',
         'account-privacy-view',
         'account-terms-view',
-        'account-warranty-view'
+        'account-warranty-view',
+        // F05: account/support views.
+        'account-addresses-view',
+        'account-appointments-view',
+        'account-faq-view',
+        'account-support-view'
       ];
       const views = {
         wishlist: { id: 'account-wishlist-view', render: '_renderWishlist' },
@@ -272,7 +381,11 @@
         tryon: { id: 'account-tryon-view', render: '_renderTryonTab' },
         privacy: { id: 'account-privacy-view', render: '_renderPrivacyTab' },
         terms: { id: 'account-terms-view', render: '_renderTermsTab' },
-        warranty: { id: 'account-warranty-view', render: '_renderWarrantyTab' }
+        warranty: { id: 'account-warranty-view', render: '_renderWarrantyTab' },
+        addresses: { id: 'account-addresses-view', render: '_renderAddressesTab' },
+        appointments: { id: 'account-appointments-view', render: '_renderAppointmentsTab' },
+        faq: { id: 'account-faq-view', render: '_renderFaqTab' },
+        support: { id: 'account-support-view', render: '_renderSupportTab' }
       };
 
       const view = views[this.activeTab];
@@ -647,6 +760,360 @@
           <p><strong class="text-primary">30-Day Prescription Fit Guarantee</strong> — Free re-test &amp; lens adjustment if needed.</p>
           <p><strong class="text-primary">EyeKart 30-Day Refractive Guarantee:</strong> Lenses eligible for free optical adjustment within 30 days of dispensing.</p>
           <p>These are included with every bespoke EyeKart frame. To use the warranty, visit any EyeKart clinic or message the concierge on WhatsApp (+254 700 393 527). The clinic confirms coverage for your frame at fitting.</p>
+        `
+      );
+    }
+
+    // ---- F05: demo session — sign-in / recovery / sign-out -----------
+    // There is no backend auth yet (QA6 adapter comes after F05/F06), so
+    // the "session" is one local flag, defaulting to signed-in: the demo
+    // dossier keeps working exactly as before for returning visitors.
+    // Sign-out clears the flag and purges the PWA caches (eyekart-theme.js
+    // also purges on any [data-ek-action="sign-out"] click); the dossier
+    // is replaced by the sign-in card until the customer signs in again.
+    _sessionKey() { return 'eyekart-demo-session'; }
+    _isSignedIn() {
+      try { return global.localStorage.getItem(this._sessionKey()) !== '0'; }
+      catch (e) { return true; }
+    }
+    _setSignedIn(on) {
+      try { global.localStorage.setItem(this._sessionKey(), on ? '1' : '0'); } catch (e) { /* private mode */ }
+    }
+    _bindSignOut() {
+      // Fallback only: in production the actions layer dispatches
+      // [data-ek-action="sign-out"] clicks in the capture phase (and stops
+      // propagation), so the button's own handler below never fires there —
+      // the actions layer's 'sign-out' case does this same work. This
+      // binding covers pages where the actions layer is not loaded.
+      const btn = document.getElementById('ek-sign-out-btn');
+      if (!btn || btn.__eyekart_f05_bound) return;
+      btn.__eyekart_f05_bound = true;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this._setSignedIn(false);
+        if (global.EyeKartPWA && global.EyeKartPWA.purgeCaches) global.EyeKartPWA.purgeCaches();
+        this._renderSession();
+        if (global.EyeKartStore) global.EyeKartStore.showToast('Signed out of the demonstration account — your saved frames, orders and prescriptions stay saved on this device', 'logout');
+      });
+    }
+    _renderSession() {
+      const main = document.querySelector('main');
+      if (!main) return;
+      const signedIn = this._isSignedIn();
+      let view = document.getElementById('ek-signed-out-view');
+      if (signedIn) {
+        Array.from(main.children).forEach(child => {
+          if (child.id !== 'ek-signed-out-view') child.classList.remove('hidden');
+        });
+        if (view) view.remove();
+        return;
+      }
+      Array.from(main.children).forEach(child => {
+        if (child.id !== 'ek-signed-out-view') child.classList.add('hidden');
+      });
+      if (!view) {
+        view = document.createElement('div');
+        view.id = 'ek-signed-out-view';
+        main.appendChild(view);
+      }
+      view.classList.remove('hidden');
+      const router = global.EyeKartRouter;
+      const catalogHref = router ? router.resolveTarget('catalog') : '#';
+      const bookHref = router ? router.resolveTarget('book-eye-test') : '#';
+      view.innerHTML = `
+        <div class="ek-f05-signin bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="pb-4 border-b border-outline-variant/30">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-secondary text-[22px]">person</span>
+              <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">My Account</span>
+            </div>
+            <h2 class="font-headline-md text-headline-md text-primary mt-1">Sign in to your EyeKart account</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Demonstration account — sign in with any email address. Nothing leaves this device; there is no real account behind this demo.</p>
+          </div>
+          <form id="ek-signin-form" novalidate>
+            <div class="space-y-3">
+              <label class="block font-label-md text-label-md text-primary font-bold" for="ek-signin-email">Email address</label>
+              <input id="ek-signin-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" class="w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+              <label class="block font-label-md text-label-md text-primary font-bold" for="ek-signin-password">Password</label>
+              <input id="ek-signin-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" class="w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+              <p id="ek-signin-error" class="font-body-sm text-body-sm text-error" hidden></p>
+              <button type="submit" class="w-full px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors">Sign in</button>
+            </div>
+          </form>
+          <div>
+            <button id="ek-signin-forgot" type="button" class="font-label-md text-label-md text-primary underline">Forgot your password?</button>
+            <div id="ek-signin-recovery" hidden>
+              <form id="ek-recovery-form" class="mt-3 space-y-3" novalidate>
+                <label class="block font-label-md text-label-md text-primary font-bold" for="ek-recovery-email">Email address</label>
+                <input id="ek-recovery-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" class="w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+                <button type="submit" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors">Send reset link</button>
+              </form>
+              <p id="ek-recovery-note" class="font-body-sm text-body-sm text-on-surface-variant mt-3" hidden>This is a demonstration account, so no reset email is sent. To recover access, message the concierge on WhatsApp (${F05_PHONE_DISPLAY}) or visit any EyeKart clinic.</p>
+            </div>
+          </div>
+          <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
+            <a href="${catalogHref}" data-path="catalog" class="px-4 py-2 rounded bg-surface-cream text-primary font-label-md text-label-md hover:bg-surface-subtle transition-all">Browse the catalog</a>
+            <a href="${bookHref}" data-path="book-eye-test" class="px-4 py-2 rounded bg-surface-cream text-primary font-label-md text-label-md hover:bg-surface-subtle transition-all">Book an eye test</a>
+          </div>
+        </div>
+      `;
+      const form = view.querySelector('#ek-signin-form');
+      const errorEl = view.querySelector('#ek-signin-error');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const email = (view.querySelector('#ek-signin-email').value || '').trim();
+          const password = view.querySelector('#ek-signin-password').value || '';
+          const showError = (msg) => { if (errorEl) { errorEl.textContent = msg; errorEl.hidden = false; } };
+          if (email.indexOf('@') === -1 || email.indexOf('.', email.indexOf('@')) === -1) { showError('Enter a valid email address, for example you@example.com.'); return; }
+          if (!password) { showError('Enter your password.'); return; }
+          this._setSignedIn(true);
+          this._renderSession();
+          if (global.EyeKartStore) global.EyeKartStore.showToast('Signed in to the demonstration account', 'login');
+        });
+      }
+      const forgotBtn = view.querySelector('#ek-signin-forgot');
+      if (forgotBtn) {
+        forgotBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          const rec = view.querySelector('#ek-signin-recovery');
+          if (rec) rec.hidden = !rec.hidden;
+        });
+      }
+      const recForm = view.querySelector('#ek-recovery-form');
+      if (recForm) {
+        recForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const note = view.querySelector('#ek-recovery-note');
+          if (note) note.hidden = false;
+        });
+      }
+    }
+
+    // ---- F05: delivery addresses --------------------------------------
+    // Saved addresses live in localStorage only (demo). The QA6 worker
+    // plugs the adapter in here once it adds addresses methods — see the
+    // F05 constants above.
+    _addressesKey() { return 'eyekart-addresses'; }
+    _loadAddresses() {
+      try {
+        const list = JSON.parse(global.localStorage.getItem(this._addressesKey()) || '[]');
+        return Array.isArray(list) ? list : [];
+      } catch (e) { return []; }
+    }
+    _saveAddresses(list) {
+      try { global.localStorage.setItem(this._addressesKey(), JSON.stringify(list)); } catch (e) { /* private mode */ }
+    }
+    _renderAddressesTab() {
+      const container = document.getElementById('account-addresses-view');
+      if (!container) return;
+      const saved = this._loadAddresses();
+      const clinicRows = F05_CLINICS.map(c => `
+        <li class="ek-f05-clinic">
+          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(c.name)}</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">${this._esc(c.detail)}</span>
+        </li>`).join('');
+      const savedRows = saved.map((a, i) => `
+        <li class="ek-f05-clinic">
+          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(a.name)}</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">${this._esc(a.line)}${a.town ? ', ' + this._esc(a.town) : ''}${a.phone ? ' • ' + this._esc(a.phone) : ''}</span>
+          <button type="button" class="ek-f05-addr-remove px-3 py-1 rounded bg-surface-cream text-primary font-label-sm text-label-sm hover:bg-surface-subtle transition-colors self-start" data-idx="${i}">Remove</button>
+        </li>`).join('');
+      container.innerHTML = `
+        <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="pb-4 border-b border-outline-variant/30">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-secondary text-[22px]">home</span>
+              <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Delivery Addresses</span>
+            </div>
+            <h2 class="font-headline-md text-headline-md text-primary mt-1">Delivery Addresses</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Where your frames are delivered, or which clinic you collect from. Addresses you add are saved on this device only (demonstration account).</p>
+          </div>
+          <div>
+            <h3 class="font-title-md text-title-md text-primary font-bold">Default delivery address</h3>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">${this._esc(F05_DEFAULT_ADDRESS)} <span class="px-2 py-0.5 rounded bg-surface-cream text-primary text-[11px] font-bold">Demo address</span></p>
+          </div>
+          <div>
+            <h3 class="font-title-md text-title-md text-primary font-bold">Clinic collection</h3>
+            <ul class="mt-2 space-y-3">${clinicRows}</ul>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-2">Collect from any clinic — the clinic confirms your order by phone.</p>
+          </div>
+          <div>
+            <h3 class="font-title-md text-title-md text-primary font-bold">Your saved addresses</h3>
+            ${saved.length ? `<ul class="mt-2 space-y-3">${savedRows}</ul>` : '<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">No extra addresses saved yet.</p>'}
+            <form id="ek-address-form" class="mt-4 space-y-3" novalidate>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block font-label-md text-label-md text-primary font-bold" for="ek-addr-name">Full name</label>
+                  <input id="ek-addr-name" type="text" autocomplete="name" placeholder="Full name" class="mt-1 w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+                </div>
+                <div>
+                  <label class="block font-label-md text-label-md text-primary font-bold" for="ek-addr-phone">Phone</label>
+                  <input id="ek-addr-phone" type="tel" autocomplete="tel" placeholder="+254 7XX XXX XXX" class="mt-1 w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-label-md text-label-md text-primary font-bold" for="ek-addr-line">Address</label>
+                <input id="ek-addr-line" type="text" autocomplete="street-address" placeholder="Estate, street, house number" class="mt-1 w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+              </div>
+              <div>
+                <label class="block font-label-md text-label-md text-primary font-bold" for="ek-addr-town">Town / county</label>
+                <input id="ek-addr-town" type="text" autocomplete="address-level2" placeholder="Nairobi" class="mt-1 w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+              </div>
+              <p id="ek-address-error" class="font-body-sm text-body-sm text-error" hidden></p>
+              <button type="submit" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors">Save address</button>
+            </form>
+          </div>
+        </div>
+      `;
+      const form = container.querySelector('#ek-address-form');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = (container.querySelector('#ek-addr-name').value || '').trim();
+          const phone = (container.querySelector('#ek-addr-phone').value || '').trim();
+          const line = (container.querySelector('#ek-addr-line').value || '').trim();
+          const town = (container.querySelector('#ek-addr-town').value || '').trim();
+          const err = container.querySelector('#ek-address-error');
+          if (!name || !line) {
+            if (err) { err.textContent = 'Add at least a name and an address.'; err.hidden = false; }
+            return;
+          }
+          const list = this._loadAddresses();
+          list.push({ name, phone, line, town });
+          this._saveAddresses(list);
+          if (global.EyeKartStore) global.EyeKartStore.showToast('Address saved on this device', 'home');
+          this._renderAddressesTab();
+        });
+      }
+      container.querySelectorAll('.ek-f05-addr-remove').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          const idx = parseInt(btn.getAttribute('data-idx'), 10);
+          const list = this._loadAddresses();
+          if (!isNaN(idx) && list[idx]) {
+            list.splice(idx, 1);
+            this._saveAddresses(list);
+            if (global.EyeKartStore) global.EyeKartStore.showToast('Address removed', 'delete_sweep');
+            this._renderAddressesTab();
+          }
+        });
+      });
+    }
+
+    // ---- F05: appointments --------------------------------------------
+    // Display only — F06 owns the booking flow. Appointments come from
+    // store.state.appointments (bookAppointment() in eyekart-store.js).
+    _appointmentStatus(apt) {
+      const s = String((apt && apt.status) || '');
+      if (s === 'CONFIRMED') return { label: 'Confirmed', pill: 'bg-mpesa-green/15 text-mpesa-green' };
+      if (/CANCEL/.test(s)) return { label: 'Cancelled', pill: 'bg-error/15 text-error' };
+      // CONFIRMED_DEMO (the store default), PENDING, REQUESTED or anything
+      // else: the clinic still confirms by phone. A booking is a request,
+      // not a held slot (see the Terms tab), so it displays as pending.
+      return { label: 'Pending — clinic confirms by phone', pill: 'bg-amber-500/15 text-amber-800' };
+    }
+    _renderAppointmentsTab() {
+      const container = document.getElementById('account-appointments-view');
+      if (!container) return;
+      const router = global.EyeKartRouter;
+      const bookHref = router ? router.resolveTarget('book-eye-test') : '#';
+      const apts = (global.EyeKartStore && Array.isArray(global.EyeKartStore.state.appointments))
+        ? global.EyeKartStore.state.appointments : [];
+      const rows = apts.map(a => {
+        const st = this._appointmentStatus(a);
+        return `
+        <li class="ek-f05-clinic">
+          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(a.id || 'Appointment')} — ${this._esc(a.clinicName || 'EyeKart clinic')}</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">${this._esc(a.date || '')}${a.time ? ' • ' + this._esc(a.time) : ''}${a.optometrist ? ' • ' + this._esc(a.optometrist) : ''}</span>
+          <span class="px-2.5 py-1 rounded-full ${st.pill} font-label-sm text-label-sm font-bold self-start">${st.label}</span>
+        </li>`;
+      }).join('');
+      container.innerHTML = `
+        <div class="bg-optical-white rounded-xl shadow-md p-6 lg:p-8 space-y-6">
+          <div class="pb-4 border-b border-outline-variant/30">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-secondary text-[22px]">calendar_month</span>
+              <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">Appointments</span>
+            </div>
+            <h2 class="font-headline-md text-headline-md text-primary mt-1">Appointments</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Eye tests and clinic visits you have requested. Bookings are requests — the clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.</p>
+          </div>
+          ${apts.length
+            ? `<ul class="space-y-3">${rows}</ul>`
+            : `<div class="py-8 flex flex-col items-center justify-center text-center space-y-3 bg-surface-cream/40 rounded-xl p-8">
+              <span class="material-symbols-outlined text-[48px] text-outline">calendar_month</span>
+              <h3 class="font-title-md text-title-md text-primary font-bold">No appointments yet</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm">Book a 28-point eye exam at any EyeKart clinic and it will appear here once saved.</p>
+            </div>`}
+          <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
+            <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
+              <span>Book an eye test</span>
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---- F05: FAQ -------------------------------------------------------
+    // Answers quote existing site copy only (delivery, M-PESA, warranty,
+    // booking and prescription wording from the checkout, terms and
+    // warranty views). Nothing new is promised here.
+    _renderFaqTab() {
+      const container = document.getElementById('account-faq-view');
+      if (!container) return;
+      const router = global.EyeKartRouter;
+      const supportHref = router ? router.resolveTarget('account-support') : '#';
+      const faqs = [
+        ['How fast is delivery?', 'Same-day across Nairobi County • Next-day Mombasa &amp; Kisumu. Delivery across Nairobi and East Africa is complimentary.'],
+        ['How do I pay?', 'Pay with M-PESA STK Push, pay at the clinic, or use M-PESA Till 889211. Saved orders are pending until the clinic confirms — “Payment pending — no M-PESA push was sent. Pay at the clinic or via M-PESA Till 889211.”'],
+        ['Do I need an eye test before ordering lenses?', 'Your prescription needs optometrist review before lenses are surfaced in the lab. Book a 28-point eye exam at any EyeKart clinic, or upload your existing prescription from the lens configurator.'],
+        ['What if my prescription changes?', 'The 30-Day Prescription Fit Guarantee covers a free re-test &amp; lens adjustment if needed. You can also re-glaze your existing frame with new lenses.'],
+        ['Can I try frames at home?', 'Yes — the Home Try-On Trial Box holds up to 4 frames to try at home. Add frames from the catalog and they appear in your account.'],
+        ['How do I book an eye test?', 'Bookings are requests, not held slots. Your request is saved and the clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.'],
+        ['What does the warranty cover?', 'The 2-Year Structural Warranty includes complimentary screw &amp; pad maintenance. The 2-Year Titanium Structural Warranty covers complete replacement if weld or screw mechanics fail.'],
+        ['How do I contact EyeKart?', 'Call the Direct Care Hotline on ' + this._esc(F05_PHONE_DISPLAY) + ' (Mon – Sat: 8:30 AM – 7:30 PM, Sun: 10:00 AM – 5:00 PM), message the concierge on WhatsApp, or visit any clinic — see <a href="' + supportHref + '" data-path="account-support" class="text-primary underline">Help &amp; Contact</a>.']
+      ];
+      const items = faqs.map(([q, a]) => `
+        <details>
+          <summary>${q}</summary>
+          <p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed mt-2">${a}</p>
+        </details>`).join('');
+      container.innerHTML = this._infoView(
+        'Help & Support',
+        'help',
+        'Frequently Asked Questions',
+        'Answers from the EyeKart site itself — delivery, payment, prescriptions, warranty and booking.',
+        `<div class="ek-f05-faq space-y-3">${items}</div>`
+      );
+    }
+
+    // ---- F05: help & contact -------------------------------------------
+    // Confirmed facts only (see the F05 constants above). The Junction
+    // Mall wording is the clinic-list wording; the map wording is left
+    // exactly as it is on the site (Oram's open call).
+    _renderSupportTab() {
+      const container = document.getElementById('account-support-view');
+      if (!container) return;
+      const clinicRows = F05_CLINICS.map(c => `
+        <li class="ek-f05-clinic">
+          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(c.name)}</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">${this._esc(c.detail)}</span>
+        </li>`).join('');
+      container.innerHTML = this._infoView(
+        'Help & Contact',
+        'support_agent',
+        'Help & Contact',
+        'Talk to the EyeKart team, or visit a clinic.',
+        `
+          <p><strong class="text-primary">Direct Care Hotline:</strong> <a href="${F05_PHONE_TEL}" class="text-primary underline">${F05_PHONE_DISPLAY}</a></p>
+          <p><strong class="text-primary">Opening hours:</strong> ${F05_HOURS}</p>
+          <p><strong class="text-primary">Head office:</strong> ${F05_HEAD_OFFICE}</p>
+          <p><strong class="text-primary">WhatsApp concierge:</strong> <a href="${F05_WHATSAPP}" target="_blank" rel="noopener" class="text-primary underline">Message EyeKart on WhatsApp</a></p>
+          <h3 class="font-title-md text-title-md text-primary font-bold pt-2">Nairobi clinics</h3>
+          <ul class="space-y-3">${clinicRows}</ul>
+          <p>To change or cancel an appointment, message the concierge or call the hotline — the clinic confirms by phone.</p>
         `
       );
     }

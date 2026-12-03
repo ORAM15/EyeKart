@@ -564,3 +564,42 @@ header [class~="group-hover:block"] h4 {
 .ek-related-img {
   aspect-ratio: 4 / 3;
 }
+
+/* 7. F05 account/support: demonstration banner, FAQ disclosure items,
+   clinic/appointment rows, and the sign-in card. Editorial elevation
+   only — ruled dividers and hairline rows in the existing F02/F04
+   language; no layout movement, no animation. */
+.ek-f05-demo-note {
+  border-left: 3px solid var(--ek-color-cobalt-diopter);
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.ek-f05-faq details {
+  border: 1px solid var(--ek-color-border-hairline);
+  border-radius: 0.75rem;
+  padding: 0.875rem 1rem;
+}
+.ek-f05-faq summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.ek-f05-clinic {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--ek-color-border-hairline);
+}
+.ek-f05-signin {
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
+}
+/* The signed-out view is a bare <main> child, so it needs the same top
+   clearance the first dossier section gets from its own padding: <main>
+   carries 112px of top padding, but the fixed header is 202px tall at
+   390px (140px at 1440px) — without this the card heading sits under it. */
+#ek-signed-out-view {
+  padding-top: 6rem;
+  padding-bottom: 2rem;
+}

@@ -244,9 +244,11 @@
     try {
       global.addEventListener('online', pwaSyncOnline);
       global.addEventListener('offline', pwaSyncOnline);
-      // Defensive: if a sign-out control is added later, purging caches on
-      // sign-out is already wired. (No sign-out control exists in the demo
-      // UI yet — the account is a shared demo account.)
+      // Sign-out purge (F05): the actions layer dispatches
+      // [data-ek-action="sign-out"] clicks in the capture phase to the
+      // account engine, which clears the demo session and calls
+      // purgeCaches(). This listener stays as a fallback for any
+      // sign-out control the actions layer does not intercept.
       global.document.addEventListener('click', function (e) {
         var t = e.target && e.target.closest ? e.target.closest('[data-ek-action="sign-out"]') : null;
         if (t) pwaPurgeCaches();

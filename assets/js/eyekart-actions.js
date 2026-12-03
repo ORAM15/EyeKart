@@ -1292,6 +1292,22 @@
       }
       case 'reorder': nav('lens-customizer'); break;
       case 'reglaze': nav('lens-customizer'); break;
+      // F05: sign-out. The actions layer owns dispatch for every
+      // [data-ek-action] button (capture phase + stopPropagation), so a
+      // sign-out control MUST be handled here — a click handler bound on
+      // the button itself never fires. The account engine owns the demo
+      // session; this case clears it, purges the PWA caches, and shows
+      // the signed-out view. (Before F05 there was no sign-out control and
+      // no case here, so the theme.js purge listener could never fire.)
+      case 'sign-out': {
+        if (global.EyeKartPWA && global.EyeKartPWA.purgeCaches) global.EyeKartPWA.purgeCaches();
+        if (global.EyeKartAccount) {
+          global.EyeKartAccount._setSignedIn(false);
+          global.EyeKartAccount._renderSession();
+        }
+        toast('Signed out of the demonstration account — your saved frames, orders and prescriptions stay saved on this device', 'logout');
+        break;
+      }
       case 'reroute': {
         var savedAddr = '';
         try { savedAddr = global.localStorage.getItem('eyekart-delivery-address') || ''; } catch (e) { /* ignore */ }
