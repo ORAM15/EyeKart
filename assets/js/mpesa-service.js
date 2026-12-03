@@ -217,15 +217,9 @@
     }
 
     triggerStkPush(phone) {
-      // F07a — online-only checkout: never start (or save) a checkout while
-      // offline. The demo order is saved locally, so an offline "success"
-      // would look like a completed payment. Refuse with an honest message.
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        if (global.EyeKartStore && global.EyeKartStore.showToast) {
-          global.EyeKartStore.showToast("You're offline — checkout needs a connection. Reconnect and try again.", 'wifi_off');
-        }
-        return false;
-      }
+      // QA1 — shared transaction guard (see requireOnlineForCheckout
+      // below): refuse while offline, create nothing.
+      if (!requireOnlineForCheckout()) return false;
 
       if (this.isProcessing) {
         console.warn('[EyeKart MPESA] Double-trigger ignored: payment handshake already in progress.');
@@ -330,13 +324,10 @@
     }
 
     _completePaymentDemo(phone) {
-      // F07a — online-only checkout (defense in depth): the mobile checkout
-      // button calls this directly, bypassing triggerStkPush. Never create
-      // an order while offline.
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        if (global.EyeKartStore && global.EyeKartStore.showToast) {
-          global.EyeKartStore.showToast("You're offline — checkout needs a connection. Reconnect and try again.", 'wifi_off');
-        }
+      // QA1 — shared transaction guard (see requireOnlineForCheckout
+      // below): the mobile checkout button calls this directly, bypassing
+      // triggerStkPush. Never create an order while offline.
+      if (!requireOnlineForCheckout()) {
         this.isProcessing = false;
         return false;
       }
@@ -569,6 +560,41 @@
       });
     }
   }
+
+  // --- QA1: ONE shared transaction guard -------------------------------
+  // Every visible payment control must pass through this function before
+  // any order/quote/payment work. While offline it refuses with an honest
+  // message and creates NOTHING (no quote, no order id, no localStorage
+  // order, no payment attempt). Returns true when the transaction may
+  // proceed, false when refused.
+  //
+  // Call sites (all three route through this one function):
+  //   1. MPESAService.triggerStkPush — desktop checkout button's own
+  //      listener (shadowed in practice by the actions layer, kept
+  //      guarded as defense in depth).
+  //   2. MPESAService._completePaymentDemo — mobile authorize path.
+  //   3. The 'pay-pending' case in eyekart-actions.js — the LIVE click
+  //      path for all five visible payment controls (the actions layer's
+  //      capture-phase delegation stops propagation, so the service's own
+  //      button listeners never fire for those buttons).
+  // QA6 note: when the backend adapter lands, the quote/order/simulator
+  // calls (POST /api/checkout/quote, POST /api/orders,
+  // POST /api/payments/demo/initiate + /confirm) must call this guard
+  // FIRST — no quote while offline. See TASKS.md QA1/QA6.
+  function requireOnlineForCheckout() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (global.EyeKartStore && global.EyeKartStore.showToast) {
+        global.EyeKartStore.showToast("You're offline — checkout needs a connection. No order was created.", 'wifi_off');
+      }
+      return false;
+    }
+    return true;
+  }
+  // Exposed so the site-wide actions layer (eyekart-actions.js) can route
+  // its pay-pending case through the same guard. mpesa-service.js loads
+  // before eyekart-actions.js on every page that carries a payment
+  // control, so the global exists by the time any click can happen.
+  global.EyeKartCheckoutGuard = requireOnlineForCheckout;
 
   const mpesaInstance = new MPESAService();
   global.EyeKartMPESA = mpesaInstance;
