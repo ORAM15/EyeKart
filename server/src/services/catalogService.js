@@ -5,30 +5,93 @@
 const { query, withTransaction } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 
-async function getAllProducts({ search = '', category = '', limit = null, offset = 0 } = {}) {
-  const res = await query(`
-    SELECT p.*,
-      COALESCE(
-        json_agg(
-          json_build_object(
-            'id', v.id,
-            'name', v.name,
-            'colorHex', v.color_hex,
-            'skuSuffix', v.sku_suffix,
-            'priceDelta', v.price_delta
-          )
-        ) FILTER (WHERE v.id IS NOT NULL), '[]'
-      ) AS variants
-    FROM products p
-    LEFT JOIN product_variants v ON p.sku = v.sku AND v.is_active = TRUE
-    WHERE p.is_active = TRUE AND ($1 = '' OR position(lower($1) IN lower(concat_ws(' ', p.sku, p.name, p.brand, p.shape, p.material))) > 0)
-      AND ($2 = '' OR p.category_id = $2)
-    GROUP BY p.sku
-    ORDER BY (lower(p.sku) = lower($1)) DESC, p.sku ASC
-    LIMIT $3 OFFSET $4
-  `, [search, category, limit, offset]);
+// Each public facet counts distinct frames against the other active filters.
+// Query parameters are bound even when used in a dimensional aggregation.
+const CATALOG_FACETS = [
+  ['category', 'category_id', 'category_name', '(lower(category_id) = $2 OR lower(category_slug) = $2)'],
+  ['collection', 'collection_id', 'collection_name', 'lower(collection_id) = $3'],
+  ['shape', 'shape', 'shape', 'lower(shape) = $4'],
+  ['material', 'material', 'material', 'lower(material) = $5'],
+  ['gender', 'gender', 'gender', 'lower(gender) = $6'],
+  ['brand', 'brand', 'brand', 'lower(brand) = $7']
+];
+const CATALOG_ORDERS = {
+  'price-asc': 'base_price ASC, sku ASC',
+  'price-desc': 'base_price DESC, sku ASC',
+  name: 'lower(name) ASC, sku ASC',
+  relevance: '(lower(sku) = $1) DESC, sku ASC'
+};
 
-  return res.rows.map(row => ({
+async function getAllProducts({
+  search = '', category = '', collection = '', shape = '', material = '', gender = '', brand = '',
+  minPrice = null, maxPrice = null, inStock = null, sort = 'relevance', limit = null, offset = 0
+} = {}) {
+  const normalize = value => value.trim().toLowerCase();
+  const filters = [
+    ...CATALOG_FACETS.map(([key, , , condition], i) => [key, `($${i + 2} = '' OR ${condition})`]),
+    ['price', '($8::numeric IS NULL OR base_price >= $8) AND ($9::numeric IS NULL OR base_price <= $9)'],
+    ['availability', '($10::boolean IS NULL OR (available_stock > 0) = $10)']
+  ];
+  const conditions = omitted => filters.filter(([key]) => key !== omitted).map(([, condition]) => condition).join(' AND ');
+  const facets = CATALOG_FACETS.map(([key, column, label]) => `
+    '${key}', (
+      SELECT COALESCE(jsonb_agg(jsonb_build_object('value', value, 'label', label, 'count', count)
+        ORDER BY lower(label), value), '[]'::jsonb)
+      FROM (
+        SELECT lower(${column}) AS value, min(${label}) AS label, count(*)::int AS count
+        FROM searchable WHERE ${conditions(key)} AND nullif(trim(${column}), '') IS NOT NULL
+        GROUP BY lower(${column})
+      ) counts
+    )`).join(',');
+  const ordering = Object.hasOwn(CATALOG_ORDERS, sort) ? CATALOG_ORDERS[sort] : CATALOG_ORDERS.relevance;
+  const { rows } = await query(`
+    WITH searchable AS (
+      SELECT p.*, c.name AS category_name, c.slug AS category_slug, col.name AS collection_name,
+        greatest(p.stock - p.reserved_stock, 0) AS available_stock
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN collections col ON col.id = p.collection_id
+      WHERE p.is_active AND NOT EXISTS (
+        SELECT FROM unnest(regexp_split_to_array($1, '\\s+')) AS terms(term)
+        WHERE position(terms.term IN lower(concat_ws(' ', p.sku, p.name, p.brand, p.shape,
+          p.material, p.gender, c.name, col.name))) = 0
+        AND NOT EXISTS (
+          SELECT FROM product_variants v WHERE v.sku = p.sku AND v.is_active
+            AND position(terms.term IN lower(concat_ws(' ', v.name, p.sku || v.sku_suffix))) > 0
+        )
+      )
+    ), matched AS (
+      SELECT * FROM searchable WHERE ${conditions()}
+    ), page AS (
+      SELECT * FROM matched ORDER BY ${ordering} LIMIT $11 OFFSET $12
+    ), products_with_variants AS (
+      SELECT p.*, COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', v.id, 'name', v.name, 'colorHex', v.color_hex,
+          'skuSuffix', v.sku_suffix, 'priceDelta', v.price_delta
+        ) ORDER BY v.sku_suffix)
+        FROM product_variants v WHERE v.sku = p.sku AND v.is_active
+      ), '[]'::jsonb) AS variants
+      FROM page p
+    )
+    SELECT (SELECT count(*)::int FROM matched) AS total,
+      (SELECT COALESCE(jsonb_agg(to_jsonb(products_with_variants) ORDER BY ${ordering}), '[]'::jsonb)
+        FROM products_with_variants) AS products,
+      jsonb_build_object(${facets},
+        'price', (
+          SELECT jsonb_build_object('min', min(base_price), 'max', max(base_price))
+          FROM searchable WHERE ${conditions('price')}
+        ),
+        'availability', (
+          SELECT jsonb_build_object('inStock', count(*) FILTER (WHERE available_stock > 0),
+            'outOfStock', count(*) FILTER (WHERE available_stock = 0))
+          FROM searchable WHERE ${conditions('availability')}
+        )
+      ) AS facets
+  `, [[search, category, collection, shape, material, gender, brand].map(normalize),
+    minPrice, maxPrice, inStock, limit, offset].flat());
+
+  const products = rows[0].products.map(row => ({
     sku: row.sku,
     name: row.name,
     brand: row.brand,
@@ -50,6 +113,7 @@ async function getAllProducts({ search = '', category = '', limit = null, offset
     assetVTO: row.asset_vto,
     variants: row.variants
   }));
+  return { products, total: rows[0].total, facets: rows[0].facets };
 }
 
 async function getProductBySku(sku) {

@@ -329,3 +329,46 @@ test('Fastify serves storefront discovery files and returns a branded navigation
   assert.equal(api.statusCode, 404);
   assert.equal(api.json().error, 'Not Found');
 });
+
+test('catalog search, filters, pagination and facets use sellable database inventory', async () => {
+  const before = await query("SELECT * FROM products WHERE sku = 'EK-804'");
+  const frame = before.rows[0];
+  await query('UPDATE products SET reserved_stock = stock WHERE sku = $1', [frame.sku]);
+  try {
+    const parameters = new URLSearchParams({
+      search: `${frame.sku.toLowerCase()}   ${frame.shape}`,
+      shape: frame.shape.toUpperCase(),
+      inStock: 'false',
+      minPrice: frame.base_price,
+      maxPrice: frame.base_price,
+      sort: 'price-desc',
+      limit: '1'
+    });
+    const response = await app.inject(`/api/products?${parameters}`);
+    assert.equal(response.statusCode, 200, response.body);
+    const result = response.json();
+    assert.equal(result.total, 1);
+    assert.equal(result.count, 1);
+    assert.equal(result.data[0].sku, frame.sku);
+    assert.equal(result.data[0].stock, 0);
+    assert.equal(result.facets.shape[0].count, 1);
+    assert.deepEqual(result.facets.availability, { inStock: 0, outOfStock: 1 });
+
+    parameters.set('offset', '1');
+    const page = (await app.inject(`/api/products?${parameters}`)).json();
+    assert.equal(page.count, 0);
+    assert.equal(page.total, result.total);
+    assert.deepEqual(page.facets, result.facets);
+
+    const disjunctive = (await app.inject('/api/products?shape=nonexistent')).json();
+    assert.equal(disjunctive.total, 0);
+    assert.ok(disjunctive.facets.shape.length > 0);
+    assert.deepEqual(disjunctive.facets.material, []);
+
+    const invalid = await app.inject('/api/products?minPrice=2000&maxPrice=1');
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().code, 'INVALID_PRICE_RANGE');
+  } finally {
+    await query('UPDATE products SET reserved_stock = $2 WHERE sku = $1', [frame.sku, frame.reserved_stock]);
+  }
+});
