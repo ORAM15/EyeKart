@@ -399,53 +399,6 @@
     return null;
   }
 
-  function gatherBooking(form) {
-    var scope = form || doc;
-    var onPage = selectedClinicOnPage();
-    var data = { clinicName: (onPage && onPage.name) || savedClinic() || 'Sarit Centre Precision Clinic' };
-    if (onPage && onPage.address) data.clinicAddress = onPage.address;
-    var nameInput = scope.querySelector('input[name="patient_name"]') || scope.querySelector('input[type="text"]');
-    var telInput = scope.querySelector('input[name="patient_phone"]') || scope.querySelector('input[type="tel"]');
-    var emailInput = scope.querySelector('input[type="email"]');
-    var dateInput = scope.querySelector('input[type="date"]');
-    if (nameInput && nameInput.value) data.name = nameInput.value;
-    if (telInput && telInput.value) data.phone = telInput.value;
-    if (emailInput && emailInput.value) data.email = emailInput.value;
-    if (dateInput && dateInput.value) data.date = dateInput.value;
-    if (selectedSlot) data.time = selectedSlot;
-    return data;
-  }
-
-  function bookingConfirmation(data, apt) {
-    var ref = (apt && apt.id) || 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
-    var when = [data.date || '', data.time || ''].join(' ').trim();
-    return { ref: ref, html: '<p><strong>Request saved — ref ' + esc(ref) + ' (Demo)</strong></p>' +
-      '<p>' + esc(data.clinicName) + (when ? ' — ' + esc(when) : '') + '</p>' +
-      '<p class="text-on-surface-variant">Demo request. The clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.</p>' };
-  }
-
-  function showBookingConfirmation(anchor, data) {
-    var apt = null;
-    if (store && store.bookAppointment) apt = store.bookAppointment(data);
-    var conf = bookingConfirmation(data, apt);
-    var div = doc.createElement('div');
-    div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
-    div.innerHTML = conf.html;
-    anchor.parentNode.insertBefore(div, anchor.nextSibling);
-    // The dossier summary must show the name and clinic the user actually
-    // submitted — it used to keep the demo patient and the pre-selected
-    // clinic even after the form was re-filled.
-    var patientEl = doc.getElementById('dossier-patient');
-    if (patientEl && data.name) patientEl.textContent = data.name;
-    var clinicNameEl = doc.getElementById('dossier-clinic-name');
-    if (clinicNameEl && data.clinicName) clinicNameEl.textContent = data.clinicName;
-    var clinicAddrEl = doc.getElementById('dossier-clinic-address');
-    if (clinicAddrEl && data.clinicAddress) clinicAddrEl.textContent = data.clinicAddress;
-    // bookAppointment already toasts when the store exists; only toast here as a fallback.
-    if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
-    return conf;
-  }
-
   /* ---------------- downloads ---------------- */
 
   function downloadText(btn, kind, ref) {
@@ -601,64 +554,6 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr);
   }
 
-  /* Booking validation: first missing field wins — toast the specific
-   * missing field, focus/scroll to it, and return false (do not save).
-   * Scope is the booking <form> on the homepage/spatial pages, or the
-   * whole document on the booking page (which has no <form>).
-   * Name/phone read the patient_name / patient_phone inputs when they
-   * carry those names, else the first text/tel input in scope. The
-   * pre-filled demo values count as present. */
-  function validateBooking(scope) {
-    var nameInput = scope.querySelector('input[name="patient_name"]') || scope.querySelector('input[type="text"]');
-    if (!nameInput || !(nameInput.value || '').trim()) {
-      toast('Please enter your name.', 'info');
-      if (nameInput) nameInput.focus();
-      return false;
-    }
-    var phoneInput = scope.querySelector('input[name="patient_phone"]') || scope.querySelector('input[type="tel"]');
-    if (!phoneInput || !(phoneInput.value || '').trim()) {
-      toast('Please enter a phone number.', 'info');
-      if (phoneInput) phoneInput.focus();
-      return false;
-    }
-    var stage = doc.getElementById('stage-datetime');
-    function scrollToStage() {
-      if (!stage) return;
-      stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      if (!stage.hasAttribute('tabindex')) stage.setAttribute('tabindex', '-1');
-      stage.focus();
-    }
-    function hasSelected(sel) {
-      return $$(sel).some(function (b) {
-        return b.classList.contains('border-2') && b.classList.contains('border-primary') && b.classList.contains('bg-primary');
-      });
-    }
-    var dateInput = scope.querySelector('input[type="date"]');
-    if (dateInput) {
-      if (!(dateInput.value || '').trim()) {
-        toast('Please pick a date.', 'info');
-        dateInput.focus();
-        return false;
-      }
-    } else if (!hasSelected('#stage-datetime .overflow-x-auto button')) {
-      toast('Please pick a date.', 'info');
-      scrollToStage();
-      return false;
-    }
-    var timeSelect = scope.querySelector('select');
-    if (timeSelect) {
-      if (!(timeSelect.value || '').trim()) {
-        toast('Please pick a time slot.', 'info');
-        timeSelect.focus();
-        return false;
-      }
-    } else if (!selectedSlot && !hasSelected('#stage-datetime .grid button')) {
-      toast('Please pick a time slot.', 'info');
-      scrollToStage();
-      return false;
-    }
-    return true;
-  }
 
   function handleAction(btn) {
     var action = btn.getAttribute('data-ek-action');
@@ -1086,13 +981,9 @@
         doc.body.appendChild(overlay);
         break;
       }
-      case 'booking-confirm': {
-        var formC = btn.closest('form') || doc;
-        if (!validateBooking(formC)) break;
-        var dataC = gatherBooking(formC);
-        showBookingConfirmation(btn, dataC);
+      case 'booking-confirm':
+        nav('book-eye-test');
         break;
-      }
       case 'time-slot': {
         var label = btn.getAttribute('data-ek-time') || (btn.textContent || '').trim();
         if (/booked/i.test(btn.textContent || '')) { toast(label + ' is already booked — pick another slot.', 'info'); break; }
@@ -1446,16 +1337,7 @@
     if (!form || !form.getAttribute || form.getAttribute('data-ek-action') !== 'booking-form') return;
     e.preventDefault();
     e.stopPropagation();
-    if (!validateBooking(form)) return;
-    var data = gatherBooking(form);
-    var apt = store && store.bookAppointment ? store.bookAppointment(data) : null;
-    var conf = bookingConfirmation(data, apt);
-    var div = doc.createElement('div');
-    div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
-    div.innerHTML = conf.html;
-    form.parentNode.insertBefore(div, form.nextSibling);
-    form.style.display = 'none';
-    if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
+    nav('book-eye-test');
   }, true);
 
   // Filter changes reset pagination to page 1 (runtime filters run first:
