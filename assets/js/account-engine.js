@@ -39,9 +39,14 @@
   // prescriptions -> getPrescriptions() GET /api/prescriptions,
   // getPrescription(id) GET /api/prescriptions/:id;
   // auth -> login() POST /api/auth/login, logout() POST /api/auth/logout.
-  // GAPS the QA6 worker must close first: the adapter has NO addresses
-  // methods and NO password-reset method — the F05 addresses tab (local
-  // 'eyekart-addresses' key) and recovery form have no backend seam yet.
+  // QA6 (2026-12-03) CLOSED the two gaps below: addresses ->
+  // getAddresses() / setDefaultShippingAddress() (single default
+  // shipping address via GET/PATCH /api/me — the backend has no
+  // addresses collection endpoint); password -> changePassword()
+  // (POST /api/auth/change-password, signed-in) + requestPasswordReset()
+  // (honest NOT_IN_CONTRACT — the backend has no forgot-password
+  // endpoint yet; the recovery form keeps its "no reset email is sent"
+  // copy until Codex publishes one).
 
   class AccountEngine {
     constructor() {

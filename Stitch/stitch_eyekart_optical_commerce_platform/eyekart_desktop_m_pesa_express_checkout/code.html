@@ -160,6 +160,29 @@
 </div>
 </div>
 <!-- Alternate Settlement Options (Secondary Accordions) -->
+<!-- QA6: backend checkout (quote -> order -> Simulate payment). The local-only "Save pending order" path stays as the fallback when the backend is unreachable. -->
+<section id="ek-backend-checkout" class="w-full bg-surface-container-low rounded-xl p-4 mt-4" aria-label="Online checkout (demo)">
+  <h2 class="font-label-lg text-label-lg font-bold text-primary">Online checkout (demo)</h2>
+  <p id="ek-backend-checkout-status" class="text-[13px] text-on-surface-variant pt-1" role="status">Checking backend…</p>
+  <div class="flex flex-col gap-2 pt-3">
+    <label for="ek-promo-code" class="font-label-sm text-label-sm text-on-surface">Promotion code (optional)</label>
+    <div class="flex gap-2">
+      <input id="ek-promo-code" type="text" autocomplete="off" placeholder="e.g. WELCOME10" class="flex-1 min-w-0 px-3 py-2 rounded border border-border-hairline bg-surface text-on-surface" />
+      <button id="ek-get-quote" type="button" class="px-4 py-2 rounded bg-primary text-on-primary font-label-md text-label-md">Apply promotion &amp; get quote</button>
+    </div>
+  </div>
+  <div id="ek-quote-summary" class="pt-3 text-[13px] text-on-surface" aria-live="polite"></div>
+  <div class="flex flex-col gap-2 pt-3">
+    <label for="ek-delivery-address" class="font-label-sm text-label-sm text-on-surface">Delivery address</label>
+    <input id="ek-delivery-address" type="text" autocomplete="street-address" placeholder="Street, estate, county" class="w-full px-3 py-2 rounded border border-border-hairline bg-surface text-on-surface" />
+  </div>
+  <div class="flex flex-col sm:flex-row gap-2 pt-3">
+    <button id="ek-place-order" type="button" class="flex-1 px-4 py-3 rounded bg-primary text-on-primary font-label-md text-label-md" disabled>Place order</button>
+    <button id="ek-simulate-payment" type="button" class="flex-1 px-4 py-3 rounded bg-mpesa-green text-optical-white font-label-md text-label-md" disabled>Simulate payment</button>
+  </div>
+  <p class="text-[12px] text-on-surface-variant pt-2">Demo only — Simulate payment confirms the order through the backend demo endpoint. No real payment is taken and no prompt is sent to any phone.</p>
+  <div id="ek-backend-confirmation" class="pt-3 text-[13px] text-on-surface" hidden></div>
+</section>
 <div class="pt-space-sm flex flex-col gap-space-xs">
 <span class="font-label-sm text-[10px] uppercase tracking-widest text-on-surface-variant">Alternative Payment Channels</span>
 <details class="group bg-surface-cream rounded p-space-sm cursor-pointer">

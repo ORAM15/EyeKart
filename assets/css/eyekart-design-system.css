@@ -446,6 +446,92 @@ html:not(.dark) .ek-offline-banner {
   box-shadow: 0 -4px 24px rgba(11, 28, 48, 0.12);
 }
 
+/* ---- QA6: global backend mode indicator ---- */
+/* Fixed bottom-left pill, shown on every page before any demo checkout
+   or clinical action. Fixed positioning means it never shifts page
+   layout (no CLS cost). Contract palette #05070d / #0b1220 / #8fa3ff.
+   The dot is amber in demo mode (default), green in live mode, grey
+   when the backend cannot be reached. Sits above the offline banner
+   (z-index 9999) so it stays readable while offline. */
+.ek-mode-indicator {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 9999;
+  /* Status display only — never interactive, so it must never eat a
+     tap/click on whatever sits at the bottom-left of the page. */
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+  padding: 8px 12px;
+  background: #05070d;
+  color: #e8edf5;
+  border: 1px solid rgba(143, 163, 255, 0.6);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+}
+.ek-mode-indicator::before {
+  content: "● ";
+  color: #f5b301;
+}
+.ek-mode-indicator.ek-mode-live::before {
+  content: "● ";
+  color: #22c55e;
+}
+.ek-mode-indicator.ek-mode-unavailable::before {
+  content: "● ";
+  color: #94a3b8;
+}
+html:not(.dark) .ek-mode-indicator {
+  background: #ffffff;
+  color: #0b1c30;
+  border: 1px solid rgba(11, 28, 48, 0.35);
+  box-shadow: 0 4px 24px rgba(11, 28, 48, 0.15);
+}
+
+/* ---- QA6: site-content slots (storefront-notice / appointment-note /
+   footer-note) — plain published text from GET /api/site-content.
+   The slot stays hidden until the backend publishes that key. ---- */
+.ek-site-note {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 10px 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* The notice/appointment slots are bare <main> children, so they need the
+   same top clearance the first content section gets from its own padding:
+   <main> carries 112–128px of top padding, but the fixed header is 202px
+   tall at 390px (140px at 1440px) — without this the notice's first
+   line(s) sit under it (caught on the 390px home screenshot: only the
+   last line, "demo data for the EyeKart team.", peeked out). Scoped to
+   main children only so the footer-note slot (appended to <footer>)
+   keeps its plain 10px top padding. Same flat 6rem as F05's
+   #ek-signed-out-view fix. */
+main > .ek-site-note {
+  padding-top: 6rem;
+}
+/* The backend checkout panel is the last section on both checkout pages;
+   the fixed mode-indicator pill sits over the viewport's bottom ~52px,
+   so without bottom clearance it covers the panel's final demo-note
+   line when the page is scrolled to the bottom (caught on the 390px
+   checkout screenshot). */
+#ek-backend-checkout {
+  padding-bottom: 4rem;
+}
+
+/* ---- QA6: backend product reviews (product page) ---- */
+.ek-review-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ek-color-border-hairline, rgba(143, 163, 255, 0.25));
+}
+.ek-review-item > span {
+  color: #f5b301;
+  letter-spacing: 2px;
+}
+
 /* ---- F02: visible keyboard focus on header navigation ---- */
 /* The Stitch header markup puts focus:outline-none on its links, buttons
    and search input, so keyboard focus was invisible. This rule restores a
