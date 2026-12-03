@@ -117,7 +117,7 @@ async function expirePendingPayments(ttlMinutes = 30) {
 
   // Trigger async payment expiration notification
   for (const exp of expiredAttempts) {
-    (async () => {
+    await (async () => {
       try {
         const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [exp.userId]);
         const user = userRes.rows[0];

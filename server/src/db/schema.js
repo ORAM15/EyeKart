@@ -809,7 +809,8 @@ const MIGRATIONS = [
     );
     CREATE INDEX idx_product_reviews_feed ON product_reviews(sku, status, created_at DESC);
   ` },
-  require('./migrations/staffMfa')
+  require('./migrations/staffMfa'),
+  require('./migrations/fulfillmentDefaults')
 ];
 
 async function runMigrations() {

@@ -408,3 +408,26 @@ test('staff MFA revokes previous sessions and consumes TOTP and recovery codes o
   await assert.rejects(provisionStaffMfa(email), /already has MFA/);
   await assert.rejects(provisionStaffMfa('dev-customer@eyekart.test'), /Active staff account required/);
 });
+
+test('payment expiry closes the order and releases its reservation in one transaction', async () => {
+  const headers = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const sku = 'EK-804';
+  const checkout = await app.inject({ method: 'POST', url: '/api/checkout/quote', headers,
+    payload: { items: [{ sku, qty: 1 }] } });
+  assert.equal(checkout.statusCode, 201);
+  const orderResponse = await app.inject({ method: 'POST', url: '/api/orders', headers,
+    payload: { quoteId: checkout.json().quote.id, deliveryAddress: 'Synthetic Nairobi address' } });
+  assert.equal(orderResponse.statusCode, 201, orderResponse.body);
+  const orderId = orderResponse.json().order.id;
+  const payment = await app.inject({ method: 'POST', url: '/api/payments/demo/initiate', headers, payload: { orderId } });
+  assert.equal(payment.statusCode, 200, payment.body);
+  const attemptId = payment.json().attempt.attemptId;
+  await query("UPDATE payment_attempts SET created_at = now() - interval '50 minutes' WHERE id = $1", [attemptId]);
+  const { expirePendingPayments } = require('../src/services/payment/paymentService');
+  const results = await Promise.all([expirePendingPayments(), expirePendingPayments()]);
+  assert.equal(results.flatMap(result => result.expiredAttemptIds).filter(id => id === attemptId).length, 1);
+  assert.equal((await query('SELECT status FROM orders WHERE id = $1', [orderId])).rows[0].status, 'EXPIRED');
+  assert.equal((await query('SELECT status FROM inventory_reservations WHERE order_id = $1', [orderId])).rows[0].status, 'RELEASED');
+  const late = await app.inject({ method: 'POST', url: '/api/payments/demo/confirm', headers, payload: { attemptId } });
+  assert.ok(late.statusCode >= 400);
+});
