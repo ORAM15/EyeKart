@@ -288,11 +288,18 @@
     function buildCardScene(THREE, renderer, card, model) {
       rendererRef.current = renderer;
       var scene = new THREE.Scene();
+      // Theme-gated lighting (RC5) — same change as buildStageScene in
+      // eyekart-section-3d.js: light theme gets a higher ambient base and
+      // a stronger, warmer rim light; the dark path keeps the old values
+      // byte-identical. Theme changes reload the page, so build-time
+      // gating is sufficient.
+      var isDark = false;
+      try { isDark = document.documentElement.classList.contains('dark'); } catch (e) { isDark = false; }
       // One lighting recipe across the set: broad key, cooler edge light,
       // low fill, plus a soft ambient base — strengthened 2026-11-30 so
       // the thin frames read against the dark frosted cards (same recipe
       // as the section-3D stages). Tints are unchanged.
-      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      scene.add(new THREE.AmbientLight(0xffffff, isDark ? 0.55 : 0.85));
       var key = new THREE.DirectionalLight(0xffffff, 1.45);
       key.position.set(4, 6, 6);
       scene.add(key);
@@ -302,7 +309,7 @@
       var fill = new THREE.DirectionalLight(0xffffff, 0.35);
       fill.position.set(-3, -2, 4);
       scene.add(fill);
-      var rim = new THREE.DirectionalLight(0xc7d2fe, 0.5);
+      var rim = new THREE.DirectionalLight(isDark ? 0xc7d2fe : 0xffd9a0, isDark ? 0.5 : 0.9);
       rim.position.set(0, 4, -7);
       scene.add(rim);
       shared.applyEnvironment(renderer, scene);
