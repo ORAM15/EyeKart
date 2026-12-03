@@ -215,36 +215,50 @@
       if (typeof window !== 'undefined' && window.open) window.open(url, '_blank');
     }
 
-    // Upload tab: real file picker — list the chosen filenames and mark the
-    // prescription as pending optometrist review.
-    _bindRxUpload(dom) {
+    // A selection is provisional until storage and the clinical queue confirm it.
+    _bindRxUpload() {
       const input = document.getElementById('rx-upload-input');
       const list = document.getElementById('rx-upload-list');
       const status = document.getElementById('rx-upload-status');
-      if (!input || input.__eyekart_bound) return;
+      if (!input || !status || input.__eyekart_bound) return;
       input.__eyekart_bound = true;
+      input.multiple = false;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry prescription submission';
+      retry.hidden = true;
+      status.after(retry);
+      let documentId;
+      const submit = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        input.disabled = true;
+        retry.disabled = true;
+        status.textContent = 'Saving prescription and requesting review…';
+        try {
+          const api = new global.EyeKartApiAdapterClass('');
+          const prescription = await api.uploadPrescriptionForReview(file, documentId, id => { documentId = id; });
+          this.uploadedPrescriptionId = prescription.id;
+          global.EyeKartStore?.setPrescriptionMode('upload');
+          status.textContent = 'Prescription saved. Optometrist review requested.';
+          retry.hidden = true;
+        } catch (error) {
+          status.textContent = documentId ? 'File saved. Review request pending. ' + error.message : error.message;
+          retry.hidden = false;
+        } finally {
+          input.disabled = false;
+          retry.disabled = false;
+        }
+      };
+      retry.addEventListener('click', submit);
       input.addEventListener('change', () => {
-        const files = Array.prototype.slice.call(input.files || []);
-        this.uploadedRxFiles = files.map(f => f.name);
-        if (list) {
-          list.innerHTML = '';
-          files.forEach(f => {
-            const li = document.createElement('li');
-            li.textContent = '• ' + f.name;
-            list.appendChild(li);
-          });
-        }
-        if (status) {
-          status.textContent = files.length
-            ? files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen — our optometrist will review before glazing.'
-            : 'No file chosen yet.';
-        }
-        if (files.length && global.EyeKartStore) {
-          global.EyeKartStore.setPrescriptionMode('upload');
-          if (global.EyeKartStore.showToast) {
-            global.EyeKartStore.showToast(files.length + ' prescription file' + (files.length === 1 ? '' : 's') + ' attached for optometrist review.', 'upload_file');
-          }
-        }
+        const file = input.files?.[0];
+        this.uploadedPrescriptionId = undefined;
+        documentId = undefined;
+        retry.hidden = true;
+        if (list) list.textContent = file?.name || '';
+        if (file) submit();
+        else status.textContent = 'No file chosen yet.';
       });
     }
 
@@ -315,7 +329,7 @@
       if (uploadList) uploadList.innerHTML = '';
       const uploadStatus = document.getElementById('rx-upload-status');
       if (uploadStatus) uploadStatus.textContent = 'No file chosen yet.';
-      this.uploadedRxFiles = [];
+      this.uploadedPrescriptionId = undefined;
 
       // Vision-card highlight follows the (reset) checked radio.
       const checkedVision = document.querySelector('input[name="vision_type"]:checked');
@@ -687,6 +701,11 @@
           e.preventDefault();
           e.stopImmediatePropagation();
 
+          if (this.prescriptionMode === 'upload' && !this.uploadedPrescriptionId) {
+            global.EyeKartStore?.showToast('Submit the prescription for review before adding these lenses.', 'warning');
+            return;
+          }
+
           // Prescription Validation Rule:
           // If in manual mode, verify that any non-zero CYL has a valid AXIS (1-180)
           if (this.prescriptionMode === 'manual' && this.selectedLensType !== 'Digital Non-Rx Screen') {
@@ -737,6 +756,7 @@
               coatings: this.selectedCoatings,
               lensPrice: this.lensBasePrice + this.indexPrice + this.coatingsPrice,
               prescriptionMode: this.prescriptionMode,
+              prescriptionId: this.prescriptionMode === 'upload' ? this.uploadedPrescriptionId : undefined,
               verificationStatus: this.verificationStatus
             };
             global.EyeKartStore.setLensConfig(lensConfigData);
