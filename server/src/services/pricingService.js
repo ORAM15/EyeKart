@@ -35,7 +35,7 @@ async function calculateAuthoritativeQuote(items = []) {
     throw err;
   }
 
-  let subtotal = 0;
+  let subtotalMinor = 0;
   let computedItems = [];
 
   for (const item of items) {
@@ -85,8 +85,9 @@ async function calculateAuthoritativeQuote(items = []) {
       lensPrice = indexFee + typeFee + coatingsFee;
     }
 
-    const itemTotal = (framePrice + lensPrice) * qty;
-    subtotal += itemTotal;
+    const itemTotalMinor = (Math.round(framePrice * 100) + Math.round(lensPrice * 100)) * qty;
+    const itemTotal = itemTotalMinor / 100;
+    subtotalMinor += itemTotalMinor;
 
     computedItems.push({
       sku: product.sku,
@@ -104,7 +105,8 @@ async function calculateAuthoritativeQuote(items = []) {
   // Authoritative VAT Calculation — VAT-inclusive pricing (Kenya 16% standard)
   // All EyeKart selling prices include VAT. Extract the VAT component for transparency.
   // VAT component = VAT-inclusive subtotal × 16 / 116
-  const vat = Math.round(subtotal * 16 / 116 * 100) / 100;
+  const subtotal = subtotalMinor / 100;
+  const vat = Math.round(subtotalMinor * 16 / 116) / 100;
   const deliveryFee = 0; // Standard Nairobi Express
   const total = subtotal + deliveryFee; // Total = subtotal (VAT already included in prices)
 

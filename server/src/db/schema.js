@@ -2,11 +2,12 @@
  * EyeKart Phase 6.1 Database Schema & Migration Runner
  * Establishes the minimal, secure production foundation.
  */
-const { query } = require('./pool');
+const { createHash } = require('node:crypto');
+const { query, withTransaction } = require('./pool');
 
 // Stage 2 Slice D — appointment idempotency index. Shared by SCHEMA_SQL
-// below and the runMigrations pre-block, so fresh installs and existing
-// databases enforce exactly the same rule from one definition.
+// below so fresh installs and existing
+// databases enforce exactly the same rule.
 //
 // Idempotency uniqueness is scoped per user: a client-chosen key must never
 // collide with (or replay) another user's appointment, which the old global
@@ -648,113 +649,218 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
 );
 `;
 
-async function runMigrations() {
-  console.info('[EyeKart Migration] Initializing Phase 6.6 Database Schema...');
+const LEGACY_COLUMNS_SQL = `
+      ALTER TABLE IF EXISTS payment_attempts ADD COLUMN IF NOT EXISTS checkout_request_id VARCHAR(64);
+      ALTER TABLE IF EXISTS payment_attempts ADD COLUMN IF NOT EXISTS merchant_request_id VARCHAR(64);
+      ALTER TABLE IF EXISTS payment_attempts ADD COLUMN IF NOT EXISTS mpesa_receipt_number VARCHAR(64);
+      ALTER TABLE IF EXISTS payment_attempts ADD COLUMN IF NOT EXISTS phone_number VARCHAR(32);
+      ALTER TABLE IF EXISTS payment_attempts ADD COLUMN IF NOT EXISTS callback_received_at TIMESTAMPTZ;
+      ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS default_shipping_address TEXT;
+      ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE IF EXISTS products ADD COLUMN IF NOT EXISTS reserved_stock INTEGER NOT NULL DEFAULT 0;
 
-  // Phase 6 & Phase 7 idempotent column & constraint additions for existing databases before indices
-  try {
-    await query(`
-      ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS checkout_request_id VARCHAR(64);
-      ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS merchant_request_id VARCHAR(64);
-      ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS mpesa_receipt_number VARCHAR(64);
-      ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS phone_number VARCHAR(32);
-      ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS callback_received_at TIMESTAMPTZ;
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS default_shipping_address TEXT;
-      ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE IF EXISTS appointments ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+      ALTER TABLE IF EXISTS appointments ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+      ALTER TABLE IF EXISTS appointments ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
+      ALTER TABLE IF EXISTS appointments ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);
+
+      ALTER TABLE IF EXISTS audit_logs ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(64);
+`;
+
+const LEGACY_CONSTRAINTS_SQL = `
       ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS document_id UUID REFERENCES stored_documents(id) ON DELETE SET NULL;
-      ALTER TABLE products ADD COLUMN IF NOT EXISTS reserved_stock INTEGER NOT NULL DEFAULT 0;
-
       DO $$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_reserved_stock') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_reserved_stock' AND conrelid = 'products'::regclass) THEN
           ALTER TABLE products ADD CONSTRAINT chk_products_reserved_stock CHECK (reserved_stock >= 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_stock_nonneg') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_stock_nonneg' AND conrelid = 'products'::regclass) THEN
           ALTER TABLE products ADD CONSTRAINT chk_products_stock_nonneg CHECK (stock >= 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_inv_res_qty_pos') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_inv_res_qty_pos' AND conrelid = 'inventory_reservations'::regclass) THEN
           ALTER TABLE inventory_reservations ADD CONSTRAINT chk_inv_res_qty_pos CHECK (qty > 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_pref_transactional_email_true') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_pref_transactional_email_true' AND conrelid = 'notification_preferences'::regclass) THEN
           ALTER TABLE notification_preferences ADD CONSTRAINT chk_pref_transactional_email_true CHECK (transactional_email = TRUE);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_pref_transactional_sms_true') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_pref_transactional_sms_true' AND conrelid = 'notification_preferences'::regclass) THEN
           ALTER TABLE notification_preferences ADD CONSTRAINT chk_pref_transactional_sms_true CHECK (transactional_sms = TRUE);
         END IF;
         -- Phase 10 Catalog, Optical & Commerce Constraints
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cart_items_qty') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cart_items_qty' AND conrelid = 'cart_items'::regclass) THEN
           ALTER TABLE cart_items ADD CONSTRAINT chk_cart_items_qty CHECK (qty > 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_qty') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_qty' AND conrelid = 'order_items'::regclass) THEN
           ALTER TABLE order_items ADD CONSTRAINT chk_order_items_qty CHECK (qty > 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_frame_price') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_frame_price' AND conrelid = 'order_items'::regclass) THEN
           ALTER TABLE order_items ADD CONSTRAINT chk_order_items_frame_price CHECK (frame_price >= 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_lens_price') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_lens_price' AND conrelid = 'order_items'::regclass) THEN
           ALTER TABLE order_items ADD CONSTRAINT chk_order_items_lens_price CHECK (lens_price >= 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_total_price') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_order_items_total_price' AND conrelid = 'order_items'::regclass) THEN
           ALTER TABLE order_items ADD CONSTRAINT chk_order_items_total_price CHECK (total_price >= 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_price_nonneg') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_products_price_nonneg' AND conrelid = 'products'::regclass) THEN
           ALTER TABLE products ADD CONSTRAINT chk_products_price_nonneg CHECK (base_price >= 0);
         END IF;
       END $$;
 
-      -- Phase 9 Appointments & Scheduling Hardening
-      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
-      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
-      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ;
-      ALTER TABLE appointments ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);
-
       DO $$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_appointment_status') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_appointment_status' AND conrelid = 'appointments'::regclass) THEN
           ALTER TABLE appointments ADD CONSTRAINT chk_appointment_status CHECK (status IN ('BOOKED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'RESCHEDULED', 'EXPIRED'));
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_appointment_time_order') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_appointment_time_order' AND conrelid = 'appointments'::regclass) THEN
           ALTER TABLE appointments ADD CONSTRAINT chk_appointment_time_order CHECK (end_time > start_time);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_slot_time_order') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_slot_time_order' AND conrelid = 'appointment_slots'::regclass) THEN
           ALTER TABLE appointment_slots ADD CONSTRAINT chk_slot_time_order CHECK (end_time > start_time);
         END IF;
       END $$;
 
-      CREATE UNIQUE INDEX IF NOT EXISTS uq_active_appointment_slot ON appointments(slot_id) WHERE slot_id IS NOT NULL AND status IN ('BOOKED', 'CONFIRMED');
-
-      -- Stage 2 Slice D: rescope the idempotency unique index (shared
-      -- block, see APPOINTMENT_IDEMPOTENCY_INDEX_SQL above). Runs before
-      -- SCHEMA_SQL so existing databases are migrated first; SCHEMA_SQL
-      -- carries the same block, so a fresh install gets the scoped index
-      -- directly and a second run is a no-op either way.
-${APPOINTMENT_IDEMPOTENCY_INDEX_SQL}
-
       CREATE INDEX IF NOT EXISTS idx_audit_action_date ON audit_logs(action, created_at DESC);
+`;
 
-      -- Phase 11 Production Observability & Audit Hardening
-      ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(64);
-      CREATE INDEX IF NOT EXISTS idx_audit_correlation_id ON audit_logs(correlation_id);
-      CREATE INDEX IF NOT EXISTS idx_audit_entity_time ON audit_logs(entity, created_at DESC);
+const MIGRATIONS = [
+  { version: '001-bootstrap', sql: LEGACY_COLUMNS_SQL + SCHEMA_SQL + LEGACY_CONSTRAINTS_SQL },
+  { version: '002-runtime', sql: `
+    INSERT INTO roles (name, description) VALUES
+      ('CUSTOMER', 'Retail customer'),
+      ('STAFF', 'Operations staff'),
+      ('STORE_STAFF', 'Store operations'),
+      ('LAB_TECH', 'Optical laboratory'),
+      ('OPTOMETRIST', 'Clinical staff'),
+      ('ADMIN', 'Administrator')
+    ON CONFLICT (name) DO NOTHING;
+    CREATE TABLE eyekart_demo_dataset (
+      version INTEGER PRIMARY KEY CHECK (version > 0),
+      seeded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  ` },
+  { version: '003-checkout-quotes', sql: `
+    CREATE TABLE checkout_quotes (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      snapshot JSONB NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      order_id UUID UNIQUE REFERENCES orders(id) ON DELETE SET NULL
+    );
+    CREATE INDEX idx_checkout_quotes_expiry ON checkout_quotes(expires_at);
+  ` },
+  { version: '004-user-profile', sql: `
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS default_shipping_address TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb;
+  ` },
+  { version: '005-demo-exam-reports', sql: `
+    CREATE TABLE demo_exam_reports (
+      appointment_id UUID NOT NULL REFERENCES appointments(id) ON DELETE RESTRICT,
+      revision INTEGER NOT NULL CHECK (revision > 0),
+      author_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      status TEXT NOT NULL CHECK (status IN ('DRAFT', 'FINAL')),
+      findings VARCHAR(2000) NOT NULL,
+      follow_up VARCHAR(1000) NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (appointment_id, revision)
+    );
+  ` },
+  { version: '006-owner-content-promotions', sql: `
+    CREATE TABLE site_content_versions (
+      content_key VARCHAR(64) NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0),
+      title VARCHAR(120) NOT NULL,
+      body VARCHAR(1600) NOT NULL,
+      published BOOLEAN NOT NULL,
+      author_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (content_key, revision)
+    );
+    CREATE TABLE promotions (
+      code VARCHAR(32) PRIMARY KEY,
+      label VARCHAR(120) NOT NULL,
+      percent INTEGER NOT NULL CHECK (percent BETWEEN 1 AND 50),
+      max_redemptions INTEGER NOT NULL CHECK (max_redemptions > 0),
+      redemption_count INTEGER NOT NULL DEFAULT 0 CHECK (redemption_count >= 0 AND redemption_count <= max_redemptions),
+      expires_at TIMESTAMPTZ NOT NULL,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    ALTER TABLE orders ADD COLUMN promotion_code VARCHAR(32) REFERENCES promotions(code) ON DELETE RESTRICT;
+    ALTER TABLE orders ADD COLUMN discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0);
+  ` },
+  { version: '007-outbox-leases', sql: `
+    ALTER TABLE notification_outbox ADD COLUMN lease_until TIMESTAMPTZ;
+    ALTER TABLE notification_outbox ADD COLUMN lease_token UUID;
+    CREATE INDEX idx_notification_outbox_lease ON notification_outbox(status, lease_until, created_at);
+    CREATE INDEX idx_appointments_practitioner ON appointments(practitioner_id, start_time);
+  ` },
+  { version: '008-product-reviews', sql: `
+    CREATE TABLE product_reviews (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      sku VARCHAR(64) NOT NULL REFERENCES products(sku) ON DELETE RESTRICT,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      order_id UUID NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+      stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      body VARCHAR(1000) NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PUBLISHED', 'HIDDEN')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (sku, user_id)
+    );
+    CREATE INDEX idx_product_reviews_feed ON product_reviews(sku, status, created_at DESC);
+  ` }
+];
+
+async function runMigrations() {
+  return withTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(154577529, 1)');
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS eyekart_schema_migrations (
+        version TEXT PRIMARY KEY,
+        checksum CHAR(64) NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
     `);
-  } catch (err) {
-    // If tables don't exist yet, SCHEMA_SQL will create them
-  }
-
-  await query(SCHEMA_SQL);
-
-  console.info('[EyeKart Migration] Schema migration completed successfully.');
-  return { success: true };
+    const { rows } = await client.query('SELECT version, checksum FROM eyekart_schema_migrations');
+    const applied = new Map(rows.map(row => [row.version, row.checksum]));
+    const completed = [];
+    for (const { version, sql } of MIGRATIONS) {
+      const checksum = createHash('sha256').update(sql).digest('hex');
+      if (applied.has(version)) {
+        if (applied.get(version) !== checksum) {
+          throw new Error(`Migration checksum mismatch for ${version}.`);
+        }
+        continue;
+      }
+      await client.query(sql);
+      await client.query(
+        'INSERT INTO eyekart_schema_migrations (version, checksum) VALUES ($1, $2)',
+        [version, checksum]
+      );
+      completed.push(version);
+    }
+    return { success: true, applied: completed };
+  });
 }
 
 async function dropAllTables() {
+  if (process.env.NODE_ENV !== 'test' || !require('../config/env').isDemo) {
+    throw new Error('The table reset is available only in an isolated demo test database.');
+  }
+  const target = await query('SELECT current_database() AS name');
+  if (!/^eyekart_test(?:_[a-z0-9]+)*$/.test(target.rows[0].name)) {
+    throw new Error('The test reset requires an eyekart_test database.');
+  }
   console.warn('[EyeKart Migration] Dropping all tables (Test/Reset mode)...');
   await query(`
+    DROP TABLE IF EXISTS eyekart_demo_dataset;
+    DROP TABLE IF EXISTS eyekart_schema_migrations;
     DROP TABLE IF EXISTS notification_outbox CASCADE;
     DROP TABLE IF EXISTS notifications CASCADE;
     DROP TABLE IF EXISTS notification_preferences CASCADE;
     DROP TABLE IF EXISTS storage_upload_intents CASCADE;
     DROP TABLE IF EXISTS stored_documents CASCADE;
+    DROP TABLE IF EXISTS demo_exam_reports;
     DROP TABLE IF EXISTS appointments CASCADE;
     DROP TABLE IF EXISTS appointment_slots CASCADE;
     DROP TABLE IF EXISTS appointment_types CASCADE;
@@ -768,7 +874,11 @@ async function dropAllTables() {
     DROP TABLE IF EXISTS idempotency_keys CASCADE;
     DROP TABLE IF EXISTS payment_attempts CASCADE;
     DROP TABLE IF EXISTS order_items CASCADE;
+    DROP TABLE IF EXISTS site_content_versions;
+    DROP TABLE IF EXISTS checkout_quotes;
+    DROP TABLE IF EXISTS product_reviews;
     DROP TABLE IF EXISTS orders CASCADE;
+    DROP TABLE IF EXISTS promotions;
     DROP TABLE IF EXISTS cart_items CASCADE;
     DROP TABLE IF EXISTS carts CASCADE;
     DROP TABLE IF EXISTS audit_logs CASCADE;

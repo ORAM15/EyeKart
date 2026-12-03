@@ -1,65 +1,46 @@
-# EyeKart — Storefront Lane Status Board
+# EyeKart engineering ledger
 
-Owner: Muse (storefront lane). Departments: A (frontend stabilization), F (customer
-experience), H (premium VTO), J (performance, accessibility, SEO), F07 (PWA).
-Backend, database, security, admin dashboard and integrations are Codex's lane —
-this lane does not touch them.
+Base `7809ab5d2287a9ef505cd6e09a0d399204aacce2` from GitHub `main`. Worktree `/workspace/EyeKart-core`, branch `enterprise/core`. Release status **LOCAL DEMO VERIFIED · COMMERCIAL RELEASE NOT READY**.
 
-## Baseline
+| Tasks | Owner | State | Scope and evidence |
+| --- | --- | --- | --- |
+| A01–A02 | Codex | VERIFIED | Verified latest GitHub main and inspected the existing Fastify, PostgreSQL, Stitch and ThreeUI architecture. No repository AGENTS.md or open PR found. Local `/`, `/health`, `/ready`, `/api/products` and `/admin` served successfully. |
+| B01 | Codex / owner | PARTIAL | Synthetic prior-schema `pg_dump`, SHA-256 and isolated `pg_restore` succeeded. The marker survived all eight forward migrations. Render/Neon private access and historical restoration evidence unavailable. |
+| B02–B03 | Codex | VERIFIED locally | Fresh and upgraded PostgreSQL 16. Checksummed migrations serialized in a transaction. Live rejects seeded DB at startup and does not select demo payments. Strict TLS enforced in production config. |
+| C01–C05 | Codex | PARTIAL | Cookie-authenticated role and state tests, bounded passwords, scoped clinical reads, least-privilege staff deactivation, administrative CSP, and dependency auditing. Staff MFA, reset/recovery, broader scanner coverage, and complete release authorization review remain. |
+| D01–D05 | Codex | PARTIAL | Synthetic product/variant catalog and KES prices, simple DB filter/search, admin create/edit/publish/archive, audited adjustment and checkout reservation checks. Per-variant stock and live POS reconciliation remain. |
+| E01–E05, E07 | Codex | VERIFIED core paths | Owned carts use existing services, DB quotes persist, checkout retries replay, same-frame quantities reserve together, demo payment allocates once, order queue and simulated delivery controls are connected, capped codes redeem transactionally, and sample reviews use completed orders and owner moderation. Current web checkout still needs Muse integration. |
+| G01–G09 | Codex | VERIFIED core paths | Responsive operations shell, catalog/variants/stock, orders, scoped appointments, staff deactivate/reactivate, versioned demo examination reports and prescription review, website copy, promotions and SQL dashboard. Staff invitation/MFA, clinical file retention, live accounting, and richer CMS and reporting remain. |
+| I01–I02, I05 | Codex | VERIFIED demo slices | Existing notification outbox now uses bounded leases and a manual owner drain. Simulated recovery test completed once. Existing fulfillment transitions drive persisted delivery and tracking. Live gateway, email, tax and external delivery are unverified. |
+| K01–K05 | Codex | PARTIAL | Integration suite and CI configuration updated. Chromium verification at 360, 390, 768, 1024 and 1440 px. Existing ThreeUI build unchanged. Detailed evidence below. GitHub CI execution, full browser matrix, SLOs and independent security review are pending. |
+| F, H | Muse | BLOCKED for integration | Codex left storefront sources and VTO assets to Muse. GitHub main unchanged during this work and no completed Muse branch or PR was supplied. |
+| C06, B04–B06, K06 | Owner / Codex | BLOCKED for launch | Domain and deployment approvals, verified live storage/provider accounts, privacy review, restore/RPO evidence and physical VTO device verification. |
 
-- Base: origin/main `7809ab5` (PR #37 merged 2026-12-03). Zero open PRs.
-- Branch/worktree: `enterprise/storefront` at `~/workspace/projects/EyeKart-storefront`.
-- Live: https://eyekart-web.onrender.com (Render Free + Neon Free, Frankfurt).
-- Business context: fully functional commercial DEMONSTRATION for the owner of an
-  existing physical optical business in Kenya. Realistic demo data is authorized
-  (products, prices, stock, offers, practitioner profiles, appointments, reviews,
-  synthetic clinical records, simulated workflows). Identify as a demonstration;
-  keep the presentation polished and commercially credible.
-- Single source of truth for demo catalog data: `assets/js/catalog-data.js`
-  (13 SKUs). Never hardcode conflicting prices/details on individual pages.
-- Constraints: free tier only, no purchases, no domain changes, no merges without
-  explicit owner authorization. No wholesale framework migration. Stable 2D core;
-  no jiggling/wobbling/rotating cards or layouts on scroll. ThreeUI restrained.
+## Run the local demo
 
-## Already verified — do not redo
+Use PostgreSQL 16 in an isolated database named `eyekart_demo`. For example, start a local PostgreSQL container mapped to loopback with `POSTGRES_DB=eyekart_demo` and a local development password. Set `EYEKART_MODE=demo`, `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_NAME=eyekart_demo`, `DB_USER` and `DB_PASSWORD`. Use the example configuration as a reference.
 
-| Item | Evidence | State |
-|---|---|---|
-| A03 click audit — 77 broken clickables fixed (43 dead, 16 fake-feedback, 18 missing-page) | PR #33 `3f387a4`, PR #34 `71ded6b`; audit doc `docs/click-audit-2026-12-01.md`; jsdom 137/138 + 89/0 | VERIFIED |
-| Responsive audit — 8 defects (GLB 404, toolbar, stats, buy bar, sub-header contrast, etc.), 0px overflow at 9 viewports | PR #36 `cab3016`; Playwright 108+108 page loads; jsdom 15/15 | VERIFIED |
-| Real-phone fixes — film crop, hero card overlap, header wordmark collision (360 CSS px) | PR #37 `7809ab5`; film canvas captures; jsdom 17/17 | VERIFIED |
-| Dark Saltmere theme site-wide, opening film, clinic contour map, live 3D shelf/sections | PRs #28–#32 | VERIFIED |
-| Security PRs #13–#18 merged; live gates (Daraja callback, VTO/download, login) still open | `54932e9`–`5a84cc9` | REVIEW (Codex lane) |
-| J03a SEO foundations — unique meta + OG/Twitter on all 23 pages, robots.txt, sitemap.xml (13 indexable pages), real 404 page wired into the router | jsdom 286/0; Playwright 4/4; curl 25/25; screenshots `enterprise-404-*.png` | VERIFIED |
-| F07a PWA foundations — manifest + 3 icons + favicon.ico (now real, 798 B), service worker (public-only cache, versioned, offline banner, online-only checkout, logout purge) | jsdom 118/0; Playwright ALL PASS (offline homepage serves, banner shows, account NOT cached, 0 errors); screenshots `enterprise-pwa-*.png` | VERIFIED |
-| F01 premium design system — one shared Tailwind config (57 colours) + central `eyekart-design-system.css` (tokens + 38 component classes moved verbatim); dark.css now remaps only | jsdom 45/0; Playwright before/after computed-style snapshot 0 differences (8 page/viewport combos); rule-set equivalence proven; all regression suites still pass | VERIFIED |
+1. `npm ci --ignore-scripts --prefix server`
+2. `npm run db:migrate`
+3. `npm run db:seed`
+4. `npm start`
+5. Open `/admin`.
 
-## Known gaps (verified, not assumed)
+The seed creates demo data only in the explicit demo configuration and preserves operator edits on subsequent runs. Use a fresh database to reset the demo. The synthetic fixtures include 13 frames with variants, 26 orders and simulated payment attempts, 6 booked appointments, examination and prescription examples, and a capped promotion, and three review examples. Appointments are initially relative to seed time. Use **Open slot** in Admin to extend availability.
 
-- Shop UI never calls the real `/api` backend (localStorage demo). Backend demo DB
-  tables exist but are EMPTY. Connecting the shop to the backend needs Codex's
-  data + contracts; frontend will build the adapter layer, not invent data.
-- 3D frames render as thin wireframe lines; EK-902 GLB rim is a soft oval, not
-  the hexagonal product photo. Model-accuracy gap, open.
-- No logo asset (favicon/icons are rendered from the existing Stitch-derived SVG,
-  not a newly designed logo). No test suite (`npm test` is a placeholder).
-- Render Free spins down (50s+ first load). Neon Free: 6-hour point-in-time
-  restore + 1 manual snapshot + 10 branches; password rotation owed (old password
-  appeared in screenshots — never repeat it).
-- Spatial page head is still malformed (charset/viewport/title in the body, stray
-  ```html fence, duplicated head block) — needs a dedicated clean-up.
-- Mobile checkout page header still uses a dead lh3 logo URL (flagged in J03a,
-  for A03r).
-- No sign-out control exists in the storefront UI (shared demo account), so the
-  F07a logout cache purge is implemented + tested but not yet reachable from the UI.
+| Account | Demo sign-in only |
+| --- | --- |
+| Administrator | `dev-admin@eyekart.test` / `EyeKartDevAdmin2026!` |
+| Assigned optometrist | `dev-optom@eyekart.test` / `EyeKartDevOptom2026!` |
+| Customer | `dev-customer@eyekart.test` / `EyeKartDevCustomer2026!` |
 
-## Release status
+## Evidence and next dependencies
 
-NOT READY for commercial launch. Current verdict: DEMO / LIMITED PILOT
-(see `~/workspace/your_files/EyeKart_Acceptance_Report_2026-11-30.md`).
-This sprint targets a defensible tested staging candidate, not a launch.
+- Set `TEST_DB_PORT` and `TEST_DB_PASSWORD` for a disposable `eyekart_test` database. `npm test` recreates the EyeKart tables in that separate database. The 16-test suite passed on Node 22 and 24 with zero failures or skips. It verifies role scope, metrics, catalog publishing, variant pricing, checkout reservations and retries, promotion cap concurrency, CMS publication, clinical report revisions, nonoverlapping slots, guest-cart persistence, delivery transitions, review moderation and outbox recovery.
+- Chromium tested sign-in, sidebar, live SQL charts, new draft, stock adjustment, publishing, public catalog lookup, archiving, dark theme, clinical report saving and clinical role restrictions. Tests used synthetic local records. Axe reported zero violations under the selected WCAG 2.x rules on sign-in, overview, the catalog dialog and clinical workspace.
+- Built the existing ThreeUI package with `npx --no-install vite build`. The committed JS/CSS bundle matched the rebuild.
+- Dependency audit found no high or critical findings in the checked lockfiles. The backend still has two moderate findings in transitive glob/minimatch dependencies from @fastify/static. The ThreeUI audit reported zero findings.
+- Synced branch base and verified no open GitHub PR. Shared path ownership and additive API contracts are in `CONTRACTS.md`.
+- No paid services, external notifications, live payments, production database writes or deployment actions. All code changes remain in the isolated local branch for owner review.
 
-## Status vocabulary
-
-TODO, ACTIVE, REVIEW, VERIFIED, BLOCKED, DEFERRED, FAILED.
-VERIFIED requires test evidence; implementation only is REVIEW.
+Storefront baseline and prior evidence are preserved in [STOREFRONT-BASELINE.md](STOREFRONT-BASELINE.md). PR #38 is included in the integration branch.

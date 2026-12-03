@@ -6,7 +6,7 @@
 const { requireRole } = require('../middleware/auth');
 const { getRecentAuditLogs, queryAuditLogs, getAuditLogStats } = require('../services/auditService');
 const { listAllOrders, getOrderById, updateOrderStatus, cancelOrder } = require('../services/orderService');
-const { getAdminProducts, updateProduct } = require('../services/catalogService');
+const { getAdminProducts, updateProduct, createDraftProduct, listProductVariants, saveProductVariant } = require('../services/catalogService');
 const { adjustStock } = require('../services/inventoryService');
 const notificationService = require('../services/notification/notificationService');
 const { query } = require('../db/pool');
@@ -155,6 +155,48 @@ async function adminRoutes(fastify, options) {
     });
   });
 
+  fastify.post('/api/admin/products', {
+    preHandler: requireRole('ADMIN'),
+    schema: { body: {
+      type: 'object', required: ['sku', 'name', 'brand', 'shape', 'material', 'dimensions', 'basePrice'],
+      additionalProperties: false,
+      properties: {
+        sku: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,63}$' },
+        name: { type: 'string', maxLength: 128, pattern: '\\S' },
+        brand: { type: 'string', maxLength: 64, pattern: '\\S' },
+        shape: { type: 'string', maxLength: 32, pattern: '\\S' },
+        material: { type: 'string', maxLength: 255, pattern: '\\S' },
+        dimensions: { type: 'string', maxLength: 32, pattern: '\\S' },
+        categoryId: { type: 'string', maxLength: 64 },
+        basePrice: { type: 'number', minimum: 0, maximum: 9999999999.99, multipleOf: 0.01 }
+      }
+    } }
+  }, async (req, reply) => reply.code(201).send({
+    success: true, product: await createDraftProduct(req.body, req.user, req.ip)
+  }));
+
+  fastify.get('/api/admin/products/:sku/variants', { preHandler: requireRole('ADMIN') }, async req => ({
+    data: await listProductVariants(req.params.sku)
+  }));
+
+  fastify.put('/api/admin/products/:sku/variants/:suffix', {
+    preHandler: requireRole('ADMIN'),
+    schema: {
+      params: { type: 'object', required: ['sku', 'suffix'], properties: {
+        sku: { type: 'string', pattern: '^[A-Z0-9][A-Z0-9-]{1,63}$' },
+        suffix: { type: 'string', pattern: '^-[A-Z0-9]{1,15}$' }
+      } },
+      body: { type: 'object', additionalProperties: false, required: ['name', 'colorHex', 'priceDelta', 'active'], properties: {
+        name: { type: 'string', pattern: '\\S', maxLength: 64 },
+        colorHex: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+        priceDelta: { type: 'number', minimum: 0, maximum: 9999999999.99, multipleOf: 0.01 },
+        active: { type: 'boolean' }
+      } }
+    }
+  }, async req => ({ data: await saveProductVariant(req.params.sku, {
+    ...req.body, suffix: req.params.suffix
+  }, req.user, req.ip) }));
+
   // Update product catalog attributes (price in KES >= 0, active state, etc.)
   fastify.patch('/api/admin/products/:sku', { preHandler: requireRole('ADMIN') }, async (req, reply) => {
     const updatedProduct = await updateProduct(
@@ -243,6 +285,11 @@ async function adminRoutes(fastify, options) {
   // ==========================================
   // 6. NOTIFICATION OUTBOX RELIABILITY MONITORING
   // ==========================================
+  fastify.post('/api/admin/notifications/outbox/process', { preHandler: requireRole('ADMIN') }, async () => {
+    const results = await notificationService.processOutbox();
+    return { success: true, count: results.length, completed: results.filter(row => row.success).length };
+  });
+
   fastify.get('/api/admin/notifications/outbox', { preHandler: requireRole('ADMIN') }, async (req, reply) => {
     const metrics = await notificationService.getOutboxMetrics();
     return reply.send({

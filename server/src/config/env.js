@@ -7,10 +7,30 @@ const fs = require('fs');
 const dotenv = require('dotenv');
 
 // Load .env from workspace root if present
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 
 const isTest = process.env.NODE_ENV === 'test';
 const isProd = process.env.NODE_ENV === 'production';
+const mode = process.env.EYEKART_MODE || 'live';
+
+function databaseUrl(value) {
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (!['postgres:', 'postgresql:'].includes(parsed.protocol) || !parsed.hostname) throw new Error();
+    // Keep DB_SSL and DB_SSL_CA authoritative over pg's connection string parser.
+    for (const key of ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'uselibpqcompat', 'sslnegotiation']) {
+      parsed.searchParams.delete(key);
+    }
+    return parsed;
+  } catch {
+    throw new Error('[Database Fatal] Database URL must be a valid PostgreSQL URL.');
+  }
+}
+
+const dbUrl = databaseUrl(isTest ? process.env.TEST_DATABASE_URL : (process.env.DATABASE_URL || process.env.DB_URL));
+const loopback = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
 
 const DEV_SESSION_SECRET = 'dev_session_secret_32_characters_minimum!';
 const DEV_COOKIE_SECRET = 'dev_cookie_secret_32_characters_minimum!';
@@ -25,15 +45,16 @@ function resolveDbSsl(prodMode = isProd) {
   const sslRaw = (process.env.DB_SSL || '').trim().toLowerCase();
   const isEnabled = ['true', 'require', 'verify-full', 'verify-ca', '1'].includes(sslRaw);
 
-  if (!isEnabled) {
-    return false;
-  }
-
   // Explicit bypass flag (must be explicitly and loudly named as insecure)
   const explicitInsecureBypass =
     process.env.DB_SSL_INSECURE_SKIP_VERIFY === 'true' ||
     process.env.DB_SSL_ALLOW_INSECURE === 'true' ||
     process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false';
+
+  if (prodMode && (explicitInsecureBypass || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0')) {
+    throw new Error('[Database Fatal] Production requires strict database TLS certificate verification.');
+  }
+  if (!isEnabled) return false;
 
   // In production, certificate verification is strictly enforced by default
   const rejectUnauthorized = !explicitInsecureBypass;
@@ -49,7 +70,7 @@ function resolveDbSsl(prodMode = isProd) {
     try {
       sslOpts.ca = fs.readFileSync(process.env.DB_SSL_CA_PATH.trim(), 'utf8');
     } catch (err) {
-      const sslErr = new Error(`[DB Config Fatal] Failed to read SSL CA certificate file at '${process.env.DB_SSL_CA_PATH}': ${err.message}`);
+      const sslErr = new Error('[Database Fatal] Could not read the configured DB_SSL_CA_PATH.');
       sslErr.code = 'DB_SSL_CA_READ_ERROR';
       throw sslErr;
     }
@@ -68,6 +89,26 @@ function resolveDbSsl(prodMode = isProd) {
  */
 function validateConfig(cfg) {
   const targetConfig = cfg || config;
+  if (!['demo', 'live'].includes(targetConfig.mode)) {
+    throw new Error('[Configuration Fatal] EYEKART_MODE must be demo or live.');
+  }
+  const mpesaEnvironment = targetConfig.integrations.mpesa.environment;
+  if (!['DISABLED', 'SANDBOX', 'LIVE'].includes(mpesaEnvironment)) {
+    throw new Error('[Configuration Fatal] MPESA_ENVIRONMENT must be DISABLED, SANDBOX, or LIVE.');
+  }
+  if (targetConfig.isDemo) {
+    const url = targetConfig.db.connectionString ? new URL(targetConfig.db.connectionString) : null;
+    const hostname = url ? url.hostname : targetConfig.db.host;
+    const actualName = url ? decodeURIComponent(url.pathname.slice(1)) : targetConfig.db.database;
+    const allowedDatabase = /^eyekart_(?:demo|test)(?:_[a-z0-9]+)*$/.test(actualName);
+    if (!loopback.has(hostname) || url?.search || !allowedDatabase) {
+      throw new Error('[Database Fatal] Demo mode requires a loopback PostgreSQL database named eyekart_demo or eyekart_test (optional suffix).');
+    }
+    if (mpesaEnvironment !== 'DISABLED' || !['LOCAL', 'DISABLED'].includes(targetConfig.integrations.storage.provider)
+      || ['notifications', 'courier', 'tax'].some(key => targetConfig.integrations[key].provider !== 'TEST')) {
+      throw new Error('[Configuration Fatal] Demo mode requires simulated providers and local or disabled storage.');
+    }
+  }
   if (targetConfig.isProd) {
     // 1. Session & Cookie secrets
     const sessionSecret = targetConfig.session?.secret;
@@ -107,15 +148,8 @@ function validateConfig(cfg) {
     if (!targetConfig.db?.ssl) {
       throw new Error('[Database Fatal] Production requires encrypted database connections: set DB_SSL=true (or require/verify-full/verify-ca).');
     }
-    if (targetConfig.db?.ssl) {
-      if (targetConfig.db.ssl.rejectUnauthorized === false) {
-        const explicitBypass = process.env.DB_SSL_INSECURE_SKIP_VERIFY === 'true' ||
-                               process.env.DB_SSL_ALLOW_INSECURE === 'true' ||
-                               process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false';
-        if (!explicitBypass) {
-          throw new Error('[Database Fatal] In production, database SSL cannot silently disable certificate verification (rejectUnauthorized: false). Provide a CA certificate via DB_SSL_CA or DB_SSL_CA_PATH, or set DB_SSL_INSECURE_SKIP_VERIFY=true for temporary staging compatibility.');
-        }
-      }
+    if (targetConfig.db.ssl.rejectUnauthorized !== true) {
+      throw new Error('[Database Fatal] Production database TLS must verify the server certificate.');
     }
 
     // 3. Storage configuration
@@ -176,10 +210,10 @@ function validateConfig(cfg) {
       && Boolean(mpesa.consumerKey && mpesa.consumerKey.trim())
       && Boolean(mpesa.consumerSecret && mpesa.consumerSecret.trim())
       && Boolean(mpesa.passkey && mpesa.passkey.trim());
-    if (!hasWebhookSecret && !darajaConfigured) {
-      throw new Error('[Security Fatal] M-PESA webhook callbacks cannot be authenticated in production: set MPESA_WEBHOOK_SECRET, or configure Daraja (MPESA_ENVIRONMENT=SANDBOX|LIVE with MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET and MPESA_PASSKEY) so callbacks are verified against Safaricom.');
+    if (darajaEnv !== 'DISABLED' && !darajaConfigured) {
+      throw new Error('[Security Fatal] Enabled Daraja requires MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET and MPESA_PASSKEY.');
     }
-    if (!hasWebhookSecret) {
+    if (darajaConfigured && !hasWebhookSecret) {
       console.warn('[Security Warning] MPESA_WEBHOOK_SECRET is not set; production M-PESA callbacks will be verified against Safaricom via the Daraja STK query API before any payment is marked paid.');
     }
   }
@@ -193,27 +227,21 @@ const config = {
   env: process.env.NODE_ENV || 'development',
   isTest,
   isProd,
+  mode,
+  isDemo: mode === 'demo',
   port: serverPort,
   host: serverHost,
   server: {
     port: serverPort,
     host: serverHost,
-    // WHY trustProxy is true in production: Render terminates TLS at its
-    // edge and forwards the request to this app over plain HTTP, setting
-    // X-Forwarded-Proto / X-Forwarded-For. The proxy MUST be trusted for
-    // Fastify to derive the real client IP (req.ip — used by the rate
-    // limiters and audit log) and the real scheme (secure cookies).
-    // Without it, every request would look like it came from Render's
-    // internal proxy and HTTPS would be invisible to the app. This is
-    // safe here only because Render's edge is the sole ingress: never
-    // enable trustProxy on a host that clients can reach directly.
-    // (render.yaml also sets TRUST_PROXY: true for the deployed service.)
+    // Configure a trusted ingress hop count or an address range for deployments behind a proxy.
     trustProxy: (function() {
       const tp = (process.env.TRUST_PROXY || '').trim().toLowerCase();
-      if (tp === 'true' || tp === '1') return true;
+      if (tp === 'true') return true;
+      if (/^[1-9]\d*$/.test(tp)) return Number(tp);
       if (tp === 'false' || tp === '0') return false;
       if (tp) return tp;
-      return isProd;
+      return false;
     })(),
     shutdownTimeoutMs: parseInt(process.env.SHUTDOWN_TIMEOUT_MS || '10000', 10)
   },
@@ -222,12 +250,12 @@ const config = {
     windowMs: parseInt(process.env.AUTH_RATE_LIMIT_WINDOW_MS || '60000', 10)
   },
   db: {
-    connectionString: process.env.DATABASE_URL || process.env.DB_URL || null,
+    connectionString: dbUrl?.toString() || null,
     host: isTest ? (process.env.TEST_DB_HOST || '127.0.0.1') : (process.env.DB_HOST || '127.0.0.1'),
     port: parseInt((isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT) || '5432', 10),
     user: (isTest ? process.env.TEST_DB_USER : process.env.DB_USER) || 'postgres',
     password: (isTest ? process.env.TEST_DB_PASSWORD : process.env.DB_PASSWORD) || '',
-    database: isTest ? (process.env.TEST_DB_NAME || 'eyekart_test') : (process.env.DB_NAME || 'eyekart_dev'),
+    database: isTest ? (process.env.TEST_DB_NAME || 'eyekart_test') : (process.env.DB_NAME || (mode === 'demo' ? 'eyekart_demo' : 'eyekart_dev')),
     ssl: resolveDbSsl(isProd),
     max: parseInt(process.env.DB_POOL_MAX || '20', 10),
     idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS || '30000', 10),

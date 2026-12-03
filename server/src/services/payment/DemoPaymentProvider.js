@@ -340,7 +340,7 @@ class DemoPaymentProvider extends PaymentProvider {
       queryVal = checkoutRequestId;
     }
 
-    const res = await query(`SELECT * FROM payment_attempts ${queryClause}`, [queryVal]);
+    const res = await query(`SELECT * FROM payment_attempts ${queryClause} AND provider = 'DEMO'`, [queryVal]);
     if (res.rows.length === 0) {
       const err = new Error('Payment attempt not found.');
       err.statusCode = 404;
@@ -368,6 +368,8 @@ class DemoPaymentProvider extends PaymentProvider {
       return {
         success: true,
         alreadyProcessed: true,
+        status: PAYMENT_STATES.SUCCESS,
+        receiptNumber: attempt.transaction_ref,
         attempt
       };
     }
@@ -385,7 +387,7 @@ class DemoPaymentProvider extends PaymentProvider {
       };
     }
 
-    const txRef = 'QHK' + Math.floor(100000 + Math.random() * 900000) + 'MP';
+    const txRef = 'DEMO-' + attempt.id;
     const successAttempt = await this.transitionAttempt(attempt.id, PAYMENT_STATES.SUCCESS, {
       transactionRef: txRef,
       actorId,
@@ -395,7 +397,7 @@ class DemoPaymentProvider extends PaymentProvider {
     return {
       success: true,
       status: PAYMENT_STATES.SUCCESS,
-      receiptNumber: txRef,
+      receiptNumber: successAttempt.transaction_ref,
       attempt: successAttempt
     };
   }
@@ -409,14 +411,15 @@ class DemoPaymentProvider extends PaymentProvider {
     try {
       await client.query('BEGIN');
 
-      const res = await client.query(
-        `SELECT pa.*, o.id as authoritative_order_id, o.requires_prescription_review, o.user_id as order_user_id
-         FROM payment_attempts pa
-         JOIN orders o ON pa.order_id = o.id
-         WHERE pa.id = $1
-         FOR UPDATE OF pa`,
-        [attemptId]
-      );
+      const orderLock = await client.query(`
+        SELECT o.id, o.status FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+        WHERE pa.id = $1 AND pa.provider = 'DEMO' FOR UPDATE OF o
+      `, [attemptId]);
+      const res = await client.query(`
+        SELECT pa.*, o.id AS authoritative_order_id, o.user_id AS order_user_id
+        FROM payment_attempts pa JOIN orders o ON pa.order_id = o.id
+        WHERE pa.id = $1 AND pa.provider = 'DEMO' FOR UPDATE OF pa
+      `, [attemptId]);
 
       if (res.rows.length === 0) {
         await client.query('ROLLBACK');
@@ -425,6 +428,14 @@ class DemoPaymentProvider extends PaymentProvider {
         throw err;
       }
       const currentAttempt = res.rows[0];
+
+      if (currentAttempt.status === targetState) {
+        await client.query('COMMIT');
+        return currentAttempt;
+      }
+      if (targetState === PAYMENT_STATES.SUCCESS && ['CANCELLED', 'EXPIRED', 'COMPLETED'].includes(orderLock.rows[0]?.status)) {
+        throw Object.assign(new Error('This order can no longer accept payment.'), { statusCode: 409, code: 'ORDER_CLOSED' });
+      }
 
       // Legal transition check
       if (!isValidPaymentTransition(currentAttempt.status, targetState)) {
@@ -450,7 +461,7 @@ class DemoPaymentProvider extends PaymentProvider {
 
       // Synchronize Order status
       if (targetState === PAYMENT_STATES.SUCCESS) {
-        const nextOrderStatus = currentAttempt.requires_prescription_review ? 'PROCESSING' : 'PAID';
+        const nextOrderStatus = 'PAID';
         await client.query(
           `UPDATE orders 
            SET status = $1,
@@ -460,18 +471,11 @@ class DemoPaymentProvider extends PaymentProvider {
           [nextOrderStatus, currentAttempt.authoritative_order_id]
         );
 
+        await allocateStock({
+          client, orderId: currentAttempt.authoritative_order_id,
+          actorId: actorId || currentAttempt.order_user_id, ipAddress
+        });
         await client.query('COMMIT');
-
-        // Allocate physical inventory from reserved stock
-        try {
-          await allocateStock({
-            orderId: currentAttempt.authoritative_order_id,
-            actorId: actorId || currentAttempt.order_user_id,
-            ipAddress
-          });
-        } catch (allocErr) {
-          console.error('[DemoPaymentProvider] Warning: Failed to allocate stock on success:', allocErr.message);
-        }
 
         await logAuditEvent({
           actorId: actorId || currentAttempt.order_user_id,
@@ -509,18 +513,11 @@ class DemoPaymentProvider extends PaymentProvider {
           [targetState, currentAttempt.authoritative_order_id]
         );
 
+        await releaseStock({
+          client, orderId: currentAttempt.authoritative_order_id,
+          actorId: actorId || currentAttempt.order_user_id, ipAddress
+        });
         await client.query('COMMIT');
-
-        // Release reserved inventory back to active stock
-        try {
-          await releaseStock({
-            orderId: currentAttempt.authoritative_order_id,
-            actorId: actorId || currentAttempt.order_user_id,
-            ipAddress
-          });
-        } catch (relErr) {
-          console.error('[DemoPaymentProvider] Warning: Failed to release stock on cancel/expire:', relErr.message);
-        }
 
         await logAuditEvent({
           actorId: actorId || currentAttempt.order_user_id,

@@ -2,10 +2,10 @@
  * Canonical Product & Catalog Service
  * Authoritative Server-Side Catalog Engine
  */
-const { query } = require('../db/pool');
+const { query, withTransaction } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 
-async function getAllProducts() {
+async function getAllProducts({ search = '', category = '', limit = null, offset = 0 } = {}) {
   const res = await query(`
     SELECT p.*,
       COALESCE(
@@ -21,10 +21,12 @@ async function getAllProducts() {
       ) AS variants
     FROM products p
     LEFT JOIN product_variants v ON p.sku = v.sku AND v.is_active = TRUE
-    WHERE p.is_active = TRUE
+    WHERE p.is_active = TRUE AND ($1 = '' OR position(lower($1) IN lower(concat_ws(' ', p.sku, p.name, p.brand, p.shape, p.material))) > 0)
+      AND ($2 = '' OR p.category_id = $2)
     GROUP BY p.sku
-    ORDER BY p.sku ASC
-  `);
+    ORDER BY (lower(p.sku) = lower($1)) DESC, p.sku ASC
+    LIMIT $3 OFFSET $4
+  `, [search, category, limit, offset]);
 
   return res.rows.map(row => ({
     sku: row.sku,
@@ -39,7 +41,7 @@ async function getAllProducts() {
     compareAtPrice: row.compare_at_price ? parseFloat(row.compare_at_price) : null,
     dimensions: row.dimensions,
     weight: row.weight,
-    stock: row.stock,
+    stock: Math.max(0, row.stock - row.reserved_stock),
     sourceConflict: row.source_conflict,
     sourceConflictDetails: row.source_conflict_details,
     gallery: row.gallery,
@@ -96,7 +98,7 @@ async function getProductBySku(sku) {
     pantoscopicAngle: row.pantoscopic_angle,
     baseCurve: row.base_curve,
     frameTotalWidth: row.frame_total_width,
-    stock: row.stock,
+    stock: Math.max(0, row.stock - row.reserved_stock),
     sourceConflict: row.source_conflict,
     sourceConflictDetails: row.source_conflict_details,
     gallery: row.gallery,
@@ -140,7 +142,7 @@ async function getAdminProducts({ limit = 50, offset = 0, search = null } = {}) 
   const offsetIndex = params.length;
 
   const res = await query(`
-    SELECT sku, name, brand, category_id, collection_id, gender, shape, material,
+    SELECT sku, name, brand, category_id, collection_id, gender, shape, material, dimensions,
            base_price, compare_at_price, stock, reserved_stock,
            (stock - reserved_stock) as available_stock,
            is_active, gallery, asset_3d, asset_vto, created_at, updated_at
@@ -183,7 +185,7 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
   const cleanSku = sku.trim().toUpperCase();
 
   // Enforce SKU immutability once created
-  if (updates.sku !== undefined && updates.sku.trim().toUpperCase() !== cleanSku) {
+  if (updates.sku !== undefined && String(updates.sku).trim().toUpperCase() !== cleanSku) {
     const err = new Error(`Product SKU is immutable once created. Changing '${cleanSku}' to '${updates.sku}' is prohibited.`);
     err.statusCode = 400;
     err.code = 'SKU_IMMUTABLE';
@@ -214,6 +216,7 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
     collectionId: 'collection_id',
     gender: 'gender',
     shape: 'shape',
+    dimensions: 'dimensions',
     material: 'material',
     basePrice: 'base_price',
     compareAtPrice: 'compare_at_price',
@@ -230,8 +233,8 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
     const val = updates[key] !== undefined ? updates[key] : (updates[col] !== undefined ? updates[col] : undefined);
     if (val !== undefined) {
       if (key === 'basePrice') {
-        const num = parseFloat(val);
-        if (isNaN(num) || num < 0) {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 0 || num > 9999999999.99 || !/^\d+(?:\.\d{1,2})?$/.test(String(val))) {
           const err = new Error('Base price must be a non-negative number in KES.');
           err.statusCode = 400;
           err.code = 'INVALID_PRICE';
@@ -242,8 +245,8 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
         if (val === null || val === '') {
           params.push(null);
         } else {
-          const num = parseFloat(val);
-          if (isNaN(num) || num < 0) {
+          const num = Number(val);
+          if (!Number.isFinite(num) || num < 0 || num > 9999999999.99 || !/^\d+(?:\.\d{1,2})?$/.test(String(val))) {
             const err = new Error('Compare-at price must be a non-negative number in KES.');
             err.statusCode = 400;
             err.code = 'INVALID_COMPARE_AT_PRICE';
@@ -252,9 +255,12 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
           params.push(num);
         }
       } else if (key === 'isActive') {
-        params.push(Boolean(val));
+        if (typeof val !== 'boolean') {
+          throw Object.assign(new Error('Publication status must be a boolean.'), { statusCode: 400, code: 'INVALID_PUBLICATION_STATUS' });
+        }
+        params.push(val);
       } else if (key === 'gallery') {
-        params.push(Array.isArray(val) ? val : [String(val)]);
+        params.push(JSON.stringify(Array.isArray(val) ? val : [String(val)]));
       } else {
         params.push(typeof val === 'string' ? val.trim() : val);
       }
@@ -273,27 +279,62 @@ async function updateProduct(sku, updates, { actorId, actorRole, ipAddress } = {
   params.push(cleanSku);
   const skuIndex = params.length;
 
-  const updateRes = await query(
-    `UPDATE products SET ${setClauses.join(', ')} WHERE sku = $${skuIndex} RETURNING *`,
-    params
-  );
-
-  const updatedProduct = updateRes.rows[0];
-
-  await logAuditEvent({
-    actorId,
-    actorRole,
-    ipAddress,
-    action: 'PRODUCT_UPDATED',
-    entity: 'Product',
-    entityId: cleanSku,
-    metadata: {
-      sku: cleanSku,
-      updatedFields: Object.keys(updates)
+  return withTransaction(async client => {
+    const { rows: [updatedProduct] } = await client.query(
+      `UPDATE products SET ${setClauses.join(', ')} WHERE sku = $${skuIndex} RETURNING *`,
+      params
+    );
+    if (updatedProduct.is_active && Number(updatedProduct.base_price) <= 0) {
+      throw Object.assign(new Error('A published frame requires a positive KES price.'), { statusCode: 400, code: 'INVALID_PUBLISH_PRICE' });
     }
+    await logAuditEvent({
+      actorId, actorRole, ipAddress, action: 'PRODUCT_UPDATED', entity: 'Product',
+      entityId: cleanSku, metadata: { sku: cleanSku, updatedFields: Object.keys(updates) }
+    }, client);
+    return updatedProduct;
   });
+}
 
-  return updatedProduct;
+async function createDraftProduct(product, actor, ipAddress) {
+  const sku = product.sku.toUpperCase();
+  return withTransaction(async client => {
+    const { rows: [created] } = await client.query(`
+      INSERT INTO products (sku, name, brand, shape, material, dimensions, base_price, category_id, is_active)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)
+      RETURNING *
+    `, [sku, product.name.trim(), product.brand.trim(), product.shape.trim(), product.material.trim(),
+      product.dimensions.trim(), product.basePrice, product.categoryId || null]);
+    await logAuditEvent({
+      actorId: actor.id, actorRole: actor.role, ipAddress, action: 'PRODUCT_CREATED',
+      entity: 'Product', entityId: sku, metadata: { sku }
+    }, client);
+    return created;
+  });
+}
+
+async function listProductVariants(sku) {
+  const { rows } = await query(`
+    SELECT name, color_hex, sku_suffix, price_delta, is_active
+    FROM product_variants WHERE sku = $1 ORDER BY sku_suffix
+  `, [sku.toUpperCase()]);
+  return rows;
+}
+
+async function saveProductVariant(sku, variant, actor, ipAddress) {
+  return withTransaction(async client => {
+    const { rows: [row] } = await client.query(`
+      INSERT INTO product_variants (sku, name, color_hex, sku_suffix, price_delta, is_active)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (sku, sku_suffix) DO UPDATE SET
+        name = EXCLUDED.name, color_hex = EXCLUDED.color_hex, price_delta = EXCLUDED.price_delta, is_active = EXCLUDED.is_active
+      RETURNING name, color_hex, sku_suffix, price_delta, is_active
+    `, [sku, variant.name.trim(), variant.colorHex, variant.suffix, variant.priceDelta, variant.active]);
+    await logAuditEvent({
+      actorId: actor.id, actorRole: actor.role, ipAddress, action: 'PRODUCT_VARIANT_SAVED',
+      entity: 'Product', entityId: sku, metadata: { suffix: variant.suffix, active: variant.active }
+    }, client);
+    return row;
+  });
 }
 
 /**
@@ -311,6 +352,9 @@ async function getProductRecord(sku, { includeInactive = false } = {}) {
 
 module.exports = {
   getAllProducts,
+  createDraftProduct,
+  listProductVariants,
+  saveProductVariant,
   getProductBySku,
   getProductRecord,
   getAllCategories,
