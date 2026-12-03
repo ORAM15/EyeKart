@@ -25,6 +25,11 @@
       this.faceLandmarker = null;
       this.isModelLoaded = false;
       this.modelLoading = false;
+      // QA11: shared promise for the in-flight MediaPipe load, so every
+      // gesture that needs the model (Start camera, iris scan, photo
+      // upload, collection try-on) awaits the SAME load instead of each
+      // racing its own. Null when no load is in flight.
+      this._mediaPipePromise = null;
       // PD measurement state (PD calibration page only)
       this._pdMeasuring = false;
       this._pdStream = null;
@@ -147,10 +152,19 @@
       this._hasViewport = hasViewport;
       this.cameraStatus = 'IDLE';
 
-      // 5. Lazy-load MediaPipe Face Landmarker runtime in background
-      this._initMediaPipe().catch(err => {
-        console.warn('[EyeKart VTO] MediaPipe initialization error:', err);
-      });
+      // 5. QA11: do NOT load MediaPipe here. init() used to kick off
+      // _initMediaPipe() in the background on page entry, which pulled
+      // ~15.6 MB (vision_bundle.js + vision_wasm_internal.js/.wasm +
+      // face_landmarker.task) on every VTO-family page load whether or
+      // not the shopper ever started the try-on (measured 17.65 MB
+      // total VTO transfer, 88% of it MediaPipe). QA8 gates the CAMERA
+      // behind the Start tap; the MODEL follows the same gate — it loads
+      // on the first gesture that needs it (the Start-camera tap, the
+      // PD scan tap, photo upload, collection try-on), via the shared
+      // _initMediaPipe() promise. The SW (QA3) still precaches the four
+      // MediaPipe files at install, so offline VTO is unaffected — only
+      // the online fetch timing changes.
+      this.modelLoading = false;
 
       // Cleanup listener on page unload
       if (typeof window !== 'undefined') {
@@ -222,11 +236,32 @@
       }
     }
 
-    async _initMediaPipe() {
-      if (this.isModelLoaded) return;
-      if (this.modelLoading) return;
+    // QA11: gesture-gated MediaPipe load. Returns ONE shared promise for
+    // the in-flight load, so concurrent gestures (Start camera + iris
+    // scan + photo upload + collection try-on) all await the same fetch
+    // instead of each racing its own. A failed load clears the promise
+    // and the flag, so a later gesture can retry; callers that cannot
+    // wait (startCamera) catch and proceed without tracking rather than
+    // blocking the camera. The PD scanner's poll loop still works: it
+    // waits on this.faceLandmarker / this.modelLoading as before.
+    _initMediaPipe() {
+      if (this.isModelLoaded) return Promise.resolve();
+      if (this._mediaPipePromise) return this._mediaPipePromise;
       this.modelLoading = true;
+      this._mediaPipePromise = this._loadMediaPipe().then(() => {
+        this.isModelLoaded = true;
+        this.modelLoading = false;
+        this.classification = 'REAL VTO — MEDIAPIPE FACE TRACKING READY';
+        console.info('[EyeKart VTO] MediaPipe Face Landmarker initialized successfully (478-point 3D mesh).');
+      }).catch((err) => {
+        this._mediaPipePromise = null;
+        this.modelLoading = false;
+        throw err;
+      });
+      return this._mediaPipePromise;
+    }
 
+    async _loadMediaPipe() {
       // Lazy-load MediaPipe Vision bundle script
       if (!global.Vision) {
         await new Promise((resolve, reject) => {
@@ -269,11 +304,6 @@
           outputFacialTransformationMatrixes: true
         });
       }
-
-      this.isModelLoaded = true;
-      this.modelLoading = false;
-      this.classification = 'REAL VTO — MEDIAPIPE FACE TRACKING READY';
-      console.info('[EyeKart VTO] MediaPipe Face Landmarker initialized successfully (478-point 3D mesh).');
     }
 
     async startCamera() {
@@ -285,6 +315,19 @@
       }
       const arModelFace = document.getElementById('arModelFace');
       this.cameraStatus = 'STARTING';
+
+      // QA11: the model loads on this tap, not on page entry (see init()
+      // step 5) — but it loads IN PARALLEL with the camera, never ahead
+      // of it. Awaiting the ~16 MB model download before showing the
+      // camera would delay camera feedback by seconds on a slow
+      // connection (and would hang startCamera() outright in the QA8
+      // jsdom harness, where the injected vision_bundle.js script never
+      // loads). The render loop is null-landmarker-safe and picks up
+      // face tracking the moment the model is ready — exactly as it did
+      // before, when init()'s background load was slow or failed.
+      this._initMediaPipe().catch((mpErr) => {
+        console.warn('[EyeKart VTO] MediaPipe did not load; camera runs without face tracking.', mpErr);
+      });
 
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -401,6 +444,13 @@
         if (global.EyeKartStore) global.EyeKartStore.showToast('Please choose an image file.', 'info');
         return;
       }
+      // QA11: a photo upload is a try-on gesture, so it starts the model
+      // load (see init() step 5 — nothing loads on page entry any more).
+      // Fire-and-forget: the render loop detects the photo with the
+      // landmarker once it is ready, and draws untracked until then.
+      this._initMediaPipe().catch((err) => {
+        console.warn('[EyeKart VTO] MediaPipe did not load; photo try-on runs without face tracking.', err);
+      });
       const self = this;
       const reader = new FileReader();
       reader.onload = function (ev) {
@@ -1406,8 +1456,9 @@
         setText('pdScanStatusTitle', 'Measuring your PD…');
         setText('pdScanStatusText', 'Starting the camera — look straight at the camera and hold still.');
         await this._initMediaPipe();
-        // _initMediaPipe() returns at once if a load is already in
-        // progress (started by init()); wait for that load to finish.
+        // QA11: _initMediaPipe() now returns the shared load promise, so
+        // the await above already waited for the model; keep the poll as
+        // a safety net for a load started by another gesture.
         let waitedMs = 0;
         while (!this.faceLandmarker && this.modelLoading && waitedMs < 20000) {
           await new Promise(r => setTimeout(r, 250));

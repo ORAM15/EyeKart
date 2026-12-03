@@ -643,3 +643,27 @@ header [class~="group-hover:block"] h4 {
   border-radius: 0 0.5rem 0.5rem 0;
   background: var(--ek-color-surface-cream);
 }
+
+/* QA11: reserve the Material Symbols icon box. Before this rule an icon
+ * span sized itself to its fallback ligature text ("search",
+ * "shopping_bag" …) until the icon font arrived, then snapped to the
+ * 1em glyph — the ligature-to-glyph width change is the main font-swap
+ * layout shift on every page (measured: blocking webfonts cuts catalog
+ * CLS 0.18 -> 0.04, VTO 0.16 -> 0.04, checkout 0.29 -> 0.16). The box is
+ * exactly 1em square, so the layout is identical before and after the
+ * font loads. Icons stay hidden until the font is ready (html gains
+ * .ek-icons-ready from eyekart-runtime.js, with load + 3s backstops),
+ * so no partial ligature text ever flashes in the reserved box.
+ * `span.` outranks Google's own `.material-symbols-outlined` rule
+ * (inline-block) regardless of stylesheet order. */
+span.material-symbols-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+}
+html:not(.ek-icons-ready) span.material-symbols-outlined {
+  visibility: hidden;
+}
