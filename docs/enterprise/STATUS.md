@@ -7,8 +7,10 @@ this lane does not touch them.
 
 ## Baseline
 
-- Base: origin/main `7809ab5` (PR #37 merged 2026-12-03). Zero open PRs.
-- Branch/worktree: `enterprise/storefront` at `~/workspace/projects/EyeKart-storefront`.
+- Base: origin/main `eddb1b2` (PR #38 merged 2026-12-03). PR #42 (F02) OPEN, awaiting review — not merged.
+- Branch/worktree: `enterprise/storefront-wave2` at `~/workspace/projects/EyeKart-storefront-w2`; F03 stacked branch `enterprise/storefront-wave2-f03` at `~/workspace/projects/EyeKart-storefront-f03`.
+- Standing authorization (Oram, 2026-12-03): continue the roadmap without asking per wave — complete each slice, test, commit, push, publish a reviewable PR, move to the next unblocked task. Merges still need explicit approval.
+- QA queue: 13 independent-QA defects folded into `docs/enterprise/TASKS.md` (QA1–QA13); QA5 done (W2S1/W2S2); QA6/QA7/QA9 BLOCKED on Codex publishing API contracts (verified 2026-12-03: no enterprise/core branch, no open PRs, no CONTRACTS.md on main).
 - Live: https://eyekart-web.onrender.com (Render Free + Neon Free, Frankfurt).
 - Business context: fully functional commercial DEMONSTRATION for the owner of an
   existing physical optical business in Kenya. Realistic demo data is authorized
