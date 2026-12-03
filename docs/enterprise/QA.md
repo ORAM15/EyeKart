@@ -8,7 +8,7 @@ Evidence below is local unless linked to CI.
 |---|---|---|---|
 | QA-01 | Codex | Verified locally | Fresh concurrent PostgreSQL migrations, synthetic seed, readiness in integration suite. |
 | QA-02 | Codex | Verified locally | Reservation regression combines same-SKU quantities and allocation. |
-| QA-03 | Codex | In review | `67bafb3` order-before-payment-attempt locks in callback and expiry. Checkout parallel replay passes. Concurrent expiry regression verifies terminal order and released stock. Add reverse-SKU checkout coverage. |
+| QA-03 | Codex | In review | `67bafb3` order-before-payment-attempt locks in callback and expiry. Checkout parallel replay passes. Concurrent expiry regression verifies terminal order and released stock. The reverse-SKU regression reproduced a deadlock and passes after `8342330` uses PostgreSQL no-key-update locks for stock rows. |
 | QA-04 | Codex | Verified locally | Production TLS and live configuration tests reject simulator fallback. |
 | QA-05 | Codex / Muse | In review | `be5a75a` checkout submits authenticated server quote, order and simulator requests. Chromium verified authoritative KES quote, persisted order and simulation on port 3000. |
 | QA-06 | Codex / Muse | Open | Wire storefront upload and review submission to durable server APIs. |

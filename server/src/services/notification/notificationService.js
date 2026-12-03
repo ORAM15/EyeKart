@@ -42,6 +42,7 @@ class NotificationService {
     this.smsProvider = defaultSmsProvider;
     this.whatsAppProvider = defaultWhatsAppProvider;
     this.useTestProvider = config.isDemo;
+    this.activeBatches = new Set();
   }
 
   get activeProvider() {
@@ -477,7 +478,19 @@ class NotificationService {
   /**
    * Process pending records in the notification outbox
    */
-  async processOutbox(batchLimit = 20) {
+  processOutbox(batchLimit = 20) {
+    const batch = this.processBatch(batchLimit);
+    this.activeBatches.add(batch);
+    const removeBatch = () => this.activeBatches.delete(batch);
+    batch.then(removeBatch, removeBatch);
+    return batch;
+  }
+
+  async waitForOutbox() {
+    await Promise.allSettled(this.activeBatches);
+  }
+
+  async processBatch(batchLimit) {
     // A committed short lease allows another process to recover a stopped worker.
     const { rows } = await query(`
       WITH ready AS (

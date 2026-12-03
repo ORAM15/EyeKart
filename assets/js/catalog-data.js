@@ -593,7 +593,58 @@
     }
   };
 
+  // Keep the local visual metadata for in-device try-on and hydrate commercial
+  // fields from the same-origin catalog used by quotes and the owner console.
+  async function refreshCommercialCatalog() {
+    const response = await global.fetch('/api/products', {
+      credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal.timeout(4500)
+    });
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const { data } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Catalog unavailable');
+    const products = new Map(data.map(product => [product.sku, product]));
+    const visualAssets = new Map(EyeKartCatalog.map(frame => [frame.sku, frame]));
+    const catalog = data.map(product => {
+      const existing = visualAssets.get(product.sku) || {};
+      const frame = {
+        ...existing,
+        ...product,
+        category: product.categoryId || existing.category,
+        collection: existing.collection || product.collectionId,
+        variants: (product.variants || []).map(variant => ({
+          ...variant, price: Number(product.price) + Number(variant.priceDelta || 0)
+        }))
+      };
+      if (existing.asset3D?.modelUrl && !product.asset3D?.modelUrl) frame.asset3D = existing.asset3D;
+      return frame;
+    });
+    EyeKartCatalog.splice(0, EyeKartCatalog.length, ...catalog);
+
+    for (const card of global.document.querySelectorAll('div[data-sku].group')) {
+      const product = products.get(card.dataset.sku);
+      if (!product) {
+        card.remove();
+        continue;
+      }
+      const amount = card.querySelector('.text-right .font-data-metric');
+      const comparison = card.querySelector('.text-right .line-through');
+      if (amount) amount.textContent = CatalogService.formatPriceKSh(product.price);
+      if (comparison) {
+        comparison.hidden = product.compareAtPrice == null;
+        comparison.textContent = product.compareAtPrice == null ? '' : CatalogService.formatPriceKSh(product.compareAtPrice);
+      }
+    }
+    return catalog;
+  }
+
   global.EyeKartCatalog = EyeKartCatalog;
   global.CatalogService = CatalogService;
+  if (global.document && global.fetch && global.AbortSignal?.timeout) {
+    CatalogService.ready = new Promise(resolve => {
+      const start = () => refreshCommercialCatalog().then(resolve, () => resolve(null));
+      if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', start, { once: true });
+      else start();
+    });
+  }
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));

@@ -70,6 +70,11 @@ async function getPaymentStatus({ attemptId, userId, userRole }) {
  * @param {number} [ttlMinutes=30]
  */
 async function expirePendingPayments(ttlMinutes = 30) {
+  if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 43200) {
+    throw Object.assign(new Error('Expiration age must be between 1 and 43200 minutes.'), {
+      statusCode: 400, code: 'INVALID_EXPIRATION_AGE'
+    });
+  }
   const expiredAttempts = [];
   const candidates = await query(`
     SELECT DISTINCT order_id FROM payment_attempts

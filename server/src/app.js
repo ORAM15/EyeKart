@@ -333,6 +333,8 @@ function buildApp(opts = {}) {
     return reply.code(404).send({ error: 'Not Found' });
   });
 
+  app.addHook('onClose', () => require('./services/notification/notificationService').waitForOutbox());
+
   return app;
 }
 
