@@ -18,6 +18,24 @@
  *   (2) site content (GET /api/site-content, text nodes only),
  *   (3) product reviews (GET/POST /api/products/:sku/reviews),
  *   (4) backend checkout (quote -> order -> Simulate payment).
+ *   (5) QA7 authoritative backend catalog (GET /api/products +
+ *   GET /api/products/:sku): when the backend is reachable the
+ *   catalog cards and the product page take prices, stock and
+ *   variants from the backend; when it is unreachable they keep the
+ *   local catalog-data.js values untouched (the fallback is the
+ *   DEFAULT — no backend is deployed yet). The source in use is
+ *   shown by the QA6 mode indicator (demo/live = backend,
+ *   "Backend unavailable" = local); no second indicator is
+ *   invented. The page also carries data-ek-catalog-source /
+ *   data-ek-product-source on <body> ("backend" | "local" |
+ *   "backend-404") so tests can assert which source rendered.
+ *   Prices are NEVER changed by this module: it only writes the
+ *   backend's own price into the price surfaces that already show
+ *   the catalog price. The product page's frozen hero price
+ *   (KSh 14,800 vs the catalog KSh 18,500 — the known conflict
+ *   Oram chose to leave) is deliberately NOT overwritten; only the
+ *   sticky-bar price (which already shows the catalog price) is
+ *   updated from the backend.
  *
  * All CMS/review text is rendered with textContent (text nodes only,
  * CONTRACTS.md). No M-PESA PIN entry exists anywhere in this module:
@@ -36,7 +54,15 @@
     quote: null,
     order: null,
     idempotencyKey: null,
-    lastReceipt: null
+    lastReceipt: null,
+    // QA7 — which catalog source rendered on this page:
+    // 'backend' (GET /api/products* answered), 'local'
+    // (catalog-data.js fallback — the default), or 'backend-404'
+    // (the backend answered 404 for the requested SKU).
+    catalogSource: null,
+    productSource: null,
+    product: null, // backend product object for the current SKU
+    productVariants: {} // variant name -> { priceDelta, colorHex, skuSuffix }
   };
 
   function adapter() { return global.EyeKartApiAdapter || null; }
@@ -224,6 +250,206 @@
     if (!form || form.__ekBackendBound) return;
     form.__ekBackendBound = true;
     form.addEventListener('submit', submitReview);
+  }
+
+  // ---- (5) QA7 authoritative backend catalog ----
+  // The catalog page's cards are static HTML (F03) with the price in
+  // `.font-data-metric.text-data-metric.font-bold`, the stock line
+  // injected by the runtime as `[data-ek-stock]` (F03 wording), and
+  // the colour dots as `span[data-ek-variant]`. The product page's
+  // catalog-price surfaces are `#ek-sticky-price` (already the
+  // catalog price), `#ek-availability` (stock line) and the
+  // `.color-btn` colourway buttons. The backend refresh updates
+  // exactly those surfaces from the backend response — nothing else.
+  // The local F03 filters/search stay the search UX: this refresh
+  // always fetches the FULL list (limit 100, no search/category) so
+  // every card gets authoritative data; the adapter's search /
+  // category / offset params are exercised by the adapter + mock
+  // suites, not by this refresh.
+  function catalogCards() {
+    var d = doc();
+    if (!d) return [];
+    var grid = d.getElementById('catalogGrid');
+    var root = grid || d;
+    return Array.prototype.slice.call(root.querySelectorAll('[data-sku]'));
+  }
+  function setCatalogSource(src) {
+    state.catalogSource = src;
+    var d = doc();
+    if (d && d.body) d.body.setAttribute('data-ek-catalog-source', src);
+  }
+  function setProductSource(src) {
+    state.productSource = src;
+    var d = doc();
+    if (d && d.body) d.body.setAttribute('data-ek-product-source', src);
+  }
+  // F03 stock-line wording, shared by the catalog + product updates
+  // so the backend render reads exactly like the local one.
+  function stockText(stock) {
+    if (stock <= 0) return 'Out of stock';
+    if (stock <= 5) return 'Only ' + stock + ' left';
+    return 'In stock · ' + stock + ' available';
+  }
+  function applyCardStock(card, stock) {
+    var line = card.querySelector('[data-ek-stock]');
+    if (!line) {
+      // The runtime injects this line at DOMContentLoaded; if it has
+      // not run yet (or the page was rendered without it), create the
+      // same element in the same place instead of skipping the update.
+      var dims = card.querySelector('div.mt-2.font-data-metric');
+      if (!dims || !dims.parentNode || !doc()) return;
+      line = doc().createElement('div');
+      line.className = 'font-label-sm text-label-sm mt-1';
+      dims.parentNode.insertBefore(line, dims.nextSibling);
+    }
+    line.setAttribute('data-ek-stock', String(stock));
+    line.textContent = stockText(stock);
+    line.classList.remove('text-alert-clinical', 'text-mpesa-green');
+    line.classList.add(stock <= 5 ? 'text-alert-clinical' : 'text-mpesa-green');
+  }
+  function applyCardFromBackend(card, p) {
+    // Price: the card's price span only (the "EK-902 • KIBERA" span
+    // is .font-data-metric.text-xs and does not match this selector).
+    var priceEl = card.querySelector('.font-data-metric.text-data-metric.font-bold');
+    if (priceEl) setText(priceEl, formatKSh(p.price));
+    if (typeof p.stock === 'number') applyCardStock(card, p.stock);
+    // Swatches: match backend variants to the static dots by name;
+    // a dot with no backend variant is left alone, never removed.
+    var dots = card.querySelectorAll('span[data-ek-variant]');
+    (p.variants || []).forEach(function (v) {
+      for (var i = 0; i < dots.length; i++) {
+        if (dots[i].getAttribute('data-ek-variant') === v.name) {
+          dots[i].setAttribute('title', v.name);
+          if (v.colorHex) dots[i].style.background = v.colorHex;
+        }
+      }
+    });
+  }
+  function applyCatalogFromBackend(products) {
+    var bySku = {};
+    (products || []).forEach(function (p) { if (p && p.sku) bySku[String(p.sku).toUpperCase()] = p; });
+    catalogCards().forEach(function (card) {
+      var p = bySku[String(card.getAttribute('data-sku') || '').toUpperCase()];
+      if (p) applyCardFromBackend(card, p);
+    });
+  }
+  async function loadCatalogFromBackend() {
+    if (catalogCards().length === 0) return; // not the catalog page
+    var a = adapter();
+    if (!a || !state.ready) { setCatalogSource('local'); return; }
+    try {
+      var res = await a.getProducts({ limit: 100 });
+      if (res && res.ok && res.data && Array.isArray(res.data.data)) {
+        applyCatalogFromBackend(res.data.data);
+        setCatalogSource('backend');
+      } else {
+        setCatalogSource('local');
+      }
+    } catch (e) {
+      setCatalogSource('local');
+    }
+  }
+  function applyProductFromBackend(p) {
+    state.product = p;
+    state.productVariants = {};
+    (p.variants || []).forEach(function (v) {
+      if (v && v.name) state.productVariants[v.name] = {
+        priceDelta: typeof v.priceDelta === 'number' ? v.priceDelta : 0,
+        colorHex: v.colorHex || null,
+        skuSuffix: v.skuSuffix || null
+      };
+    });
+    // Stock line — same wording as product-detail.js bindAvailability.
+    var av = $('ek-availability');
+    if (av && typeof p.stock === 'number') {
+      if (p.stock <= 0) setText(av, 'Currently out of stock — ask at any EyeKart clinic about ordering.');
+      else if (p.stock <= 5) setText(av, 'In stock — only ' + p.stock + ' left.');
+      else setText(av, 'In stock — ' + p.stock + ' available.');
+      av.setAttribute('data-ek-stock', String(p.stock));
+    }
+    // Sticky-bar price — the catalog-price surface. The hero price
+    // span (.font-display-lg, KSh 14,800) is deliberately NOT touched
+    // here: it is the known EK-902 price conflict Oram chose to
+    // leave, and overwriting it would silently resolve that conflict.
+    var sp = $('ek-sticky-price');
+    if (sp) setText(sp, formatKSh(p.price));
+    // Colourways: re-point the static buttons at the backend variants
+    // (same fields product-detail.js applySku rebuilds for non-EK-902
+    // SKUs: onclick name, data-color, aria-label, dot colour).
+    var btns = doc() ? Array.prototype.slice.call(doc().querySelectorAll('.color-btn')) : [];
+    (p.variants || []).forEach(function (v, i) {
+      var btn = btns[i];
+      if (!btn || !v.name) return;
+      btn.setAttribute('onclick', "setColorway('" + v.name.replace(/'/g, "\\'") + "', this)");
+      btn.setAttribute('data-color', v.name);
+      btn.setAttribute('aria-label', 'Colourway ' + v.name);
+      var dot = btn.querySelector('span');
+      if (dot && v.colorHex) dot.style.background = v.colorHex;
+    });
+    bindVariantPrice();
+  }
+  // Variant price deltas: when the shopper picks a colourway whose
+  // backend variant carries a priceDelta, the sticky-bar price shows
+  // base + delta; picking a zero-delta variant restores the base
+  // price. (In the mock every delta is 0 — catalog-data.js prices
+  // every variant at the base price — so this never moves a price in
+  // mock flows; it is exercised with a stubbed adapter response in
+  // the jsdom suite.) The lens CTA / buy button keep the base price:
+  // propagating deltas there is a follow-up, recorded in TASKS.md.
+  function bindVariantPrice() {
+    var d = doc();
+    if (!d || d.__ekQa7VariantBound) return;
+    d.__ekQa7VariantBound = true;
+    var btns = Array.prototype.slice.call(d.querySelectorAll('.color-btn'));
+    btns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var name = btn.getAttribute('data-color');
+        var v = name && state.productVariants[name];
+        var sp = $('ek-sticky-price');
+        if (!v || !sp || !state.product) return;
+        setText(sp, formatKSh(Number(state.product.price) + (v.priceDelta || 0)));
+      });
+    });
+  }
+  function showProductNotFound(sku) {
+    var d = doc();
+    if (!d) return;
+    if (!$('ek-product-not-found') && d.querySelector('main')) {
+      var banner = d.createElement('div');
+      banner.id = 'ek-product-not-found';
+      banner.setAttribute('role', 'alert');
+      // Tailwind utilities already used on this page (no new
+      // design-system rule — the F01 enumeration stays unchanged).
+      banner.className = 'mx-4 mt-4 p-4 bg-surface-cream/50 rounded-xl border border-outline-variant/30 font-body-sm text-body-sm text-on-surface';
+      setText(banner, 'This frame (' + sku + ') is not in the current catalog — it may have been archived. ' +
+        'Ask at any EyeKart clinic about ordering it.');
+      var main = d.querySelector('main');
+      main.insertBefore(banner, main.firstChild);
+    }
+    var av = $('ek-availability');
+    if (av) setText(av, 'Not available — this frame is not in the current catalog.');
+  }
+  async function loadProductFromBackend() {
+    if (!$('ek-availability')) return; // not the product page
+    var a = adapter();
+    if (!a || !state.ready) { setProductSource('local'); return; }
+    try {
+      var res = await a.getProductBySku(state.sku);
+      if (res && res.ok && res.data && res.data.data) {
+        applyProductFromBackend(res.data.data);
+        setProductSource('backend');
+      } else if (res && res.status === 404) {
+        // The backend answered: this SKU is archived / unknown. An
+        // honest not-found state — not a crash, and NOT a silent
+        // fallback to the EK-902 static page.
+        showProductNotFound(state.sku);
+        setProductSource('backend-404');
+      } else {
+        setProductSource('local');
+      }
+    } catch (e) {
+      setProductSource('local');
+    }
   }
 
   // ---- (4) Backend checkout ----
@@ -474,6 +700,11 @@
       bindCheckout();
       updateCheckoutAvailability();
     }
+    // QA7 — catalog + product pages take prices/stock/variants from
+    // the backend when it is reachable; both loaders no-op on other
+    // pages and fall back to catalog-data.js when it is not.
+    loadCatalogFromBackend();
+    loadProductFromBackend();
   }
   function init() {
     if (state.initStarted) return;
@@ -499,6 +730,8 @@
     placeOrder: placeOrder,
     simulatePayment: simulatePayment,
     loadReviews: loadReviews,
+    loadCatalogFromBackend: loadCatalogFromBackend,
+    loadProductFromBackend: loadProductFromBackend,
     renderSiteContent: renderSiteContent,
     renderModeIndicator: renderModeIndicator,
     checkoutAvailable: checkoutAvailable
