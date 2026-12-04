@@ -30,6 +30,13 @@
       // upload, collection try-on) awaits the SAME load instead of each
       // racing its own. Null when no load is in flight.
       this._mediaPipePromise = null;
+      // QA9: the last model-load failure, if any (script fetch, wasm,
+      // model file, or the load timeout). Null while the model is
+      // unloaded-or-loading and after a successful load. The status UI
+      // reads this so a failed load is visible state, not a console-only
+      // warning — the camera can be live with no tracking, and the page
+      // must say so instead of implying the frame will follow the face.
+      this.mediaPipeError = null;
       // PD measurement state (PD calibration page only)
       this._pdMeasuring = false;
       this._pdStream = null;
@@ -244,18 +251,47 @@
     // wait (startCamera) catch and proceed without tracking rather than
     // blocking the camera. The PD scanner's poll loop still works: it
     // waits on this.faceLandmarker / this.modelLoading as before.
+    // QA9: the shared load has a timeout guard. Before this, a stalled
+    // fetch (slow network, hung worker fetch) left the shared promise
+    // pending forever: the PD scanner's await never returned, so the
+    // page sat on "Measuring your PD…" with no recovery, and no later
+    // gesture could retry because the promise was never cleared. The
+    // load now rejects after the timeout below, the promise clears (the
+    // existing catch), and a later gesture retries. A load that finishes
+    // after the timeout still counts — the render loop reads the
+    // landmarker directly, so tracking starts the moment the model is
+    // ready even if the caller already gave up and showed the retry
+    // state. The timeout is overridable (this._mpLoadTimeoutMs, ms) so
+    // tests can prove the hang path without waiting 30 real seconds.
     _initMediaPipe() {
       if (this.isModelLoaded) return Promise.resolve();
       if (this._mediaPipePromise) return this._mediaPipePromise;
       this.modelLoading = true;
-      this._mediaPipePromise = this._loadMediaPipe().then(() => {
+      this.mediaPipeError = null;
+      const load = this._loadMediaPipe();
+      load.then(() => {
         this.isModelLoaded = true;
         this.modelLoading = false;
+        this.mediaPipeError = null;
         this.classification = 'REAL VTO — MEDIAPIPE FACE TRACKING READY';
         console.info('[EyeKart VTO] MediaPipe Face Landmarker initialized successfully (478-point 3D mesh).');
+        this._updateStatusUI();
+      }, () => { /* the raced promise below reports the failure; never unhandled */ });
+      const timeoutMs = this._mpLoadTimeoutMs || 30000;
+      const timeout = new Promise((_, reject) => {
+        this._mpLoadTimer = setTimeout(() => {
+          this._mpLoadTimer = null;
+          reject(new Error('Face tracking model took too long to load (' + Math.round(timeoutMs / 1000) + 's) — check your connection and try again.'));
+        }, timeoutMs);
+      });
+      this._mediaPipePromise = Promise.race([load, timeout]).then(() => {
+        // Success is marked on the load handler above; this keeps the
+        // raced promise resolved for callers that awaited it.
       }).catch((err) => {
+        if (this._mpLoadTimer) { clearTimeout(this._mpLoadTimer); this._mpLoadTimer = null; }
         this._mediaPipePromise = null;
         this.modelLoading = false;
+        this.mediaPipeError = err;
         throw err;
       });
       return this._mediaPipePromise;
@@ -327,6 +363,21 @@
       // before, when init()'s background load was slow or failed.
       this._initMediaPipe().catch((mpErr) => {
         console.warn('[EyeKart VTO] MediaPipe did not load; camera runs without face tracking.', mpErr);
+        // QA9: a failed model load is visible state, not a console-only
+        // warning. The camera still goes live, but the fit line must say
+        // tracking is unavailable instead of inviting the shopper to move
+        // their face into frame as if tracking will engage, and the Start
+        // control stays available so stopping + starting again retries
+        // the load (the shared promise clears on failure — see above).
+        this.mediaPipeError = mpErr;
+        this._updateStatusUI();
+        // If the camera is already live, the "frame follows your face"
+        // toast has already shown — correct it now. If the camera is not
+        // live yet, the success branch below reads the recorded error
+        // and toasts honestly instead, so this path stays silent.
+        if (this.isCameraActive && global.EyeKartStore) {
+          global.EyeKartStore.showToast('Face tracking unavailable — the camera is live but no frame is placed. Tap Stop, then Start again to retry.', 'info');
+        }
       });
 
       try {
@@ -365,7 +416,15 @@
         }
 
         if (global.EyeKartStore) {
-          global.EyeKartStore.showToast('Live camera on — the frame follows your face.', 'videocam');
+          // QA9: when the model failed to load, the "frame follows your
+          // face" claim would be false — no landmarks means no frame is
+          // drawn at all. Toast the honest state instead; the fit line
+          // (see the status UI) carries the retry path.
+          global.EyeKartStore.showToast(
+            this.mediaPipeError
+              ? 'Live camera on — face tracking did not load, so no frame is placed yet. Tap Stop, then Start again to retry.'
+              : 'Live camera on — the frame follows your face.',
+            'videocam');
         }
 
         // Start real-time tracking animation loop
@@ -450,6 +509,12 @@
       // landmarker once it is ready, and draws untracked until then.
       this._initMediaPipe().catch((err) => {
         console.warn('[EyeKart VTO] MediaPipe did not load; photo try-on runs without face tracking.', err);
+        // QA9: same honest-state rule as the camera path — record the
+        // failure so the fit line says tracking is unavailable instead
+        // of "no face detected", which would imply a better photo is
+        // the fix when the real fault is the model load.
+        this.mediaPipeError = err;
+        this._updateStatusUI();
       });
       const self = this;
       const reader = new FileReader();
@@ -525,9 +590,9 @@
       const fit = document.getElementById('vtoFitStatus');
       if (fit) {
         fit.textContent = live
-          ? (face ? 'Face detected — the frame is placed on your live camera feed.' : 'Camera is live — move your face into the frame.')
+          ? (face ? 'Face detected — the frame is placed on your live camera feed.' : (this.mediaPipeError ? 'Face tracking unavailable — the frame cannot follow your face yet. Tap Stop, then Start again to retry.' : 'Camera is live — move your face into the frame.'))
           : (photo
-            ? (face ? 'Face detected — the frame is placed on your photo.' : 'Photo loaded — no face detected in this photo.')
+            ? (face ? 'Face detected — the frame is placed on your photo.' : (this.mediaPipeError ? 'Face tracking unavailable — the frame cannot be placed on this photo.' : 'Photo loaded — no face detected in this photo.'))
             : 'Start the camera or upload a photo — the frame will be placed on your face so you can check the fit.');
       }
       const faceCell = document.getElementById('vtoFaceCell');
@@ -1297,6 +1362,7 @@
       ctx.fillText(`${this.activeSku} (${this.activeVariant})`, w - 365, h - 22);
 
       // 4. Trigger Real Download
+      let downloaded = false;
       try {
         const dataUrl = offscreen.toDataURL('image/jpeg', 0.92);
         const link = document.createElement('a');
@@ -1305,21 +1371,31 @@
         document.body.appendChild(link);
         link.click();
         link.remove();
+        downloaded = true;
       } catch (e) {
         console.warn('[EyeKart VTO] Snapshot download restricted by browser context:', e);
       }
 
-      // 5. Toast Feedback
-      if (toast) {
-        toast.classList.remove('translate-y-24', 'opacity-0');
-        toast.classList.add('translate-y-0', 'opacity-100');
-        setTimeout(() => {
-          toast.classList.remove('translate-y-0', 'opacity-100');
-          toast.classList.add('translate-y-24', 'opacity-0');
-        }, 3200);
-      }
-      if (global.EyeKartStore) {
-        global.EyeKartStore.showToast(`AR Snapshot captured for ${this.activeSku}`, 'photo_camera');
+      // 5. Toast Feedback — success ONLY when a file was actually saved.
+      // QA9: before this, the success toast showed even when toDataURL
+      // threw (a cross-origin portrait taints the canvas and makes
+      // toDataURL throw SecurityError), so the shopper was told the
+      // snapshot was captured when no file was saved. A failed download
+      // now shows an honest error instead — never the success toast.
+      if (downloaded) {
+        if (toast) {
+          toast.classList.remove('translate-y-24', 'opacity-0');
+          toast.classList.add('translate-y-0', 'opacity-100');
+          setTimeout(() => {
+            toast.classList.remove('translate-y-0', 'opacity-100');
+            toast.classList.add('translate-y-24', 'opacity-0');
+          }, 3200);
+        }
+        if (global.EyeKartStore) {
+          global.EyeKartStore.showToast(`AR Snapshot captured for ${this.activeSku}`, 'photo_camera');
+        }
+      } else if (global.EyeKartStore) {
+        global.EyeKartStore.showToast('Snapshot could not be saved — this image cannot be captured as a file. Try the live camera instead.', 'info');
       }
     }
 
