@@ -1253,6 +1253,27 @@
         break;
       }
       case 'pay-pending': {
+        // QA1 — the LIVE click path for ALL FIVE visible payment controls
+        // (desktop checkout #trigger-stk-button; both mobile-checkout
+        // "Save pending order" buttons; the 3D studio "Express M-PESA
+        // Checkout" button; the booking-page "Save order" button) runs
+        // through this one case — the capture-phase delegation above stops
+        // propagation, so the M-PESA service's own button listeners never
+        // fire for these buttons. Route it through the ONE shared
+        // transaction guard in mpesa-service.js
+        // (window.EyeKartCheckoutGuard). While offline: refuse, show the
+        // honest message, create NO order — no quote, no order id, no
+        // localStorage order, no payment attempt. Fallback: if the M-PESA
+        // service failed to load, the same refusal applies from
+        // navigator.onLine directly, so an offline click can never create
+        // an order even without the service. (The guard definition itself
+        // lives in exactly one place: mpesa-service.js.)
+        var guard = global.EyeKartCheckoutGuard;
+        if (guard) { if (!guard()) break; }
+        else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          toast("You're offline — checkout needs a connection. No order was created.", 'wifi_off');
+          break;
+        }
         var order = null;
         if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
         var oid = (order && (order.orderId || order.id)) || ('EK-PENDING-' + Date.now());
