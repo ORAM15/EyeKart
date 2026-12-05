@@ -131,18 +131,21 @@
       // calibrated claim before anything is actually live or measured.
       this._updateStatusUI();
 
-      // 4. Start Camera feed immediately — ONLY when this page actually
-      // has a camera viewport stage/video element. The mobile, split-A/B
-      // and PD pages have no viewport: requesting a camera there would
-      // prompt for permission and hold a stream nobody can see.
-      // (EyeKart click audit 2026-12-01, §3 engine finding 1.)
+      // 4. QA8: NEVER start the camera here. The camera starts ONLY after
+      // an explicit user tap on "Start camera" (#vtoStartCamera /
+      // #vtoStartCameraDock, bound in _bindCameraControls below) — never
+      // on page load, even when this page has a camera viewport stage.
+      // Before that tap the page shows the honest camera-off state
+      // ("Camera off — start the camera or upload a photo") via
+      // _updateStatusUI() above. The mobile, split-A/B and PD pages have
+      // no viewport and never start the camera from init() either.
+      // (EyeKart click audit 2026-12-01, §3 engine finding 1, as amended
+      // by QA8 2026-12-03: the viewport guard alone was not enough — the
+      // VTO studio page HAS a viewport, so init() used to prompt for
+      // camera permission on every load.)
       const hasViewport = !!document.querySelector(DOM.viewportStage || '#vtoViewportStage');
       this._hasViewport = hasViewport;
-      if (hasViewport) {
-        this.startCamera();
-      } else {
-        this.cameraStatus = 'IDLE';
-      }
+      this.cameraStatus = 'IDLE';
 
       // 5. Lazy-load MediaPipe Face Landmarker runtime in background
       this._initMediaPipe().catch(err => {
@@ -940,10 +943,12 @@
         });
       }
 
-      // Start / stop camera and photo-upload controls. The page requests
-      // the camera on load (init → startCamera); these buttons let the
-      // user retry after a denial, stop the camera, or upload a photo
-      // instead — so the page is usable even where there is no camera.
+      // Start / stop camera and photo-upload controls. QA8: these are the
+      // ONLY paths that start the camera — an explicit tap on "Start
+      // camera" (#vtoStartCamera / #vtoStartCameraDock). init() never
+      // starts it. The buttons also let the user retry after a denial,
+      // stop the camera, or upload a photo instead — so the page is usable
+      // even where there is no camera.
       const startBtn = document.getElementById('vtoStartCamera');
       if (startBtn && !startBtn.__eyekart_bound) {
         startBtn.__eyekart_bound = true;
