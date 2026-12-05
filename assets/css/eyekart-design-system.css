@@ -38,8 +38,8 @@
 :root {
   /* Colours — light theme (the Tailwind config values). */
   --ek-color-alert-clinical: #DC2626;
-  --ek-color-background: #f8f9ff;
-  --ek-color-border-hairline: #E2E8F0;
+  --ek-color-background: #F7F3EA;
+  --ek-color-border-hairline: #C9BFA6;
   --ek-color-cobalt-diopter: #0047BA;
   --ek-color-cyan-accent: #06B6D4;
   --ek-color-error: #ba1a1a;
@@ -66,30 +66,30 @@
   --ek-color-on-tertiary-container: #c76c00;
   --ek-color-on-tertiary-fixed: #2f1500;
   --ek-color-on-tertiary-fixed-variant: #6e3900;
-  --ek-color-optical-white: #FFFFFF;
-  --ek-color-outline: #75777b;
-  --ek-color-outline-variant: #c5c6cb;
+  --ek-color-optical-white: #FDFBF6;
+  --ek-color-outline: #6B6E73;
+  --ek-color-outline-variant: #B9AE8E;
   --ek-color-primary: #000000;
   --ek-color-primary-container: #191c20;
-  --ek-color-primary-fixed: #e1e2e8;
+  --ek-color-primary-fixed: #E8E0CC;
   --ek-color-primary-fixed-dim: #c5c6cc;
   --ek-color-secondary: #006781;
   --ek-color-secondary-container: #8fdfff;
   --ek-color-secondary-fixed: #b9eaff;
   --ek-color-secondary-fixed-dim: #81d1f0;
-  --ek-color-surface: #f8f9ff;
-  --ek-color-surface-bright: #f8f9ff;
-  --ek-color-surface-container: #e5eeff;
-  --ek-color-surface-container-high: #dce9ff;
-  --ek-color-surface-container-highest: #d3e4fe;
-  --ek-color-surface-container-low: #eff4ff;
-  --ek-color-surface-container-lowest: #ffffff;
-  --ek-color-surface-cream: #F4F3F0;
-  --ek-color-surface-dim: #cbdbf5;
-  --ek-color-surface-ivory: #FBFBFA;
-  --ek-color-surface-subtle: #EAE8E3;
+  --ek-color-surface: #FDFBF6;
+  --ek-color-surface-bright: #FDFBF6;
+  --ek-color-surface-container: #EFE7D6;
+  --ek-color-surface-container-high: #E2D9C2;
+  --ek-color-surface-container-highest: #E6DCC4;
+  --ek-color-surface-container-low: #E9E2D2;
+  --ek-color-surface-container-lowest: #FDFBF6;
+  --ek-color-surface-cream: #F3EEE1;
+  --ek-color-surface-dim: #E4DCC8;
+  --ek-color-surface-ivory: #FDFBF6;
+  --ek-color-surface-subtle: #EDE7D8;
   --ek-color-surface-tint: #5c5e63;
-  --ek-color-surface-variant: #d3e4fe;
+  --ek-color-surface-variant: #E9E0CB;
   --ek-color-tertiary: #000000;
   --ek-color-tertiary-container: #2f1500;
   --ek-color-tertiary-fixed: #ffdcc3;
@@ -289,6 +289,19 @@
 .dark [data-ek-shelf-stage],
 .dark [data-ek-3d] {
   background: radial-gradient(ellipse at 50% 55%, rgba(143, 163, 255, 0.16), rgba(11, 18, 32, 0) 70%);
+}
+/* Light theme: mid-tone radial stage disc behind every 3D frame (RC1).
+ * The disc is deliberately MID-tone warm grey (#A89B7E, luminance 0.333),
+ * not a flat warm wash: a pale warm tile makes champagne/platinum/
+ * crystal frames HARDER to see (same hue family, smaller luminance gap),
+ * while the mid disc gives balanced gaps for pale AND dark frames alike.
+ * Soft radial falloff to transparent, mirroring the dark rule above —
+ * no hard "plate" edge. Dark theme is untouched (its rule above wins
+ * there because this one is gated on html:not(.dark)). */
+html:not(.dark) .ek-tile-stage,
+html:not(.dark) [data-ek-shelf-stage],
+html:not(.dark) [data-ek-3d] {
+  background: radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
 }
 /* The section intro under the tile headings uses inline color:#555. */
 .dark .ek-warm p {
