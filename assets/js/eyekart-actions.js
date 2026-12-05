@@ -499,12 +499,14 @@
   }
 
   function bookingConfirmation(data, apt) {
-    // QA2 seam (separate slice): this fallback ref is generated only
-    // when the store is absent; the primary ref comes from
-    // EyeKartStore.bookAppointment(). The QA2 guard must refuse, or
-    // clearly mark, offline submissions at both call sites — an offline
-    // submission must not produce a ref that looks like a saved request
-    // (see docs/enterprise/TASKS.md QA2).
+    // QA2: the fallback ref is minted ONLY when the store is absent AND
+    // the browser is online. Both callers refuse offline before reaching
+    // here, and bookAppointment() returns null offline — but if this is
+    // ever reached offline without a saved appointment, return null so
+    // no ref can be minted, displayed or persisted for a submission that
+    // was not saved. The callers treat null as "nothing was saved" and
+    // show nothing (no confirmation block, dossier ref untouched).
+    if (!apt && typeof navigator !== 'undefined' && navigator.onLine === false) return null;
     var ref = (apt && apt.id) || 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
     var when = [data.date || '', data.time || ''].join(' ').trim();
     return { ref: ref, html: '<p><strong>Request saved — ref ' + esc(ref) + ' (Demo)</strong></p>' +
@@ -516,6 +518,10 @@
     var apt = null;
     if (store && store.bookAppointment) apt = store.bookAppointment(data);
     var conf = bookingConfirmation(data, apt);
+    // QA2: null means the submission was refused offline (or the store
+    // refused it) — nothing was saved, so show nothing: no confirmation
+    // block, no ref, dossier untouched.
+    if (!conf) return null;
     var div = doc.createElement('div');
     div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
     div.innerHTML = conf.html;
@@ -1194,6 +1200,21 @@
         break;
       }
       case 'booking-confirm': {
+        // QA2 — refuse offline BEFORE any validation or save: no request
+        // is created, no ref is issued, the dossier keeps "Ref issued on
+        // submit" and the form stays usable. Route through the ONE shared
+        // appointment guard in eyekart-store.js
+        // (window.EyeKartAppointmentGuard). Fallback: if the store failed
+        // to load, the same refusal applies from navigator.onLine
+        // directly, so an offline click can never save a request even
+        // without the store. (The guard definition itself lives in
+        // exactly one place: eyekart-store.js.)
+        var aptGuard = global.EyeKartAppointmentGuard;
+        if (aptGuard) { if (!aptGuard()) break; }
+        else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          toast("You're offline — your eye-test request was not saved. Reconnect and submit again — no reference was issued.", 'wifi_off');
+          break;
+        }
         var formC = btn.closest('form') || doc;
         if (!validateBooking(formC)) break;
         var dataC = gatherBooking(formC);
@@ -1597,10 +1618,24 @@
     if (!form || !form.getAttribute || form.getAttribute('data-ek-action') !== 'booking-form') return;
     e.preventDefault();
     e.stopPropagation();
+    // QA2 — refuse offline BEFORE any validation or save (same guard as
+    // the 'booking-confirm' case above): no request is created, no ref is
+    // issued, the form stays visible and the dossier keeps "Ref issued on
+    // submit". Fallback from navigator.onLine directly if the store
+    // guard failed to load.
+    var aptGuard2 = global.EyeKartAppointmentGuard;
+    if (aptGuard2) { if (!aptGuard2()) return; }
+    else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast("You're offline — your eye-test request was not saved. Reconnect and submit again — no reference was issued.", 'wifi_off');
+      return;
+    }
     if (!validateBooking(form)) return;
     var data = gatherBooking(form);
     var apt = store && store.bookAppointment ? store.bookAppointment(data) : null;
     var conf = bookingConfirmation(data, apt);
+    // QA2: null means the submission was refused offline — show nothing
+    // and leave the form visible for a retry once back online.
+    if (!conf) return;
     var div = doc.createElement('div');
     div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
     div.innerHTML = conf.html;

@@ -8,6 +8,44 @@
 
   const STORAGE_KEY = 'eyekart_store_state_v1_1';
 
+  // QA2 — shared online check (see docs/enterprise/TASKS.md QA2).
+  // isOnline() is the ONE place that reads navigator.onLine for the
+  // storefront: QA1's checkout guard (mpesa-service.js) and the
+  // appointment guard below both call it, so the two flows keep their own
+  // messages and semantics while sharing the single connectivity test.
+  // Exposed as window.EyeKartIsOnline for scripts that load after the
+  // store (the store loads first on every page that carries a booking or
+  // payment control); every caller keeps an inline navigator.onLine
+  // fallback, so a failed store load can never let an offline submission
+  // through.
+  function isOnline() {
+    return !(typeof navigator !== 'undefined' && navigator.onLine === false);
+  }
+  global.EyeKartIsOnline = isOnline;
+
+  // QA2 — refuse an appointment submission while offline. An appointment
+  // is a request to the clinic, and a reference number must never be
+  // issued for a request that was not saved: offline, bookAppointment()
+  // returns null, nothing is unshifted into state.appointments, notify()
+  // (and therefore _saveState() to localStorage) never runs, and no ref
+  // is generated, displayed or persisted. The user is told honestly to
+  // reconnect and submit again. Online behaviour is unchanged (returns
+  // true and the caller proceeds exactly as before). The actions layer
+  // (eyekart-actions.js) also guards both submission entry points
+  // before calling bookAppointment(), so the user hears the refusal
+  // before any validation runs; this guard is the defence-in-depth site
+  // that covers every caller, including the booking engine's direct call
+  // and any future caller.
+  function requireOnlineForAppointment() {
+    if (isOnline()) return true;
+    var store = global.EyeKartStore;
+    if (store && store.showToast) {
+      store.showToast("You're offline — your eye-test request was not saved. Reconnect and submit again — no reference was issued.", 'wifi_off');
+    }
+    return false;
+  }
+  global.EyeKartAppointmentGuard = requireOnlineForAppointment;
+
   const DefaultState = {
     selectedSku: "EK-902",
     activeVariant: "Obsidian Black",
@@ -470,10 +508,17 @@
     // Appointments tab displays REQUESTED (and legacy CONFIRMED_DEMO
     // records saved before F06) as "Pending — clinic confirms by phone";
     // only an explicit CONFIRMED status ever displays as Confirmed.
-    // QA2 seam (separate slice): this is where the saved-request ref
-    // (APT-YYYY-NNNN) is created — the QA2 guard must refuse, or clearly
-    // mark, offline submissions here (see docs/enterprise/TASKS.md QA2).
+    // QA2: this is where the saved-request ref
+    // (APT-YYYY-NNNN) is created — and the QA2 guard refuses offline
+    // submissions HERE, before the ref is minted: requireOnlineForAppointment()
+    // (above) returns false offline, bookAppointment() returns null, and
+    // nothing is unshifted, notified or persisted. The actions layer also
+    // guards both submission entry points, and bookingConfirmation()
+    // never mints its fallback ref offline — so no offline submission can
+    // produce a ref that looks like a saved request (see
+    // docs/enterprise/TASKS.md QA2).
     bookAppointment(apt) {
+      if (!requireOnlineForAppointment()) return null;
       const id = 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
       const newApt = Object.assign({
         id: id,

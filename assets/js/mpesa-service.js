@@ -582,7 +582,14 @@
   // POST /api/payments/demo/initiate + /confirm) must call this guard
   // FIRST — no quote while offline. See TASKS.md QA1/QA6.
   function requireOnlineForCheckout() {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    // QA2: the connectivity test is the shared window.EyeKartIsOnline
+    // helper (eyekart-store.js, which loads before this service).
+    // Fallback to the inline check if the store failed to load — this
+    // guard's message and semantics are unchanged, only the test moved.
+    var online = (typeof global.EyeKartIsOnline === 'function')
+      ? global.EyeKartIsOnline()
+      : !(typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (!online) {
       if (global.EyeKartStore && global.EyeKartStore.showToast) {
         global.EyeKartStore.showToast("You're offline — checkout needs a connection. No order was created.", 'wifi_off');
       }

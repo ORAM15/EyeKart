@@ -15,11 +15,18 @@
  * 08:30–19:30, Sun 10:00–17:00 EAT, 45-minute exams). No slot inventory
  * is invented: no "N left", no "Booked" slots, no live-sync counts.
  *
- * QA2 seam (separate slice, do NOT build here): the saved-request ref is
- * created in EyeKartStore.bookAppointment() (assets/js/eyekart-store.js)
- * and, as a fallback, in bookingConfirmation() in eyekart-actions.js.
- * The QA2 guard must refuse (or clearly mark) offline submissions at
- * those two call sites — see docs/enterprise/TASKS.md QA2.
+ * QA2 (guarded, not built here — see docs/enterprise/TASKS.md QA2): the
+ * saved-request ref is created in EyeKartStore.bookAppointment()
+ * (assets/js/eyekart-store.js) and, as a fallback, in
+ * bookingConfirmation() in eyekart-actions.js. The QA2 guard refuses
+ * offline submissions at both call sites plus inside bookAppointment()
+ * itself — so this engine's direct bookAppointment() call (below) is
+ * covered too. NOTE (found during QA2): _bindBookingConfirmation binds
+ * 'button[onclick*="alert"]' but NO page carries such a button, so that
+ * call site is currently dead in the browser; the live submission paths
+ * are the 'booking-confirm' action case and the 'booking-form' submit
+ * handler in eyekart-actions.js. Do not revive the engine binding
+ * without routing it through the same guard.
  * QA6 plug-in (separate slice): when the backend lands, this engine's
  * picks feed EyeKartApiAdapter.getAppointmentAvailability() /
  * bookAppointment() / getAppointments() / cancelAppointment() /
