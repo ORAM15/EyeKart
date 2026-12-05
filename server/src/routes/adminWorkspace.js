@@ -1,5 +1,7 @@
 const config = require('../config/env');
 const { requireRole } = require('../middleware/auth');
+const { passwordResetEnabled } = require('../services/passwordResetService');
+const { invitationRoles, inviteDemoStaff } = require('../services/staffInvitationService');
 const { getOverview, listStaff, updateStaffStatus, appointmentOptions, createAppointmentSlot } = require('../services/adminWorkspaceService');
 
 const admin = requireRole('ADMIN');
@@ -36,6 +38,20 @@ async function adminWorkspaceRoutes(app) {
       search: { type: 'string', maxLength: 100, default: '' }
     } } }
   }, async req => listStaff(req.query));
+
+  app.get('/api/admin/staff/invitations/status', { preHandler: admin }, async () => ({
+    enabled: await passwordResetEnabled(), roles: invitationRoles
+  }));
+  app.post('/api/admin/staff/invitations', {
+    preHandler: admin,
+    schema: { body: { type: 'object', required: ['email', 'fullName', 'role'], additionalProperties: false, properties: {
+      email: { type: 'string', minLength: 6, maxLength: 255 },
+      fullName: { type: 'string', minLength: 2, maxLength: 128 },
+      role: { type: 'string', enum: invitationRoles }
+    } } }
+  }, async (req, reply) => reply.code(201).send({ data: await inviteDemoStaff(req.body, {
+    actor: req.user, ipAddress: req.ip, correlationId: req.id
+  }) }));
 
   app.patch('/api/admin/staff/:id', {
     preHandler: admin,

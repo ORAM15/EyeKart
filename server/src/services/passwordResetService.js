@@ -54,26 +54,30 @@ async function deliverToDemoMailbox(path, email, token, expiresAt) {
   }
 }
 
-async function requestPasswordReset(email, audit) {
+async function issueDemoResetCode(client, { id, email }) {
   const mailbox = demoMailbox();
-  if (!mailbox || !email.endsWith('.test')) return;
+  if (!mailbox || !email.endsWith('.test')) return false;
+
+  const token = randomBytes(32).toString('hex');
+  const result = await client.query(
+    `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+     VALUES ($1, $2, clock_timestamp() + $3 * INTERVAL '1 minute')
+     ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+     WHERE password_reset_tokens.expires_at <= clock_timestamp()
+     RETURNING expires_at`,
+    [id, digest(token), TOKEN_TTL_MINUTES]
+  );
+  if (!result.rowCount) return false;
+  await deliverToDemoMailbox(mailbox, email, token, result.rows[0].expires_at);
+  return true;
+}
+
+async function requestPasswordReset(email, audit) {
+  if (!demoMailbox() || !email.endsWith('.test')) return;
 
   await withTransaction(async client => {
-    const { rows: [user] } = await client.query('SELECT id FROM users WHERE email = $1 AND is_active FOR UPDATE', [email]);
-    if (!user) return;
-
-    const token = randomBytes(32).toString('hex');
-    const result = await client.query(
-      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-       VALUES ($1, $2, clock_timestamp() + $3 * INTERVAL '1 minute')
-       ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
-       WHERE password_reset_tokens.expires_at <= clock_timestamp()
-       RETURNING expires_at`,
-      [user.id, digest(token), TOKEN_TTL_MINUTES]
-    );
-    if (!result.rowCount) return;
-
-    await deliverToDemoMailbox(mailbox, email, token, result.rows[0].expires_at);
+    const { rows: [user] } = await client.query('SELECT id, email FROM users WHERE email = $1 AND is_active FOR UPDATE', [email]);
+    if (!user || !(await issueDemoResetCode(client, user))) return;
     await logAuditEvent({ ...audit, action: 'PASSWORD_RESET_REQUESTED', entity: 'User', entityId: user.id }, client);
   });
 }
@@ -106,4 +110,4 @@ async function confirmPasswordReset(token, newPassword, audit) {
   });
 }
 
-module.exports = { passwordResetEnabled, requestPasswordReset, confirmPasswordReset };
+module.exports = { passwordResetEnabled, issueDemoResetCode, requestPasswordReset, confirmPasswordReset };
