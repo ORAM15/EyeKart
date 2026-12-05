@@ -47,6 +47,40 @@
   }
 
   class EyeKartApiAdapter {
+    // QA6 — fulfillment model labels, verbatim from the backend
+    // fulfillment service (server/src/services/fulfillmentService.js
+    // STAGE_METADATA on enterprise/core, DRAFT PR #39). The storefront
+    // shows these titles for backend orders; it never invents its own
+    // fulfillment labels. (The local 10-stage order-tracking copy on the
+    // tracking page is a different, older model — reconciling it with
+    // these labels is a follow-up, recorded in TASKS.md QA6a.)
+    static FULFILLMENT_STAGES = {
+      PENDING: { number: 1, title: 'Order Confirmed — Awaiting Fulfillment Clearance' },
+      ELIGIBLE: { number: 2, title: 'Fulfillment Cleared — Queued for Workshop Allocation' },
+      PROCESSING: { number: 3, title: 'CNC German Diamond Bevel Surfacing Queued' },
+      PRODUCTION: { number: 4, title: 'Anti-Reflective & Hydrophobic Vacuum Coating in Progress' },
+      QUALITY_CHECK: { number: 6, title: 'Clinical Diopter & Axis QA Inspection' },
+      PACKED: { number: 8, title: 'Luxury Atelier Casing & Wax Seal Packaged' },
+      DISPATCHED: { number: 9, title: 'Handed over for delivery' },
+      DELIVERED: { number: 10, title: 'Delivery recorded' },
+      COMPLETED: { number: 10, title: 'Order Completed & Archival Record Stored' },
+      CANCELLED: { number: 0, title: 'Fulfillment Cancelled' }
+    };
+
+    static fulfillmentStageLabel(state) {
+      var s = EyeKartApiAdapter.FULFILLMENT_STAGES[state];
+      return s ? s.title : null;
+    }
+
+    // QA6 — the 409 codes that mean "refresh the quote" (CONTRACTS.md:
+    // POST /api/orders). The consumer re-quotes and says so honestly.
+    static isQuoteConflict(res) {
+      return !!res && res.status === 409 && !!res.data &&
+        (res.data.code === 'QUOTE_EXPIRED' ||
+         res.data.code === 'QUOTE_UNAVAILABLE' ||
+         res.data.code === 'PROMOTION_UNAVAILABLE');
+    }
+
     constructor(baseUrl) {
       this.baseUrl = typeof baseUrl === 'string' ? baseUrl : resolveDefaultApiBase();
       this.isConnected = false;
@@ -55,6 +89,33 @@
       // credentials: 'include'). The server no longer returns the raw
       // session token in login/register JSON, so there is nothing to store —
       // keeping a JS-readable copy would defeat the HttpOnly flag.
+    }
+
+    /**
+     * QA6 guard seam. QA1/QA2 are the single source of the offline rule —
+     * the adapter never re-implements the connectivity check, it only
+     * calls the guard. Returns null when the call may proceed, or an
+     * OFFLINE result (no fetch is made) when the guard refused. When the
+     * guard global is absent (its script failed to load), the call
+     * proceeds — the fetch then fails honestly as BACKEND_UNAVAILABLE.
+     */
+    _guarded(kind) {
+      var guard = kind === 'appointment' ? global.EyeKartAppointmentGuard : global.EyeKartCheckoutGuard;
+      if (typeof guard === 'function') {
+        var allowed = false;
+        try { allowed = guard(); } catch (e) { allowed = false; }
+        if (!allowed) {
+          return {
+            ok: false,
+            status: 0,
+            error: 'OFFLINE',
+            message: kind === 'appointment'
+              ? "You're offline — your eye-test request was not saved."
+              : "You're offline — checkout needs a connection. No order was created."
+          };
+        }
+      }
+      return null;
     }
 
     /**
@@ -76,10 +137,17 @@
         });
 
         const data = await res.json().catch(() => ({}));
+        // QA6: surface the X-EyeKart-Mode response header (CONTRACTS.md:
+        // every response carries it; the mode indicator reads it). The
+        // body also carries mode on /api/health and /api/ready — the
+        // header wins when both are present.
+        var mode = null;
+        try { mode = res.headers && typeof res.headers.get === 'function' ? res.headers.get('X-EyeKart-Mode') : null; } catch (e) { mode = null; }
         return {
           ok: res.ok,
           status: res.status,
-          data
+          data,
+          mode: mode || (data && data.mode) || null
         };
       } catch (networkErr) {
         return {
@@ -98,6 +166,83 @@
       const res = await this._fetch('/api/health', { method: 'GET' });
       this.isConnected = res.ok && res.data && res.data.status === 'ok';
       return res;
+    }
+
+    /**
+     * QA6 — readiness probe (CONTRACTS.md: GET /api/ready, public).
+     * Returns the raw result; `mode` is 'demo' or 'live', taken from the
+     * X-EyeKart-Mode header (or the body when the header is absent).
+     * The global mode indicator reads this before any demo checkout or
+     * clinical action.
+     */
+    async getReady() {
+      const res = await this._fetch('/api/ready', { method: 'GET' });
+      this.isConnected = res.ok;
+      return res;
+    }
+
+    /**
+     * QA6 — public site content (CONTRACTS.md: GET /api/site-content).
+     * The backend returns { data: [{ content_key, title, body,
+     * published }] }; this normalizes it to a keyed map
+     * { 'storefront-notice': '...', 'appointment-note': '...',
+     * 'footer-note': '...' } on `res.siteContent`. An omitted key is
+     * unpublished — it is simply absent from the map and the consumer
+     * renders nothing for it. A keyed-object shape is tolerated too.
+     */
+    async getSiteContent() {
+      const res = await this._fetch('/api/site-content', { method: 'GET' });
+      if (res.ok && res.data) {
+        var map = {};
+        var rows = Array.isArray(res.data.data) ? res.data.data : (Array.isArray(res.data) ? res.data : null);
+        if (rows) {
+          rows.forEach(function (row) {
+            if (row && row.content_key && typeof row.body === 'string') map[row.content_key] = row.body;
+          });
+        } else if (res.data.data && typeof res.data.data === 'object') {
+          Object.keys(res.data.data).forEach(function (k) {
+            var v = res.data.data[k];
+            map[k] = typeof v === 'string' ? v : (v && typeof v.body === 'string' ? v.body : '');
+          });
+        }
+        res.siteContent = map;
+      }
+      return res;
+    }
+
+    /**
+     * QA6 — published reviews for a frame (CONTRACTS.md:
+     * GET /api/products/:sku/reviews, public read). Returns the raw
+     * result; `res.data` is { mode, reviews: [{ id, stars, body,
+     * created_at }] }.
+     */
+    async getProductReviews(sku) {
+      return this._fetch(`/api/products/${encodeURIComponent(sku)}/reviews`, { method: 'GET' });
+    }
+
+    /**
+     * QA6 — submit a review (CONTRACTS.md: POST
+     * /api/products/:sku/reviews, signed-in verified buyer only).
+     * Body is { stars, body } — plain text, 1–1000 chars. The server
+     * links the review to the buyer's latest completed paid order for
+     * the SKU and returns 201 with { review: { id, sku, stars,
+     * status } }; new feedback is pending moderation. Without a
+     * completed paid order the server returns 403
+     * REVIEW_PURCHASE_REQUIRED.
+     */
+    async submitProductReview(sku, stars, body) {
+      var n = Number(stars);
+      if (!Number.isInteger(n) || n < 1 || n > 5) {
+        return { ok: false, status: 0, error: 'INVALID_REVIEW', message: 'Stars must be a whole number from 1 to 5.' };
+      }
+      var text = typeof body === 'string' ? body.trim() : '';
+      if (!text) {
+        return { ok: false, status: 0, error: 'INVALID_REVIEW', message: 'Write a few words about the frame first.' };
+      }
+      return this._fetch(`/api/products/${encodeURIComponent(sku)}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({ stars: n, body: text.slice(0, 1000) })
+      });
     }
 
     /**
@@ -124,9 +269,14 @@
 
     /**
      * Fetch authoritative pricing quote for cart items
-     * Client totalPrice is explicitly ignored by server
+     * Client totalPrice is explicitly ignored by server.
+     * QA6 audit: POST /api/pricing/quote is a real backend route
+     * (server/src/routes/pricing.js on enterprise/core) — NOT a
+     * contract divergence. Guarded: no quote while offline (QA1).
      */
     async calculateAuthoritativeQuote(items) {
+      const refused = this._guarded('checkout');
+      if (refused) return refused;
       const res = await this._fetch('/api/pricing/quote', {
         method: 'POST',
         body: JSON.stringify({ items })
@@ -174,6 +324,92 @@
         return res.data.user;
       }
       return null;
+    }
+
+    // ==========================================
+    // QA6: Addresses + password (F05 gaps, closed)
+    // ==========================================
+    // The backend has NO addresses collection endpoint and NO
+    // signed-out forgot-password endpoint in CONTRACTS.md (verified
+    // against origin/enterprise/core server/src). What it DOES have:
+    // a single default shipping address on the user profile
+    // (users.default_shipping_address, read via GET /api/me and written
+    // via PATCH /api/me) and a signed-in change-password endpoint
+    // (POST /api/auth/change-password). These methods use exactly
+    // those real endpoints — no endpoint is invented. The F05
+    // Addresses tab keeps its local multi-address list until Codex
+    // publishes a collection endpoint; the default address is the
+    // backend seam. The signed-out recovery flow has no backend seam
+    // yet — requestPasswordReset() says so honestly instead of
+    // POSTing to an endpoint that does not exist (see TASKS.md QA6).
+
+    /**
+     * QA6 — list saved addresses. Backend model: one default shipping
+     * address on the profile. Returns [{ id: 'default', address,
+     * isDefault: true }] when one is saved, [] when none is saved or
+     * the backend cannot be reached.
+     */
+    async getAddresses() {
+      var user = await this.getCurrentUser();
+      if (user && user.defaultShippingAddress) {
+        return [{ id: 'default', address: user.defaultShippingAddress, isDefault: true }];
+      }
+      return [];
+    }
+
+    /**
+     * QA6 — save the default shipping address (PATCH /api/me
+     * { defaultShippingAddress }). Returns the raw result.
+     */
+    async setDefaultShippingAddress(address) {
+      return this._fetch('/api/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ defaultShippingAddress: address })
+      });
+    }
+
+    /**
+     * QA6 — update the signed-in profile (PATCH /api/me). Pass only
+     * the fields to change (fullName, phone, defaultShippingAddress).
+     */
+    async updateProfile(profile = {}) {
+      return this._fetch('/api/me', {
+        method: 'PATCH',
+        body: JSON.stringify(profile)
+      });
+    }
+
+    /**
+     * QA6 — change the signed-in user's password (POST
+     * /api/auth/change-password { currentPassword, newPassword }).
+     * The current session survives; every other session is revoked
+     * by the server.
+     */
+    async changePassword(currentPassword, newPassword) {
+      return this._fetch('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+    }
+
+    /**
+     * QA6 — request a signed-out password reset. NO backend endpoint
+     * for this exists in CONTRACTS.md (verified: the backend has only
+     * the signed-in POST /api/auth/change-password), so this method
+     * deliberately makes NO network call and returns NOT_IN_CONTRACT.
+     * Callers must keep the honest F05 copy ("no reset email is sent")
+     * until Codex publishes a forgot-password endpoint. This method
+     * exists so the recovery flow has a seam to call — it never
+     * pretends a reset email was sent.
+     */
+    async requestPasswordReset(email) {
+      void email;
+      return {
+        ok: false,
+        status: 0,
+        error: 'NOT_IN_CONTRACT',
+        message: 'Password reset by email is not available yet — the backend has no reset endpoint. Use change-password while signed in, or ask the clinic to reset it.'
+      };
     }
 
     // ==========================================
@@ -234,9 +470,17 @@
     }
 
     /**
-     * Generate authoritative checkout quote
+     * Generate authoritative checkout quote (CONTRACTS.md:
+     * POST /api/checkout/quote, customer session). Supply an owned
+     * `cartId` or `items: [{ sku, variant, qty, lensConfig }]`, plus an
+     * optional `promotionCode`. Response `quote` includes id, subtotal
+     * (after discount), discountAmount, deliveryFee, vat, total,
+     * currency and epoch-ms expiresAt (15-minute TTL). Guarded: no
+     * quote while offline (QA1) — the guard is called first.
      */
     async getCheckoutQuote(params = {}) {
+      const refused = this._guarded('checkout');
+      if (refused) return refused;
       return this._fetch('/api/checkout/quote', {
         method: 'POST',
         body: JSON.stringify(params)
@@ -244,18 +488,33 @@
     }
 
     /**
-     * Create order from checkout quote
+     * Create order from checkout quote (CONTRACTS.md: POST /api/orders,
+     * customer session). Use `quoteId` + `deliveryAddress` and an
+     * `Idempotency-Key` header. The quote is consumed once in the order
+     * transaction; a 409 QUOTE_EXPIRED / QUOTE_UNAVAILABLE /
+     * PROMOTION_UNAVAILABLE means refresh the quote (see
+     * EyeKartApiAdapter.isQuoteConflict). Retry the same body with the
+     * same key after a transport error — the used key is returned on
+     * `res.idempotencyKey` so the caller can reuse it. When the caller
+     * supplies no key, one is generated (crypto.randomUUID when
+     * available). The key travels as a header only, never in the body.
+     * Guarded: no order while offline (QA1).
      */
     async createOrder(orderData = {}) {
-      const headers = {};
-      if (orderData.idempotencyKey) {
-        headers['Idempotency-Key'] = orderData.idempotencyKey;
+      const refused = this._guarded('checkout');
+      if (refused) return refused;
+      var key = orderData.idempotencyKey || newIdempotencyKey();
+      var body = {};
+      for (var k in orderData) {
+        if (k !== 'idempotencyKey' && Object.prototype.hasOwnProperty.call(orderData, k)) body[k] = orderData[k];
       }
-      return this._fetch('/api/orders', {
+      var res = await this._fetch('/api/orders', {
         method: 'POST',
-        headers,
-        body: JSON.stringify(orderData)
+        headers: { 'Idempotency-Key': key },
+        body: JSON.stringify(body)
       });
+      res.idempotencyKey = key;
+      return res;
     }
 
     /**
@@ -285,9 +544,16 @@
     }
 
     /**
-     * Initiate simulated demo STK push
+     * Initiate simulated demo STK push (CONTRACTS.md:
+     * POST /api/payments/demo/initiate, order owner, demo mode only).
+     * Initiate with `orderId`. The simulator succeeds only via the
+     * backend endpoint and does not transmit a real prompt — the
+     * checkout UI shows an explicit "Simulate payment" action, with
+     * no M-PESA PIN entry. Guarded: no payment while offline (QA1).
      */
     async initiateDemoPayment(params = {}) {
+      const refused = this._guarded('checkout');
+      if (refused) return refused;
       const headers = {};
       if (params.idempotencyKey) {
         headers['Idempotency-Key'] = params.idempotencyKey;
@@ -295,6 +561,24 @@
       return this._fetch('/api/payments/demo/initiate', {
         method: 'POST',
         headers,
+        body: JSON.stringify(params)
+      });
+    }
+
+    /**
+     * QA6 — confirm a simulated demo payment (CONTRACTS.md:
+     * POST /api/payments/demo/confirm, order owner, demo mode only).
+     * Confirm with `attemptId` (or `checkoutRequestId`) and an optional
+     * `outcome` ('SUCCESS' by default on the server; pass 'FAILED'
+     * with `failureReason` to simulate a failed confirmation). Returns
+     * { success, status, receiptNumber, alreadyProcessed, attempt }.
+     * Guarded: no payment while offline (QA1).
+     */
+    async confirmDemoPayment(params = {}) {
+      const refused = this._guarded('checkout');
+      if (refused) return refused;
+      return this._fetch('/api/payments/demo/confirm', {
+        method: 'POST',
         body: JSON.stringify(params)
       });
     }
@@ -450,9 +734,15 @@
     }
 
     /**
-     * Book appointment
+     * Book appointment (CONTRACTS.md: POST /api/appointments).
+     * Guarded FIRST by the QA2 appointment guard
+     * (window.EyeKartAppointmentGuard): no booking while offline — the
+     * guard refuses before any availability result is treated as a
+     * booking and before anything is POSTed.
      */
     async bookAppointment(bookingData = {}) {
+      const refused = this._guarded('appointment');
+      if (refused) return refused;
       return this._fetch('/api/appointments', {
         method: 'POST',
         body: JSON.stringify(bookingData)
@@ -566,6 +856,16 @@
     }
   }
 
+  // QA6: Idempotency-Key generator (CONTRACTS.md: retry the same body
+  // with the same key after a transport error). crypto.randomUUID when
+  // available, otherwise a timestamp + random hex fallback.
+  function newIdempotencyKey() {
+    try {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    } catch (e) { /* fall through to the fallback below */ }
+    return 'ek-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  }
+
   EyeKartApiAdapter.resolveDefaultApiBase = resolveDefaultApiBase;
 
   // Export globally as default instance
@@ -579,6 +879,20 @@
   // Attach to EyeKartStore if store is initialized
   if (global.EyeKartStore) {
     global.EyeKartStore.apiAdapter = global.EyeKartApiAdapter;
+  }
+
+  // QA6: load the backend consumers (mode indicator, site content,
+  // reviews, backend checkout) after the adapter. Same dynamic-load
+  // pattern the store uses for this file: no static script tag, so
+  // the QA3 offline precache list is untouched, and the SW
+  // runtime-caches the file under /assets/ after the first online
+  // fetch. The consumers are online-only features and degrade to an
+  // honest "backend unavailable" state when the fetch fails.
+  if (typeof document !== 'undefined' && !document.querySelector('script[src*="eyekart-backend"]')) {
+    var backendScript = document.createElement('script');
+    backendScript.src = '/assets/js/eyekart-backend.js';
+    backendScript.async = true;
+    document.head.appendChild(backendScript);
   }
 
   // Node.js CommonJS compatibility for test suites
