@@ -88,12 +88,13 @@
 </div>
 </div>
 </div>
+<p class="my-4 rounded bg-surface-container-low p-3" id="lens-frame-status" role="status">Checking frame stock and current prices…</p>
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-24">
 <div class="lg:col-span-5 flex flex-col gap-6 sticky top-36">
 <div class="bg-optical-white rounded-xl shadow-md p-6 relative overflow-hidden">
 <div class="absolute top-4 left-4 z-10 flex flex-col gap-1">
-<span class="px-2.5 py-1 bg-surface-cream text-primary font-label-sm text-label-sm rounded uppercase tracking-wider font-bold">The Mara Round 01</span>
-<span class="font-body-sm text-body-sm text-outline">Matte Obsidian / 24K Titanium Core</span>
+<span class="px-2.5 py-1 bg-surface-cream text-primary font-label-sm text-label-sm rounded uppercase tracking-wider font-bold" data-lens-frame-name>Loading frame…</span>
+<span class="font-body-sm text-body-sm text-outline" data-lens-frame-variant></span>
 </div>
 <div class="absolute top-4 right-4 z-10 flex items-center gap-1.5 bg-graphite/80 backdrop-blur-md px-2.5 py-1 rounded-full text-on-primary font-label-sm text-xs">
 <span class="w-2 h-2 rounded-full bg-cyan-accent animate-ping"></span>
@@ -211,20 +212,20 @@
 <span class="w-6 h-6 rounded-full bg-graphite text-on-primary text-xs font-data-metric flex items-center justify-center">1</span>
 <h2 class="font-headline-md text-headline-md text-primary font-bold">Selected Silhouette Confirmation</h2>
 </div>
-<span class="px-2.5 py-1 bg-surface-container text-secondary font-label-sm text-xs font-bold rounded">In Stock • Nairobi Hub</span>
+<span class="px-2.5 py-1 bg-surface-container text-secondary font-label-sm text-xs font-bold rounded" data-lens-frame-availability></span>
 </div>
 <div class="flex items-center justify-between p-4 bg-surface-container-low rounded-lg">
 <div class="flex items-center gap-4">
-<img class="w-20 h-14 object-contain rounded bg-optical-white p-1" data-alt="Studio product photograph of luxury round eyeglasses with slim matte black acetate frame and gold titanium temple accents resting on a textured linen surface with sharp optical reflections." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA-A0OcWm8xlymlKUCT23aQXEP4DAhdj-tCzUnpvpcXnP3Oa8RZ3qEBqwhnZSY5iaEJx6jzkSaZQrFzqnzE0eHgA772MU5EGZGXo1uIZOs8NmIalomOQ6ZGOgiRGoxoxbXjtn-x3Lr-nziSCUAy1B2t4ZykLROHfxRkof5eDkGWpZJK1vHsNfIIG_JwE0_B24cT6Ew9S3ds39WOiKiZdDpPDpj5NZUtH2vHubb--RxqzDPuruM-SoiGIA"/>
+<img class="w-20 h-14 object-contain rounded bg-optical-white p-1" data-lens-frame-photo hidden alt=""/>
 <div class="flex flex-col">
-<span class="font-title-md text-title-md text-primary font-bold">The Mara Round 01</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant">Japanese Acetate • 24K Gold Electroplate Rivets</span>
-<span class="font-label-sm text-xs text-secondary">Frame SKU: EK-24-MARA-BLK</span>
+<span class="font-title-md text-title-md text-primary font-bold" data-lens-frame-name>Loading frame…</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant" data-lens-frame-variant></span>
+<span class="font-label-sm text-xs text-secondary" data-lens-frame-sku></span>
 </div>
 </div>
 <div class="text-right">
 <span class="font-label-sm text-[10px] text-outline uppercase block">Base Frame</span>
-<span class="font-data-metric text-data-metric text-primary font-bold">KSh 14,800</span>
+<span class="font-data-metric text-data-metric text-primary font-bold" data-lens-frame-price>Unavailable</span>
 </div>
 </div>
 </div>
@@ -325,11 +326,6 @@
 <span class="material-symbols-outlined text-[20px] text-outline">folder_shared</span>
 <span class="font-label-md text-label-md text-primary font-bold">Saved Clinic Rx</span>
 <span class="font-body-sm text-[11px] text-outline">EyeKart Portal</span>
-</button>
-<button class="prescription-tab p-3 rounded-lg text-left bg-surface-container-lowest hover:bg-surface-container-low transition-all flex flex-col gap-1" data-method="whatsapp" type="button">
-<span class="material-symbols-outlined text-[20px] text-outline">chat</span>
-<span class="font-label-md text-label-md text-primary font-bold">Send Later</span>
-<span class="font-body-sm text-[11px] text-outline">WhatsApp / Email</span>
 </button>
 </div>
 <div class="space-y-3 pt-2 hidden" id="rx-upload-panel">
@@ -615,22 +611,21 @@
 <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
 <div class="flex items-center gap-4 w-full sm:w-auto">
 <div class="hidden md:flex items-center gap-3 pr-4 border-r border-border-hairline">
-<img class="w-12 h-10 object-contain rounded bg-surface-container-low p-1" data-alt="Minimalist overhead angle showing acetate eyeglasses resting next to a micro-fibre pouch on a wooden optometrist table." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAqBDCZmb2WhbVFR76IxKwC19n2Cd53zwjPNp3WztbhWKQ-MmhQ5TbwqNDmFvxxZKTUh-oDa3OXewDZ5SB0nT_sxW49W9qgc9F0-J312CpO-plWhZRg1HG4qsHR5lpgv7SdeP0E9VP-EMY4vBh-lvibaqcG8_9IJn2G0dYjUvInsGci6i_YcFiDljQYyo2y2NuE71zZj09_PvthC-q8i_qn2SGu7--TjyOuwKjbqk5nFJXACmuXlHqQkA"/>
+<img class="w-12 h-10 object-contain rounded bg-surface-container-low p-1" data-lens-frame-photo hidden alt=""/>
 <div class="flex flex-col">
-<span class="font-label-md text-label-md text-primary font-bold">The Mara Round 01</span>
+<span class="font-label-md text-label-md text-primary font-bold" data-lens-frame-name>Loading frame…</span>
 <span class="font-body-sm text-xs text-on-surface-variant">Single Vision • 1.67 Ultra-Thin</span>
 </div>
 </div>
 <div class="flex flex-col">
 <div class="flex items-center gap-2 font-body-sm text-xs text-on-surface-variant">
-<span>Frame: <strong class="text-primary font-bold">KSh 14,800</strong></span>
+<span>Frame: <strong class="text-primary font-bold" data-lens-frame-price>Unavailable</strong></span>
 <span>+</span>
-<span>1.67 BlueShield: <strong class="text-primary font-bold">KSh 8,200</strong></span>
+<span>Lenses: <strong class="text-primary font-bold" data-lens-addon-price>Unavailable</strong></span>
 </div>
 <div class="flex items-baseline gap-2">
 <span class="font-label-sm text-xs text-outline uppercase tracking-wider">Total Investment:</span>
-<span class="font-data-metric text-headline-sm text-primary font-bold tracking-tight">KSh 23,000</span>
-<span class="font-label-sm text-[10px] text-mpesa-green font-bold uppercase">M-PESA Express Eligible</span>
+<span class="font-data-metric text-headline-sm text-primary font-bold tracking-tight" data-lens-total-price>Unavailable</span>
 </div>
 </div>
 </div>
@@ -639,10 +634,10 @@
 <span class="material-symbols-outlined text-[18px]">bookmark_border</span>
 <span>Save Configuration</span>
 </button>
-<a class="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-8 py-3 bg-graphite hover:bg-primary text-on-primary font-label-lg text-label-lg font-bold rounded shadow-md hover:shadow-lg transition-all" data-path="cart" href="#">
+<button class="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-8 py-3 disabled:opacity-60 bg-graphite hover:bg-primary text-on-primary font-label-lg text-label-lg font-bold rounded shadow-md hover:shadow-lg transition-all" id="lens-checkout" type="button" disabled>
 <span>Continue to Review &amp; Checkout</span>
 <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
-</a>
+</button>
 </div>
 </div>
 </div>

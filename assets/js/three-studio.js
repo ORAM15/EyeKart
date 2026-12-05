@@ -42,7 +42,7 @@
       const store = global.EyeKartStore;
       const sku = (params.get('sku') ?? store?.getSelectedSku() ?? 'EK-902').trim().toUpperCase();
       const requestedVariant = params.get('variant')?.trim() || store?.getActiveVariant();
-      const { frame, status } = await this._getFrame(sku);
+      const { frame, status } = await global.CatalogService.getExactBySku(sku);
       if (!frame) {
         const missing = status === 'missing';
         document.getElementById('product-studio-state-title').textContent = missing ? 'Frame unavailable' : 'Frame details unavailable';
@@ -85,26 +85,6 @@
         }
       } catch (error) {
         console.warn('[EyeKart 3D Studio] WebGL initialization failed; showing the frame photo.', error);
-      }
-    }
-
-    async _getFrame(sku) {
-      if (!/^[A-Z0-9_-]{1,64}$/.test(sku)) return { status: 'missing' };
-      const preview = global.CatalogService?.getAll().find(frame => frame.sku === sku);
-      try {
-        const response = await fetch('/api/products/' + encodeURIComponent(sku), {
-          credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(4500)
-        });
-        if (response.status === 404) return { status: 'missing' };
-        if (!response.ok) throw new Error('Frame lookup unavailable');
-        const { data } = await response.json();
-        if (data?.sku !== sku || !Number.isFinite(data.price)) throw new Error('Invalid frame response');
-        const variants = (data.variants || []).map(variant => ({
-          ...variant, price: (Math.round(data.price * 100) + Math.round(Number(variant.priceDelta || 0) * 100)) / 100
-        }));
-        return { status: 'verified', frame: { ...data, variants } };
-      } catch {
-        return preview ? { status: 'preview', frame: preview } : { status: 'unreachable' };
       }
     }
 

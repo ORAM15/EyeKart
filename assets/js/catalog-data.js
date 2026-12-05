@@ -538,6 +538,25 @@
       const cleanSku = sku.toUpperCase().trim();
       return EyeKartCatalog.find(f => f.sku === cleanSku || cleanSku.startsWith(f.sku)) || EyeKartCatalog[0];
     },
+    async getExactBySku(sku) {
+      if (!/^[A-Z0-9_-]{1,64}$/.test(sku)) return { status: 'missing' };
+      const preview = EyeKartCatalog.find(frame => frame.sku === sku);
+      try {
+        const response = await global.fetch('/api/products/' + encodeURIComponent(sku), {
+          credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal.timeout(4500)
+        });
+        if (response.status === 404) return { status: 'missing' };
+        if (!response.ok) throw new Error('Frame lookup unavailable');
+        const { data } = await response.json();
+        if (data?.sku !== sku || !Number.isFinite(data.price)) throw new Error('Invalid frame response');
+        const variants = (data.variants || []).map(variant => ({
+          ...variant, price: (Math.round(data.price * 100) + Math.round(Number(variant.priceDelta || 0) * 100)) / 100
+        }));
+        return { status: 'verified', frame: { ...data, variants } };
+      } catch {
+        return preview ? { status: 'preview', frame: preview } : { status: 'unreachable' };
+      }
+    },
     search: function (query) {
       if (!query || typeof query !== 'string') return EyeKartCatalog;
       const q = query.toLowerCase().trim();

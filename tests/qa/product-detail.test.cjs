@@ -86,3 +86,53 @@ test('QA-07 unreachable exact endpoint serves only a clearly marked matching pre
   assert.equal(await page.locator('#product-add-frame').isDisabled(), true);
   assert.equal(await page.evaluate(() => window.EyeKartStore.getCartCount()), 0);
 }));
+
+const lensPage = '/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_precision_lens_configurator/code.html';
+
+test('QA-07 lens configurator keeps an exact SKU and variant price through the bag', () => withPage(async (page, context) => {
+  const sku = 'EK-902';
+  const listed = new URL('/api/products?limit=1', base);
+  const { data: frame } = await (await fetch(new URL('/api/products/' + sku, base))).json();
+  const variant = frame.variants[1];
+  const login = await context.request.post(new URL('/api/auth/login', base).href, {
+    data: { email: 'dev-admin@eyekart.test', password: process.env.QA_ADMIN_PASSWORD || 'EyeKartDevAdmin2026!' }
+  });
+  assert.equal(login.status(), 200);
+  const changeDelta = priceDelta => context.request.put(new URL(`/api/admin/products/${sku}/variants/${variant.skuSuffix}`, base).href, {
+    headers: { origin: base.origin },
+    data: { name: variant.name, colorHex: variant.colorHex, priceDelta, active: true }
+  });
+  const changed = 432.25;
+  assert.equal((await changeDelta(changed)).status(), 200);
+  try {
+    await page.route(new URL('/api/products', base).href, route => route.continue({ url: listed.href }));
+    const product = page.waitForResponse(response => new URL(response.url()).pathname === '/api/products/' + sku);
+    const url = new URL(lensPage, base);
+    url.search = new URLSearchParams({ sku, variant: variant.name });
+    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+    assert.equal((await product).status(), 200);
+    await page.getByText(`SKU: ${sku}`, { exact: true }).waitFor();
+    const expected = frame.price + changed;
+    assert.equal(await page.locator('[data-lens-frame-price]').first().innerText(), `KSh ${expected.toLocaleString('en-KE')}`);
+    assert.equal(await page.locator('[data-lens-frame-variant]').first().innerText(), `${variant.name} · ${frame.material}`);
+    assert.equal(await page.locator('[data-method="whatsapp"]').count(), 0);
+    assert.equal(await page.locator('[data-method="manual"]').isVisible(), true);
+    assert.equal(await page.locator('[data-method="upload"]').isVisible(), true);
+    await page.locator('#lens-checkout').click();
+    await page.waitForURL(/eyekart_desktop_m_pesa_express_checkout/);
+    const item = await page.evaluate(() => window.EyeKartStore.getCart().items[0]);
+    assert.deepEqual({ sku: item.sku, variant: item.variant, price: item.framePrice }, { sku, variant: variant.name, price: expected });
+  } finally {
+    assert.equal((await changeDelta(variant.priceDelta)).status(), 200);
+  }
+}));
+
+test('QA-07 lens configurator cannot add an unknown frame', () => withPage(async page => {
+  const url = new URL(lensPage, base);
+  url.searchParams.set('sku', 'NONEXISTENT-OPTICAL-FRAME');
+  await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+  await page.getByText(/This frame is no longer in the catalog/).waitFor();
+  assert.equal(await page.locator('[data-lens-frame-price]').first().innerText(), 'Unavailable');
+  assert.equal(await page.locator('#lens-checkout').isDisabled(), true);
+  assert.equal(await page.evaluate(() => window.EyeKartStore.getCartCount()), 0);
+}));
