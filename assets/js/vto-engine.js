@@ -204,10 +204,23 @@
       if (this.faceLandmarker) return;
       if (!this.modelLoad) {
         this.trackingUnavailable = false;
-        this.modelLoad = this._loadMediaPipe().catch(error => {
+        let deadline;
+        let expired = false;
+        const timeout = new Promise((_, reject) => {
+          deadline = setTimeout(() => {
+            expired = true;
+            reject(new Error('Face tracking took too long to load.'));
+          }, 30000);
+        });
+        const load = this._loadMediaPipe().then(model => {
+          if (expired) model.close();
+          else this.faceLandmarker = model;
+        });
+        this.modelLoad = Promise.race([load, timeout]).catch(error => {
           this.trackingUnavailable = true;
           throw error;
         }).finally(() => {
+          clearTimeout(deadline);
           this.modelLoad = null;
           this._updateStatusUI();
         });
@@ -233,7 +246,7 @@
 
       // Attempt WebGL/GPU delegate; fallback to CPU if unavailable
       try {
-        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        return await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: '/assets/vendor/mediapipe/face_landmarker.task',
             delegate: 'GPU'
@@ -247,7 +260,7 @@
         });
       } catch (gpuErr) {
         console.info('[EyeKart VTO] WebGL GPU delegate unavailable for MediaPipe, using CPU delegate.');
-        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        return FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: '/assets/vendor/mediapipe/face_landmarker.task',
             delegate: 'CPU'
@@ -1267,6 +1280,8 @@
         link.remove();
       } catch (e) {
         console.warn('[EyeKart VTO] Snapshot download restricted by browser context:', e);
+        global.EyeKartStore?.showToast('Snapshot could not be downloaded. Try the live camera.', 'info');
+        return;
       }
 
       // 5. Toast Feedback
@@ -1279,7 +1294,7 @@
         }, 3200);
       }
       if (global.EyeKartStore) {
-        global.EyeKartStore.showToast(`AR Snapshot captured for ${this.activeSku}`, 'photo_camera');
+        global.EyeKartStore.showToast(`Snapshot download started for ${this.activeSku}`, 'photo_camera');
       }
     }
 
@@ -1390,8 +1405,7 @@
 
     /**
      * Run a real PD measurement on the PD calibration page. Called from
-     * the page's "Dual AI Iris Calibrator" tab and its "Start iris scan"
-     * button. Shows a live "measuring…" state, then writes the measured
+     * the page’s "Start iris scan" button. Shows a live "measuring…" state, then writes the measured
      * PD into the page and the store. On ANY failure — camera denied,
      * no camera, MediaPipe failed to load, or no clear view of both eyes
      * — it stops the camera, restores the portrait, and falls back to the

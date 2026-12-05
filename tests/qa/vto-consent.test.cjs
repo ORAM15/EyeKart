@@ -45,7 +45,10 @@ test('QA-15 VTO waits for consent and releases the stream after Stop', { timeout
     modelResponses.length = 0;
     await page.goto(new URL(root + 'eyekart_vto_calibration_pd_biometric_scanner/code.html', origin).href);
     await page.locator('#pdCameraFeed').waitFor({ state: 'attached' });
+    await page.locator('#modeBtnB').click();
     assert.equal(await page.evaluate(() => window.cameraRequests), 0);
     assert.equal(modelResponses.length, 0);
+    await page.locator('#pdStartScanBtn').click();
+    await page.waitForFunction(() => window.cameraRequests === 1);
   } finally { await browser.close(); }
 });

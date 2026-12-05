@@ -553,3 +553,13 @@ header a[aria-expanded="true"] + .ek-mega-panel {
 .dark header nav a[data-path]:focus-visible {
   color: #e8edf5;
 }
+
+/* Reserve the glyph box so switching from fallback text cannot shift layout. */
+span.material-symbols-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+}
