@@ -479,8 +479,6 @@
       const currentFinishLabel = document.getElementById('currentFinishLabel');
       const finishSwatches = document.querySelectorAll('.finish-swatch');
       const frameCards = document.querySelectorAll('.frame-selector-card');
-      const btnCaptureSnapshot = document.getElementById('btnCaptureSnapshot');
-      const snapshotSuccessToast = document.getElementById('snapshotSuccessToast');
       const vtoViewportStage = document.getElementById('vtoViewportStage');
       const toggleFullscreenVTO = document.getElementById('toggleFullscreenVTO');
 
@@ -570,16 +568,12 @@
         });
       });
 
-      // 8. Snapshot Trigger Toast
-      btnCaptureSnapshot.addEventListener('click', () => {
-        snapshotSuccessToast.classList.remove('translate-y-24', 'opacity-0');
-        snapshotSuccessToast.classList.add('translate-y-0', 'opacity-100');
-        setTimeout(() => {
-          snapshotSuccessToast.classList.remove('translate-y-0', 'opacity-100');
-          snapshotSuccessToast.classList.add('translate-y-24', 'opacity-0');
-        }, 3200);
-      });
-
+      // 8. Snapshot feedback is owned by the VTO engine (_captureSnapshot
+      // in assets/js/vto-engine.js), which shows the success toast only
+      // when the download actually succeeded — an inline handler here
+      // used to show it on every click, including failed downloads
+      // (QA9: a tainted canvas throws at toDataURL, so the old handler
+      // was a fake success). No inline snapshot binding remains.
       // 9. Fullscreen toggle
       toggleFullscreenVTO.addEventListener('click', () => {
         if (!document.fullscreenElement) {
