@@ -40,3 +40,100 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   F03 — Catalog (Wave 2): filter drawer, photo skeletons, editorial
+   elevation. All rules are catalog-scoped; no layout movement, no new
+   animation beyond a restrained shimmer (disabled under reduced motion).
+   !important is used only where a Tailwind Play CDN utility sets the same
+   property (the CDN injects after linked stylesheets — see the header
+   comment above).
+   ========================================================================== */
+
+/* --- Filter drawer (mobile only; below lg the sidebar is an overlay) --- */
+.ek-filter-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 13, 0.45);
+  z-index: 60;
+}
+@media (max-width: 1023.5px) {
+  #catalogFilterSidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(340px, 88vw);
+    z-index: 70;
+    overflow-y: auto;
+    border-radius: 0;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 280ms ease, visibility 280ms;
+    box-shadow: 0 24px 60px rgba(5, 7, 13, 0.28);
+  }
+  body.ek-filter-drawer-open {
+    overflow: hidden;
+  }
+  body.ek-filter-drawer-open #catalogFilterSidebar {
+    transform: translateX(0);
+    visibility: visible;
+  }
+}
+
+/* --- Card photo skeleton + error state (QA11: reserved space, no shift) --- */
+.ek-img-wrap {
+  position: relative;
+}
+.ek-img-wrap.ek-img-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(100deg, rgba(0, 0, 0, 0.04) 30%, rgba(0, 0, 0, 0.09) 50%, rgba(0, 0, 0, 0.04) 70%);
+  background-size: 200% 100%;
+  animation: ek-img-shimmer 1.4s ease infinite;
+}
+@keyframes ek-img-shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -80% 0; }
+}
+.ek-img-wrap.ek-img-error img {
+  visibility: hidden;
+}
+.ek-img-wrap.ek-img-error::after {
+  content: "Photo unavailable";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* --- Editorial elevation: ruled sidebar headings, hairline card price
+   rows, sub-header hairline (same ruled-heading language F02 used for
+   the mega-menus). No copy, price, phone or address changes. --- */
+#catalogFilterSidebar > div > span.block {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  padding-bottom: 6px;
+}
+.ek-catalog-page section.bg-surface-ivory {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+#catalogGrid [data-sku] .pt-3 {
+  border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #catalogFilterSidebar {
+    transition: none;
+  }
+  .ek-img-wrap.ek-img-loading::after {
+    animation: none;
+  }
+}

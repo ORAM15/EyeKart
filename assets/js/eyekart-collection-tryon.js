@@ -23,17 +23,30 @@
     return t.firstChild;
   }
 
-  /* ---------------- card enhancer: Try On + real-data-only discounts ---- */
+  /* ---------------- card enhancer: Try On + real-data-only discounts ----
+   * F03: every enhancement below is per-feature idempotent — the Try On
+   * button, the struck compare price, the % OFF ribbon and the +N count are
+   * now in the STATIC card markup, so this runs as a backstop for any card
+   * that is missing one of them (other pages with [data-sku] cards). It
+   * must never duplicate a static element or shift the layout (QA11). */
   function enhanceCards() {
     var svc = global.CatalogService;
     document.querySelectorAll('[data-sku]').forEach(function (card) {
-      if (card.querySelector('.ek-tryon-btn')) return;
       var sku = card.getAttribute('data-sku');
       var prod = svc && svc.getBySku ? svc.getBySku(sku) : null;
-      var btnRow = card.querySelector('.grid.grid-cols-2');
-      var btn = el('<a class="ek-tryon-btn w-full mt-2 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded text-center transition-colors block" href="' + VTO_PATH + '?sku=' + encodeURIComponent(sku) + '">Try On</a>');
-      if (btnRow && btnRow.parentNode) btnRow.parentNode.insertBefore(btn, btnRow.nextSibling);
-      else card.appendChild(btn);
+      // Try-on eligibility (F03): a frame is try-on eligible when the
+      // catalog carries usable try-on geometry for it. The live VTO draws
+      // procedurally from shape + lens/bridge dimensions (see vto-engine
+      // _drawEyewear) — no overlay PNG or GLB is read. Ineligible frames
+      // get no Try On button here either (bootstrapCatalog hides the
+      // static one too).
+      var eligible = !!prod && !!prod.shape && !!prod.lensWidth && !!prod.lensHeight && !!prod.bridge;
+      if (eligible && !card.querySelector('.ek-tryon-btn')) {
+        var btnRow = card.querySelector('.grid.grid-cols-2');
+        var btn = el('<a class="ek-tryon-btn w-full mt-2 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded text-center transition-colors block" href="' + VTO_PATH + '?sku=' + encodeURIComponent(sku) + '">Try On</a>');
+        if (btnRow && btnRow.parentNode) btnRow.parentNode.insertBefore(btn, btnRow.nextSibling);
+        else card.appendChild(btn);
+      }
       // Lenskart pattern: swatches with a "+N" count for extra colours.
       // The count is the real catalog variant count minus the dots the
       // static card already shows — never a made-up number.
@@ -72,11 +85,13 @@
           }
         }
         var imgWrap = card.querySelector('.relative');
-        if (imgWrap) {
+        // F03: the ribbon is static in the catalog markup now — only inject
+        // when this card has none yet (other pages, or a card added later).
+        if (imgWrap && !card.querySelector('.ek-discount-ribbon')) {
           // Stack the ribbon inside the existing top-left badge column so
           // it sits below the other badges instead of hiding behind them
           // (it was an absolutely-positioned sibling at the same spot).
-          var ribbon = el('<span class="bg-red-600 text-white font-label-sm text-label-sm font-bold px-2 py-0.5 rounded">' + pct + '% OFF</span>');
+          var ribbon = el('<span class="ek-discount-ribbon bg-red-600 text-white font-label-sm text-label-sm font-bold px-2 py-0.5 rounded">' + pct + '% OFF</span>');
           var badgeCol = imgWrap.querySelector('.absolute.top-3.left-3');
           if (badgeCol) {
             badgeCol.appendChild(ribbon);
@@ -91,10 +106,31 @@
 
   /* ---------------- collection photo try-on ---------------- */
   var landmarkerReady = null;
+  var vtoScriptReady = null;
+  // F03 / QA12: the catalog page no longer loads vto-engine.js up front.
+  // Load it on demand the first time the shopper actually opens the photo
+  // try-on — the engine constructor is inert (field init only), and the
+  // MediaPipe bundle still only loads inside _initMediaPipe(). Resolves
+  // once the script has executed (global.EyeKartVTO defined).
+  function ensureVtoEngine() {
+    if (global.EyeKartVTO) return Promise.resolve(global.EyeKartVTO);
+    if (vtoScriptReady) return vtoScriptReady;
+    vtoScriptReady = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = '/assets/js/vto-engine.js';
+      script.onload = function () {
+        if (global.EyeKartVTO) resolve(global.EyeKartVTO);
+        else reject(new Error('VTO engine did not initialise'));
+      };
+      script.onerror = function () { reject(new Error('Failed to load the try-on engine')); };
+      document.head.appendChild(script);
+    });
+    return vtoScriptReady;
+  }
   function ensureLandmarker() {
     if (landmarkerReady) return landmarkerReady;
     landmarkerReady = (async function () {
-      var vto = global.EyeKartVTO;
+      var vto = await ensureVtoEngine();
       if (!vto || typeof vto._initMediaPipe !== 'function') throw new Error('VTO engine unavailable');
       await vto._initMediaPipe();
       var waited = 0;
@@ -239,7 +275,18 @@
   }
 
   function injectBanner() {
-    if (document.getElementById('ek-collection-tryon-banner')) return;
+    // F03: the banner is static in the catalog markup now (runtime
+    // injection shifted the whole page down after paint — QA11). When it
+    // already exists, only bind the open button; never inject a second one.
+    var existing = document.getElementById('ek-collection-tryon-banner');
+    if (existing) {
+      var openBtn = existing.querySelector('#ek-ct-open');
+      if (openBtn && !openBtn.__ek_ct_bound) {
+        openBtn.__ek_ct_bound = true;
+        openBtn.addEventListener('click', openModal);
+      }
+      return;
+    }
     var main = document.querySelector('main') || document.body;
     var banner = el(
       '<section id="ek-collection-tryon-banner" style="max-width:80rem;margin:0 auto;padding:16px;">' +
@@ -259,4 +306,8 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  // F03: test hook — the lazy VTO-engine loader (QA12). Nothing else
+  // reads this; the modal flow uses ensureLandmarker() internally.
+  global.EyeKartCollectionTryon = { ensureVtoEngine: ensureVtoEngine };
 })(typeof window !== 'undefined' ? window : this);

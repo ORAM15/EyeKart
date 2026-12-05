@@ -268,18 +268,10 @@
   var PAGE_SIZE = 6;
   var currentPage = 1;
 
-  function applyPage() {
-    var cards = catalogCards();
-    if (!cards.length) return;
-    var pool = cards.filter(function (c) { return c.style.display !== 'none' || c.dataset.ekPaged === '1'; });
-    var totalPages = Math.max(1, Math.ceil(pool.length / PAGE_SIZE));
-    if (currentPage > totalPages) currentPage = totalPages;
-    if (currentPage < 1) currentPage = 1;
-    pool.forEach(function (c, i) {
-      var show = i >= (currentPage - 1) * PAGE_SIZE && i < currentPage * PAGE_SIZE;
-      c.style.display = show ? '' : 'none';
-      if (show) delete c.dataset.ekPaged; else c.dataset.ekPaged = '1';
-    });
+  // Page-button + prev-chevron state for a given total page count.
+  // Shared by applyPage() (which slices) and resetPageState() (which does
+  // not slice — see below).
+  function updatePageControls(totalPages) {
     $$('[data-ek-action="page"]').forEach(function (b) {
       var v = b.getAttribute('data-ek-page');
       var num = parseInt(v, 10);
@@ -295,6 +287,50 @@
     $$('[data-ek-action="page"][data-ek-page="prev"]').forEach(function (b) {
       b.disabled = currentPage <= 1;
     });
+  }
+
+  // F03: reset pagination STATE without slicing the grid. A filter change
+  // shows the full filtered set (that is the behaviour the F02 suite
+  // verifies: closing a chip or RESET restores all 13 frames); pagination
+  // slices only when the shopper explicitly clicks a page button. Resetting
+  // here also clears the stale ekPaged flags: without this, applyPage()'s
+  // pool (display !== 'none' OR ekPaged) could resurrect a card the new
+  // filter hides, because the flag survived the filter change.
+  function resetPageState() {
+    var cards = catalogCards();
+    if (!cards.length) return;
+    currentPage = 1;
+    cards.forEach(function (c) { delete c.dataset.ekPaged; });
+    var shown = cards.filter(function (c) { return c.style.display !== 'none'; }).length;
+    updatePageControls(Math.max(1, Math.ceil(shown / PAGE_SIZE)));
+  }
+
+  // F03: the runtime's catalog filter owns the filter state; the actions
+  // layer owns pagination. This bridge is the only coupling between them.
+  global.EyeKartCatalogPagination = {
+    resetPageState: resetPageState,
+    getPage: function () { return currentPage; },
+    setPage: function (n) {
+      n = parseInt(n, 10);
+      if (isNaN(n) || n < 1) return;
+      currentPage = n;
+      applyPage();
+    }
+  };
+
+  function applyPage() {
+    var cards = catalogCards();
+    if (!cards.length) return;
+    var pool = cards.filter(function (c) { return c.style.display !== 'none' || c.dataset.ekPaged === '1'; });
+    var totalPages = Math.max(1, Math.ceil(pool.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+    pool.forEach(function (c, i) {
+      var show = i >= (currentPage - 1) * PAGE_SIZE && i < currentPage * PAGE_SIZE;
+      c.style.display = show ? '' : 'none';
+      if (show) delete c.dataset.ekPaged; else c.dataset.ekPaged = '1';
+    });
+    updatePageControls(totalPages);
     // Showing line: the paged range of the filtered list (e.g. page 1 of
     // 13 frames shows "Showing 1 – 6 of 13"). The runtime's
     // applyCatalogFilters sets the same line to the filtered total when
@@ -776,6 +812,7 @@
           if (bridge2) { bridge2.setWidth('all'); done = true; }
           $$('[data-ek-action="width-pill"]').forEach(function (b) { b.classList.remove('bg-primary', 'text-on-primary'); });
         }
+        else if (chip.indexOf('full rim') !== -1) { done = uncheckByKeyword('full rim'); }
         else if (chip.indexOf('round') !== -1 || chip.indexOf('square') !== -1 || chip.indexOf('aviator') !== -1 || chip.indexOf('cat eye') !== -1 || chip.indexOf('browline') !== -1 || chip.indexOf('rectangle') !== -1 || chip.indexOf('rimless') !== -1 || chip.indexOf('semi-rimless') !== -1 || chip.indexOf('octagonal') !== -1 || chip.indexOf('geometric') !== -1) {
           if (bridge2) { bridge2.setShape([]); done = true; }
         }
@@ -827,6 +864,9 @@
       case 'apply-filters': {
         var visible = catalogCards().filter(function (c) { return c.style.display !== 'none'; }).length;
         var grid = catalogGrid();
+        // F03: on a phone the filters live in the drawer — applying closes
+        // it so the shopper sees the results.
+        if (global.EyeKartCatalogDrawer) global.EyeKartCatalogDrawer.close();
         if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
         toast('Filters applied — ' + visible + ' frame' + (visible === 1 ? '' : 's') + ' shown.', 'filter_alt');
         break;
@@ -882,6 +922,10 @@
         } else {
           currentPage = target;
           applyPage();
+          // F03: the URL gains ?page=N so the page is shareable and
+          // back/forward works (best-effort: the bridge is absent when
+          // the runtime has not bootstrapped yet).
+          if (global.EyeKartCatalog && typeof global.EyeKartCatalog.syncUrl === 'function') global.EyeKartCatalog.syncUrl();
           var gridEl2 = catalogGrid();
           if (gridEl2) gridEl2.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
@@ -1480,11 +1524,12 @@
 
   // Filter changes reset pagination to page 1 (runtime filters run first:
   // they are bound on the controls themselves, this listener is on document).
+  // F03: reset STATE only — do not slice. A filter change shows the full
+  // filtered set; pagination slices only on an explicit page-button click
+  // (that is the behaviour the F02 suite verifies).
   function resetPage() {
     if (!catalogCards().length) return;
-    currentPage = 1;
-    catalogCards().forEach(function (c) { delete c.dataset.ekPaged; });
-    applyPage();
+    resetPageState();
   }
   doc.addEventListener('change', function (e) {
     if (e.target && (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'range')) resetPage();
@@ -1496,7 +1541,10 @@
   // Init: wishlist icon sync, saved clinic label, catalog view restore.
   // Page 1 at first paint: the prev chevron starts disabled. applyPage()
   // owns this state afterwards, but it must NOT run on load — it would
-  // hide cards 7–12 and change the initial view.
+  // hide cards 7–12 and change the initial view. The one exception is an
+  // explicit ?page=N deep link (F03 URL sync): the runtime applies it at
+  // the end of its catalog bootstrap, after the first filter pass, so
+  // there is nothing to apply here.
   $$('[data-ek-action="page"][data-ek-page="prev"]').forEach(function (b) { b.disabled = true; });
   $$('[data-ek-action="wishlist"]').forEach(syncHeart);
   var clinic = savedClinic();

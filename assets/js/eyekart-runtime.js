@@ -198,47 +198,185 @@
       shapes: [],
       width: 'all',
       bridge: 0,
-      priceMax: 38000
+      priceMax: 38000,
+      progressive: false
     };
 
-    // 1. Read URL query parameters (?q=..., ?cat=..., ?material=..., ?coll=...)
-    if (typeof window !== 'undefined' && window.location && window.location.search) {
-      const params = new URLSearchParams(window.location.search);
-      const qParam = params.get('q');
-      const catParam = params.get('cat');
-      const matParam = params.get('material');
-      const collParam = params.get('coll');
-      // F02: the "Nairobi Edit" menu link (?coll=nairobi) filters to the
-      // frames whose collection name contains the value — "The Nairobi
-      // Precision Series" (EK-902, EK-804) and "Nairobi Tech" (EK-204).
-      // Unknown collection values match nothing, like an unknown category.
-      if (collParam) {
-        activeFilters.collections.push(collParam.toLowerCase());
-      }
+    // F03: the full-rim shape set — every shape except rimless /
+    // semi-rimless. Shared by the Full Rim checkbox, the chip renderer and
+    // the filter-count computation so all three agree.
+    const FULL_RIM_SHAPES = ['round', 'square', 'aviator', 'cat-eye', 'browline', 'rectangle', 'octagonal'];
 
-      if (qParam) {
-        activeFilters.query = qParam.trim();
-        const searchInputs = document.querySelectorAll('input[placeholder*="Search" i]');
-        searchInputs.forEach(inp => { inp.value = activeFilters.query; });
+    // 1. Read URL query parameters (?q=..., ?cat=..., ?material=..., ?coll=...).
+    // F03: extracted so back/forward (popstate) can re-read the URL the
+    // same way the first load does. Multi-value facets use repeated params
+    // (?cat=eyeglasses&cat=sunglasses); single values keep working (F02).
+    function readUrlFilters() {
+      const next = {
+        query: '', gender: 'all', categories: [], collections: [],
+        materials: [], shapes: [], width: 'all', bridge: 0,
+        priceMax: 38000, progressive: false
+      };
+      let page = null;
+      if (typeof window !== 'undefined' && window.location && window.location.search) {
+        const params = new URLSearchParams(window.location.search);
+        const qParam = params.get('q');
+        const catParam = params.getAll('cat');
+        const matParam = params.getAll('material');
+        const collParam = params.get('coll');
+        // F02: the "Nairobi Edit" menu link (?coll=nairobi) filters to the
+        // frames whose collection name contains the value — "The Nairobi
+        // Precision Series" (EK-902, EK-804) and "Nairobi Tech" (EK-204).
+        // Unknown collection values match nothing, like an unknown category.
+        if (collParam) {
+          next.collections.push(collParam.toLowerCase());
+        }
+
+        if (qParam) {
+          next.query = qParam.trim();
+          const searchInputs = document.querySelectorAll('input[placeholder*="Search" i]');
+          searchInputs.forEach(inp => { inp.value = next.query; });
+        }
+        catParam.forEach(c => { if (c) next.categories.push(c.toLowerCase()); });
+        matParam.forEach(m => { if (m) next.materials.push(m.toLowerCase()); });
+        const genderParam = params.get('gender');
+        if (genderParam && ['men', 'women', 'teens', 'unisex'].includes(genderParam.toLowerCase())) {
+          next.gender = genderParam.toLowerCase();
+        }
+        const widthParam = params.get('width');
+        if (widthParam && ['narrow', 'medium', 'wide'].includes(widthParam.toLowerCase())) {
+          next.width = widthParam.toLowerCase();
+        }
+        const shapeParams = params.getAll('shape');
+        const knownShapes = ['round', 'square', 'aviator', 'cat-eye', 'browline', 'rectangle', 'rimless', 'semi-rimless', 'octagonal'];
+        shapeParams.forEach(sp => {
+          if (sp && knownShapes.includes(sp.toLowerCase()) && !next.shapes.includes(sp.toLowerCase())) {
+            next.shapes.push(sp.toLowerCase());
+          }
+        });
+        if (params.get('progressive') === '1') next.progressive = true;
+        const bridgeParam = parseInt(params.get('bridge') || '', 10);
+        if (!isNaN(bridgeParam) && bridgeParam > 15 && bridgeParam <= 23) next.bridge = bridgeParam;
+        const priceParam = parseInt(params.get('priceMax') || '', 10);
+        if (!isNaN(priceParam) && priceParam >= 3500 && priceParam < 38000) next.priceMax = priceParam;
+        const pageParam = parseInt(params.get('page') || '', 10);
+        if (!isNaN(pageParam) && pageParam >= 1) page = pageParam;
       }
-      if (catParam) {
-        activeFilters.categories.push(catParam.toLowerCase());
+      return { filters: next, page };
+    }
+
+    // F03: write the live filter state back into the address bar so a
+    // filtered view is shareable and survives back/forward (the router
+    // re-reads these keys on load). replaceState, not pushState — typing
+    // in search must not fill the history with one entry per keystroke.
+    // Owned keys are rebuilt from state; any other query param is passed
+    // through untouched.
+    const URL_KEYS = ['q', 'cat', 'material', 'coll', 'gender', 'width', 'shape', 'progressive', 'page', 'bridge', 'priceMax'];
+    let suppressUrlSync = true; // set while the initial URL is being applied
+    function syncUrlFromFilters() {
+      if (suppressUrlSync) return;
+      if (typeof window === 'undefined' || !window.history || !window.history.replaceState) return;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        URL_KEYS.forEach(k => params.delete(k));
+        if (activeFilters.query) params.set('q', activeFilters.query);
+        activeFilters.categories.forEach(c => params.append('cat', c));
+        activeFilters.materials.forEach(m => params.append('material', m));
+        activeFilters.collections.forEach(c => params.append('coll', c));
+        if (activeFilters.gender && activeFilters.gender !== 'all') params.set('gender', activeFilters.gender);
+        if (activeFilters.width && activeFilters.width !== 'all') params.set('width', activeFilters.width);
+        activeFilters.shapes.forEach(s => params.append('shape', s));
+        if (activeFilters.progressive) params.set('progressive', '1');
+        if (activeFilters.bridge > 15) params.set('bridge', String(activeFilters.bridge));
+        if (activeFilters.priceMax < 38000) params.set('priceMax', String(activeFilters.priceMax));
+        const pg = (global.EyeKartCatalogPagination && global.EyeKartCatalogPagination.getPage) ?
+          global.EyeKartCatalogPagination.getPage() : 1;
+        if (pg > 1) params.set('page', String(pg));
+        const qs = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      } catch (e) { /* URL sync is best-effort; filters still apply. */ }
+    }
+
+    const initialUrl = readUrlFilters();
+    Object.assign(activeFilters, initialUrl.filters);
+    // F03: an explicit ?page=N deep link is recorded here and applied at
+    // the END of this bootstrap, after the first filter pass. Applying it
+    // here would be undone by that pass (it resets pagination to page 1),
+    // and a cross-script global handoff is unreliable: this bootstrap is
+    // deferred to DOMContentLoaded while the actions layer initialises
+    // synchronously, so the actions layer would read the handoff before
+    // it was ever written. The runtime owns the initial page; the actions
+    // layer owns slicing (setPage applies).
+    const initialPage = (initialUrl.page && initialUrl.page > 1) ? initialUrl.page : null;
+
+    // F03: filter drawer (mobile). Below lg the sidebar becomes a fixed
+    // overlay drawer; on lg+ it is the always-visible sticky sidebar and
+    // the trigger button is hidden by CSS (eyekart-editorial.css).
+    const drawerBtn = document.getElementById('catalogFilterDrawerBtn');
+    const drawerSidebar = document.getElementById('catalogFilterSidebar');
+    const drawerBackdrop = document.getElementById('catalogFilterBackdrop');
+    let drawerLastFocus = null;
+    function setFilterDrawer(open) {
+      if (!drawerSidebar || !drawerBtn) return;
+      document.body.classList.toggle('ek-filter-drawer-open', open);
+      drawerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (drawerBackdrop) drawerBackdrop.hidden = !open;
+      if (open) {
+        drawerLastFocus = document.activeElement;
+        const first = drawerSidebar.querySelector('button, input, select, a[href]');
+        if (first) {
+          // F03: the drawer slides in over 280ms and is visibility:hidden
+          // until the transition runs — focusing immediately is refused
+          // by the browser. Focus once the transition ends, with a
+          // timeout fallback (covers reduced-motion, where no
+          // transitionend fires).
+          let focused = false;
+          const doFocus = () => { if (!focused) { focused = true; first.focus(); } };
+          drawerSidebar.addEventListener('transitionend', doFocus, { once: true });
+          setTimeout(doFocus, 320);
+        }
+      } else if (drawerLastFocus && drawerLastFocus.focus) {
+        drawerLastFocus.focus();
       }
-      if (matParam) {
-        activeFilters.materials.push(matParam.toLowerCase());
-      }
-      const genderParam = params.get('gender');
-      if (genderParam && ['men', 'women', 'teens', 'unisex'].includes(genderParam.toLowerCase())) {
-        activeFilters.gender = genderParam.toLowerCase();
-      }
-      const widthParam = params.get('width');
-      if (widthParam && ['narrow', 'medium', 'wide'].includes(widthParam.toLowerCase())) {
-        activeFilters.width = widthParam.toLowerCase();
-      }
-      const shapeParam = params.get('shape');
-      if (shapeParam && ['round', 'square', 'aviator', 'cat-eye', 'browline', 'rectangle', 'rimless', 'semi-rimless', 'octagonal'].includes(shapeParam.toLowerCase())) {
-        activeFilters.shapes = [shapeParam.toLowerCase()];
-      }
+    }
+    if (drawerBtn && drawerSidebar) {
+      drawerBtn.addEventListener('click', () => setFilterDrawer(!document.body.classList.contains('ek-filter-drawer-open')));
+      const drawerCloseBtn = document.getElementById('catalogFilterDrawerClose');
+      if (drawerCloseBtn) drawerCloseBtn.addEventListener('click', () => setFilterDrawer(false));
+      if (drawerBackdrop) drawerBackdrop.addEventListener('click', () => setFilterDrawer(false));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.body.classList.contains('ek-filter-drawer-open')) setFilterDrawer(false);
+      });
+    }
+    global.EyeKartCatalogDrawer = {
+      open: () => setFilterDrawer(true),
+      close: () => setFilterDrawer(false),
+      isOpen: () => document.body.classList.contains('ek-filter-drawer-open')
+    };
+
+    // F03: error state — if catalog-data.js failed to load, filters,
+    // counts and stock cannot be trusted. The static cards still show,
+    // but the shopper gets an honest error + retry instead of silently
+    // dead filters.
+    function showCatalogError() {
+      if (!gridContainer || document.getElementById('catalog-error-state')) return;
+      const err = document.createElement('div');
+      err.id = 'catalog-error-state';
+      err.className = 'col-span-full py-10 flex flex-col items-center justify-center text-center p-8 bg-surface-cream/50 rounded-xl border border-outline-variant/30 space-y-3';
+      err.setAttribute('role', 'alert');
+      err.innerHTML = `
+        <span class="material-symbols-outlined text-[40px] text-outline">cloud_off</span>
+        <h3 class="font-headline-sm text-headline-sm text-primary font-semibold">Catalog data couldn't load</h3>
+        <p class="font-body-sm text-body-sm text-on-surface-variant max-w-md">Filters, counts and stock levels are unavailable right now. The frames below are still shown — check your connection and try again.</p>
+        <button type="button" id="btn-catalog-retry" class="mt-2 px-5 py-2 rounded bg-primary text-optical-white font-label-md text-label-md hover:bg-graphite transition-all shadow-sm">Retry</button>
+      `;
+      gridContainer.insertBefore(err, gridContainer.firstChild);
+      const retry = err.querySelector('#btn-catalog-retry');
+      if (retry) retry.addEventListener('click', () => window.location.reload());
+    }
+    if (!global.CatalogService || !global.CatalogService.getAll) {
+      showCatalogError();
+      return;
     }
 
     // 2. Search Input Binding on Page
@@ -304,9 +442,22 @@
 
       // Styles / Shapes
       activeFilters.shapes = [];
+      // F03: "Full Rim" is every shape except rimless / semi-rimless.
+      // Before F03 this box matched nothing in the derivation, so checking
+      // it changed nothing while its "(78)" count claimed 78 frames.
+      if (checkedLabels.some(l => l.includes('full rim'))) {
+        activeFilters.shapes.push(...FULL_RIM_SHAPES);
+      }
       if (checkedLabels.some(l => l.includes('semi-rimless'))) activeFilters.shapes.push('semi-rimless');
       if (checkedLabels.some(l => l.includes('rimless precision'))) activeFilters.shapes.push('rimless');
       if (checkedLabels.some(l => l.includes('cat-eye'))) activeFilters.shapes.push('cat-eye');
+      // Deduplicate: Full Rim + an individual shape box can push one shape twice.
+      activeFilters.shapes = [...new Set(activeFilters.shapes)];
+
+      // F03: "Progressive / Varifocal Ready" — frames whose
+      // lensCompatibility lists progressive (12 of 13; EK-204 is the
+      // exception). Before F03 this box also matched nothing.
+      activeFilters.progressive = checkedLabels.some(l => l.includes('progressive'));
     }
 
     // 6. Gender Filter Pills (Men's, Women's, Teens)
@@ -369,8 +520,24 @@
       setQuery: function (q) { activeFilters.query = q || ''; applyCatalogFilters(); },
       setBridge: function (b) { activeFilters.bridge = b || 0; applyCatalogFilters(); },
       setPriceMax: function (p) { activeFilters.priceMax = p || 38000; applyCatalogFilters(); },
+      // F03: write the live filter + page state back into the address bar
+      // (the actions layer calls this after a page-button click, so the
+      // URL gains ?page=N; replaceState, never pushState).
+      syncUrl: function () { syncUrlFromFilters(); },
+      setProgressive: function (on) { activeFilters.progressive = !!on; applyCatalogFilters(); },
+      // F03: try-on eligibility — a frame is eligible when the catalog
+      // carries usable try-on geometry for it (shape + lens/bridge
+      // dimensions; the live VTO draws procedurally from those — see
+      // vto-engine _drawEyewear — and reads no overlay PNG or GLB).
+      // Unknown SKUs are NOT eligible: CatalogService.getBySku falls back
+      // to EK-902, so existence is checked against the real list.
+      isTryOnEligible: function (sku) {
+        if (!global.CatalogService || !global.CatalogService.getAll) return false;
+        const frame = global.CatalogService.getAll().find(f => f && f.sku === sku);
+        return !!(frame && frame.shape && frame.lensWidth && frame.lensHeight && frame.bridge);
+      },
       resetAll: function () {
-        activeFilters = { query: '', gender: 'all', categories: [], collections: [], materials: [], shapes: [], width: 'all', bridge: 0, priceMax: 38000 };
+        activeFilters = { query: '', gender: 'all', categories: [], collections: [], materials: [], shapes: [], width: 'all', bridge: 0, priceMax: 38000, progressive: false };
         syncFilterControls();
         applyCatalogFilters();
       }
@@ -398,7 +565,19 @@
         if (!seenMat[l]) { seenMat[l] = true; chips.push({ key: 'material:' + m, label: l }); }
       });
       const shapeLabel = { round: 'Round', square: 'Square', aviator: 'Aviator', 'cat-eye': 'Cat Eye', browline: 'Browline', rectangle: 'Rectangle', rimless: 'Rimless', 'semi-rimless': 'Semi-Rimless', octagonal: 'Octagonal' };
-      activeFilters.shapes.forEach(s => chips.push({ key: 'shape:' + s, label: shapeLabel[s] || s }));
+      // F03: when the Full Rim set is fully selected, show ONE "Full Rim"
+      // chip instead of seven shape chips; any non-full-rim shape still
+      // gets its own chip.
+      if (activeFilters.shapes.length > 0) {
+        if (FULL_RIM_SHAPES.every(s => activeFilters.shapes.indexOf(s) !== -1)) {
+          chips.push({ key: 'shape:full-rim', label: 'Full Rim' });
+          activeFilters.shapes.filter(s => FULL_RIM_SHAPES.indexOf(s) === -1)
+            .forEach(s => chips.push({ key: 'shape:' + s, label: shapeLabel[s] || s }));
+        } else {
+          activeFilters.shapes.forEach(s => chips.push({ key: 'shape:' + s, label: shapeLabel[s] || s }));
+        }
+      }
+      if (activeFilters.progressive) chips.push({ key: 'progressive', label: 'Progressive Ready' });
       if (activeFilters.width && activeFilters.width !== 'all') {
         const w = { narrow: 'Narrow Fit (<130mm)', medium: 'Medium Fit (130-139mm)', wide: 'Wide Fit (>140mm)' }[activeFilters.width];
         chips.push({ key: 'width', label: w || activeFilters.width });
@@ -459,6 +638,10 @@
         if (activeFilters.shapes.indexOf('semi-rimless') !== -1 && l.indexOf('semi-rimless') !== -1) checked = true;
         if (activeFilters.shapes.indexOf('rimless') !== -1 && l.indexOf('rimless precision') !== -1) checked = true;
         if (activeFilters.shapes.indexOf('cat-eye') !== -1 && l.indexOf('cat-eye') !== -1) checked = true;
+        // F03: Full Rim is checked when the whole full-rim set is selected;
+        // Progressive when the progressive filter is on.
+        if (FULL_RIM_SHAPES.every(s => activeFilters.shapes.indexOf(s) !== -1) && l.indexOf('full rim') !== -1) checked = true;
+        if (activeFilters.progressive && l.indexOf('progressive') !== -1) checked = true;
         cb.checked = checked;
       });
       // Gender buttons: highlight only the active gender.
@@ -552,6 +735,14 @@
           if (!matchMat) visible = false;
         }
 
+        // Progressive / Varifocal filter (F03): only frames whose
+        // lensCompatibility lists progressive. 12 of 13 qualify (EK-204,
+        // the screen frame, does not).
+        if (visible && activeFilters.progressive) {
+          const compat = frame.lensCompatibility || [];
+          if (compat.indexOf('progressive') === -1) visible = false;
+        }
+
         // Width Filter (total frame width = 2 x eye + bridge, from dimensions "eye [] bridge - temple")
         if (visible && activeFilters.width && activeFilters.width !== 'all') {
           const dims = (frame.dimensions || '').match(/(\d+)\s*\u25a1\s*(\d+)/);
@@ -625,6 +816,17 @@
           : 'Showing 1 – ' + visibleCount + ' of ' + visibleCount + ' calibrated optical frames';
       }
       syncCatalogChips();
+
+      // F03: a filter change resets pagination STATE (page 1, stale
+      // ekPaged flags cleared) without slicing the grid — the full
+      // filtered set stays visible; pagination slices only on an explicit
+      // page-button click. The hook is absent during bootstrap (the
+      // actions layer loads after the runtime), when no flags exist yet.
+      if (global.EyeKartCatalogPagination && global.EyeKartCatalogPagination.resetPageState) {
+        global.EyeKartCatalogPagination.resetPageState();
+      }
+      // F03: keep the address bar in sync with the live filter state.
+      syncUrlFromFilters();
     }
 
     // 8. Sorting Dropdown Binding (In-Place Node Reordering Preserves HTML & Handlers)
@@ -665,7 +867,7 @@
     }
 
     // 9. Reset All Filters Button
-    const resetBtns = document.querySelectorAll(dom.resetFiltersBtn || '#resetAllFilters, button');
+    const resetBtns = document.querySelectorAll((dom.resetFiltersBtn || '#resetAllFilters') + ', #activeFilterChips button');
     resetBtns.forEach(btn => {
       if (btn.id === 'resetAllFilters' || (btn.textContent && (btn.textContent.includes('Reset') || btn.textContent.includes('Clear all criteria')))) {
         if (btn.__eyekart_bound) return;
@@ -684,7 +886,8 @@
             shapes: [],
             width: 'all',
             bridge: 0,
-            priceMax: 38000
+            priceMax: 38000,
+            progressive: false
           };
           searchInputs.forEach(i => { i.value = ''; });
           if (sortSelect) sortSelect.selectedIndex = 0;
@@ -820,11 +1023,17 @@
     // 11. Direct Product Card Clicks & Color Swatches
     productCards.forEach(card => {
       const sku = card.getAttribute('data-sku');
-      // Bind color swatch dots on card
+      // Bind color swatch dots on card. F03: swatches carry their real
+      // variant name in data-ek-variant (the title is the same name now);
+      // the title-keyword match stays as a fallback for swatches on other
+      // pages whose titles predate the variant data.
       const swatches = card.querySelectorAll('span.cursor-pointer, span[title]');
       swatches.forEach(swatch => {
+        const variantName = swatch.getAttribute('data-ek-variant');
         const title = swatch.getAttribute('title');
-        if (title && (title.includes('Gold') || title.includes('Black') || title.includes('Bronze') || title.includes('Titanium') || title.includes('Tortoise') || title.includes('Silver') || title.includes('Obsidian'))) {
+        const bindable = variantName ||
+          (title && (title.includes('Gold') || title.includes('Black') || title.includes('Bronze') || title.includes('Titanium') || title.includes('Tortoise') || title.includes('Silver') || title.includes('Obsidian')));
+        if (bindable) {
           if (swatch.__eyekart_bound) return;
           swatch.__eyekart_bound = true;
           swatch.addEventListener('click', (e) => {
@@ -832,7 +1041,7 @@
             e.stopPropagation();
             if (sku && global.EyeKartStore) {
               global.EyeKartStore.setSelectedSku(sku);
-              global.EyeKartStore.setActiveVariant(title);
+              global.EyeKartStore.setActiveVariant(variantName || title);
             }
             swatches.forEach(s => s.classList.remove('ring-1', 'ring-offset-1', 'ring-secondary'));
             swatch.classList.add('ring-1', 'ring-offset-1', 'ring-secondary');
@@ -855,6 +1064,116 @@
       });
     });
 
+    // F03: real sidebar counts, computed from catalog-data.js (the single
+    // source of truth) with the SAME matching rules the filters use, so a
+    // count always equals the number of frames its control shows. The
+    // static markup carries the same numbers for the first paint; this
+    // re-computes them live so they can never drift from the data.
+    // Elements carry data-ek-count="<facet>:<key>" and, for label pills,
+    // data-ek-label="<Label>"; bare number spans (chassis) get just the
+    // number. Gender counts are filter yields (unisex frames pass a
+    // men/women/teens filter): Men 11, Women 10, Unisex 8, Teens 8.
+    function countFrames(pred) {
+      if (!global.CatalogService || !global.CatalogService.getAll) return 0;
+      return global.CatalogService.getAll().filter(pred).length;
+    }
+    function syncFilterCounts() {
+      const counts = {
+        'category:eyeglasses': countFrames(f => f.category === 'eyeglasses'),
+        'category:sunglasses': countFrames(f => f.category === 'sunglasses'),
+        'category:screen': countFrames(f => f.category === 'screen'),
+        'gender:men': countFrames(f => f.gender === 'men' || f.gender === 'unisex'),
+        'gender:women': countFrames(f => f.gender === 'women' || f.gender === 'unisex'),
+        'gender:unisex': countFrames(f => f.gender === 'unisex'),
+        'gender:teens': countFrames(f => f.gender === 'teens' || f.gender === 'unisex'),
+        'chassis:full-rim': countFrames(f => FULL_RIM_SHAPES.indexOf((f.shape || '').toLowerCase()) !== -1),
+        'chassis:semi-rimless': countFrames(f => (f.shape || '').toLowerCase() === 'semi-rimless'),
+        'chassis:rimless': countFrames(f => (f.shape || '').toLowerCase() === 'rimless'),
+        'chassis:wire': countFrames(f => /wire|stainless|alloy/i.test(f.material || ''))
+      };
+      document.querySelectorAll('[data-ek-count]').forEach(el => {
+        const key = el.getAttribute('data-ek-count');
+        if (!(key in counts)) return;
+        const n = counts[key];
+        const label = el.getAttribute('data-ek-label');
+        el.textContent = label ? label + ' (' + n + ')' : String(n);
+      });
+    }
+
+    // F03: per-card stock line, from catalog-data.js (never hardcoded).
+    // The static cards carried no stock figure at all. Low stock (5 or
+    // fewer) reads "Only N left"; otherwise "In stock · N available".
+    function syncCardStock() {
+      if (!global.CatalogService) return;
+      productCards.forEach(card => {
+        if (card.querySelector('[data-ek-stock]')) return;
+        const sku = card.getAttribute('data-sku');
+        const frame = global.CatalogService.getBySku(sku);
+        if (!frame || typeof frame.stock !== 'number') return;
+        const dims = card.querySelector('div.mt-2.font-data-metric');
+        if (!dims || !dims.parentNode) return;
+        const line = document.createElement('div');
+        line.className = 'font-label-sm text-label-sm mt-1';
+        line.setAttribute('data-ek-stock', String(frame.stock));
+        if (frame.stock <= 0) {
+          line.textContent = 'Out of stock';
+          line.classList.add('text-alert-clinical');
+        } else if (frame.stock <= 5) {
+          line.textContent = 'Only ' + frame.stock + ' left';
+          line.classList.add('text-alert-clinical');
+        } else {
+          line.textContent = 'In stock · ' + frame.stock + ' available';
+          line.classList.add('text-mpesa-green');
+        }
+        dims.parentNode.insertBefore(line, dims.nextSibling);
+      });
+    }
+
+    // F03: photo loading states (QA11 — no layout shift while the remote
+    // lh3 photo loads, and no broken-image icon when it fails). The image
+    // area already reserves its height (h-44 inside a min-h-[260px]
+    // header), so the skeleton only paints a shimmer over reserved space.
+    function wireCardPhotos() {
+      productCards.forEach(card => {
+        const img = card.querySelector('.relative img');
+        if (!img || img.__eyekart_photo_wired) return;
+        img.__eyekart_photo_wired = true;
+        const wrap = img.closest('div.w-full') || img.parentElement;
+        if (!wrap) return;
+        wrap.classList.add('ek-img-wrap', 'ek-img-loading');
+        const done = () => wrap.classList.remove('ek-img-loading');
+        const fail = () => {
+          wrap.classList.remove('ek-img-loading');
+          wrap.classList.add('ek-img-error');
+          img.setAttribute('alt', (img.getAttribute('data-alt') || 'Frame photo') + ' (photo unavailable)');
+        };
+        if (img.complete) {
+          if (img.naturalWidth > 0) done(); else fail();
+        } else {
+          img.addEventListener('load', done);
+          img.addEventListener('error', fail);
+        }
+      });
+    }
+
+    // F03: try-on gating — hide both try-on entries on any card whose
+    // frame is not try-on eligible (see isTryOnEligible on the bridge).
+    // All 13 SKUs are eligible today; the gate exists so a future SKU
+    // without geometry cannot offer a try-on that cannot render.
+    function gateCardTryOn() {
+      productCards.forEach(card => {
+        const sku = card.getAttribute('data-sku');
+        const eligible = global.EyeKartCatalog.isTryOnEligible(sku);
+        card.setAttribute('data-ek-tryon', eligible ? 'eligible' : 'unavailable');
+        if (eligible) return;
+        card.querySelectorAll('.ek-tryon-btn, a[data-path="virtual-try-on"]').forEach(el => {
+          el.style.display = 'none';
+          el.setAttribute('aria-hidden', 'true');
+          el.setAttribute('tabindex', '-1');
+        });
+      });
+    }
+
     // Sync the visible controls and the header to the real filter state on
     // load (the static HTML ships with boxes checked and a width pill
     // highlighted, but no filter is actually applied until the user sets
@@ -863,6 +1182,38 @@
     // ?width=, ?shape=, ?cat=, ?material=).
     syncFilterControls();
     applyCatalogFilters();
+    // F03: back/forward between catalog URLs re-applies the filters in
+    // the address bar (the live page navigates by full loads, so this is
+    // belt-and-braces for history entries created in-page).
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('popstate', () => {
+        const next = readUrlFilters();
+        activeFilters = Object.assign({
+          query: '', gender: 'all', categories: [], collections: [],
+          materials: [], shapes: [], width: 'all', bridge: 0,
+          priceMax: 38000, progressive: false
+        }, next.filters);
+        syncFilterControls();
+        applyCatalogFilters();
+        if (next.page && next.page > 1 && global.EyeKartCatalogPagination) {
+          global.EyeKartCatalogPagination.setPage(next.page);
+        }
+      });
+    }
+    // F03: counts, stock, photo states and try-on gating all come from
+    // catalog-data.js — never from stale markup.
+    syncFilterCounts();
+    syncCardStock();
+    wireCardPhotos();
+    gateCardTryOn();
+    suppressUrlSync = false;
+    // F03: apply an explicit ?page=N deep link now that the first filter
+    // pass has run (setPage slices the filtered pool). The actions layer
+    // has loaded by now — this bootstrap runs on DOMContentLoaded, after
+    // every catalog script has been evaluated — so the hook exists.
+    if (initialPage && global.EyeKartCatalogPagination && global.EyeKartCatalogPagination.setPage) {
+      global.EyeKartCatalogPagination.setPage(initialPage);
+    }
   }
 
   // --- Quick View CAD Blueprint Bootstrap ---

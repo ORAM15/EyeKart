@@ -7,8 +7,10 @@ this lane does not touch them.
 
 ## Baseline
 
-- Base: origin/main `7809ab5` (PR #37 merged 2026-12-03). Zero open PRs.
-- Branch/worktree: `enterprise/storefront` at `~/workspace/projects/EyeKart-storefront`.
+- Base: origin/main `eddb1b2` (PR #38 merged 2026-12-03). PR #42 (F02) OPEN, awaiting review — not merged.
+- Branch/worktree: `enterprise/storefront-wave2` at `~/workspace/projects/EyeKart-storefront-w2`; F03 stacked branch `enterprise/storefront-wave2-f03` at `~/workspace/projects/EyeKart-storefront-f03`.
+- Standing authorization (Oram, 2026-12-03): continue the roadmap without asking per wave — complete each slice, test, commit, push, publish a reviewable PR, move to the next unblocked task. Merges still need explicit approval.
+- QA queue: 13 independent-QA defects folded into `docs/enterprise/TASKS.md` (QA1–QA13); QA5 done (W2S1/W2S2); QA6/QA7/QA9 BLOCKED on Codex publishing API contracts (verified 2026-12-03: no enterprise/core branch, no open PRs, no CONTRACTS.md on main).
 - Live: https://eyekart-web.onrender.com (Render Free + Neon Free, Frankfurt).
 - Business context: fully functional commercial DEMONSTRATION for the owner of an
   existing physical optical business in Kenya. Realistic demo data is authorized
@@ -37,6 +39,7 @@ this lane does not touch them.
 | W2S1 spatial head clean-up — one valid head (DOCTYPE + charset/viewport/fonts/style/Tailwind moved out of the body, stray fence + duplicate title removed); Wave 1 SEO meta intact | jsdom 38/0; Playwright before/after 390/768/1440, 0px overflow, 0 errors; also fixed visible mojibake the missing charset caused | VERIFIED |
 | W2S2 mobile checkout logo — dead lh3 brand logo replaced with local `/assets/images/eyekart-logo.svg` (h-6 + max-w cap so the wide wordmark fits the tight header); product photo untouched | jsdom 38/0; Playwright 390/768/1440, logo loads (300×64), 0px overflow, 0 errors; header overlap measured + mitigated | VERIFIED |
 | F02 navigation — stock-true menus (dead categories removed, every submenu link filters for real), accessible mega-menus (aria-expanded, keyboard/focus open, Escape), breadcrumbs on 18 inner pages (visible below the fixed header), focus-visible outline; premium editorial elevation (header hairline, cobalt underline, panel accent + ruled headings, small-caps breadcrumbs); pre-existing hover-invisible trigger fixed; provisional mark-only logo (old asset kept as `eyekart-logo-legacy.svg`); mobile checkout subtitle now 1 line at 360/390, no overlap | jsdom `test-enterprise-f02.js` 2398/0; Playwright `pw-enterprise-f02.js` 326/0 (23 pages × 360/390/768/1440, 0 console errors, 0 failed local requests); all regression suites still pass (105/0, 38/0, 286/0, 118/0, 45/0, 89/0, 36/0, 15/15, 17/17); screenshots `enterprise-w2-f02-*` | VERIFIED |
+| F03 catalog — stable 2D cards (photo/SKU/price/compare-at/swatches/stock from catalog-data.js, all 13), favorite/compare/try-on-only-when-eligible; filter drawer (mobile, Escape/backdrop/close + focus-in), chips + clear-all, URL sync + back/forward, real counts + pagination incl. page 3 + ?page= deep links, skeleton/error/empty states; QA11 stability + QA12 deferral on the catalog page (~811 KB of 3D/camera/CV scripts removed, VTO lazy-loads on demand); ruled-heading editorial elevation, no copy/price/phone/address changes | jsdom `test-enterprise-f03.js` 397/0; Playwright `pw-enterprise-f03.js` 75/0 (catalog × 360/390/768/1440, 0px overflow, 0 console errors); regressions vs this worktree — jsdom F02 2398/0, A03r 105/0, W2S1+2 38/0, J03a 286/0, F07a 118/0, F01 45/0, PR33 89/0, responsive-audit 15/0, real-phone 17/0 (test-responsive 35/1 = one stale assertion hardcoding old chassis counts 78/26/12/08 vs real 11/1/1/1); Playwright F02 326/0, A03r 216/0, J03a ALL PASS, F07a ALL PASS; screenshots `enterprise-w2-f03-*` | VERIFIED |
 
 ## Known gaps (verified, not assumed)
 
