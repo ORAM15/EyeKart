@@ -12,7 +12,7 @@
  * Logout: post { type: 'PURGE' } to this worker to delete all EyeKart
  * caches (wired in eyekart-theme.js as window.EyeKartPWA.purgeCaches()).
  */
-const VERSION = 'v1';
+const VERSION = 'v5';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -51,12 +51,15 @@ const PROTECTED_SEGMENTS = [
 
 // Static assets + catalog snapshot precached on install (public only).
 const PRECACHE_STATIC = [
+  '/assets/css/eyekart-tailwind.css',
   '/assets/css/eyekart-dark.css',
+  '/assets/css/eyekart-design-system.css',
   '/assets/js/catalog-data.js',
   '/assets/js/eyekart-store.js',
   '/assets/js/eyekart-router.js',
   '/assets/js/eyekart-runtime.js',
   '/assets/js/eyekart-theme.js',
+  '/assets/js/eyekart-accessibility.js',
   '/assets/js/eyekart-actions.js',
   '/assets/images/eyekart-logo.svg',
   '/assets/img/hero-model.jpg',
@@ -74,6 +77,7 @@ const PRECACHE_PAGES = [
 ];
 
 function isProtected(pathname) {
+  if (/^\/admin(?:\/|$)/.test(pathname) || pathname.startsWith('/assets/admin/')) return true;
   return PROTECTED_SEGMENTS.some(function (seg) { return pathname.indexOf(seg) !== -1; });
 }
 
@@ -144,6 +148,16 @@ self.addEventListener('fetch', function (event) {
   // Only /assets/ and the public pages are cached here; everything else
   // falls through to the network untouched.
   if (url.pathname.indexOf('/assets/') !== 0) return;
+  if (url.pathname.endsWith('.js')) {
+    event.respondWith(fetch(req).then(async response => {
+      if (response.ok) {
+        const cache = await caches.open(STATIC_CACHE);
+        await cache.put(req, response.clone());
+      }
+      return response;
+    }).catch(async () => (await caches.match(req)) || Response.error()));
+    return;
+  }
   event.respondWith(
     caches.match(req).then(function (cached) {
       if (cached) return cached;

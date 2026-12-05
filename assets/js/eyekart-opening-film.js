@@ -1,6 +1,6 @@
 /* EyeKart opening film — AR/005-style product film (free build).
  *
- * When someone opens the homepage, a full-screen dark film plays once
+ * When someone selects Play opening film, a full-screen dark film plays once
  * (~10 seconds) in the style of ThreeUI's AR/005 product film, then
  * fades out and reveals the site. Built from scratch on the repo's
  * vendored Three.js and our own GLBs — no ThreeUI Pro code.
@@ -25,19 +25,8 @@
  * the film at once. prefers-reduced-motion skips it entirely.
  * It plays once per full page load of the homepage and never loops.
  *
- * Mount timing (fixed 2026-11-30 — the film was never observed live):
- * the overlay used to go up at DOMContentLoaded and then wait for the
- * window 'load' event before loading any GLB, while a 13s safety clock
- * was already ticking from DOMContentLoaded. On a slow load the clock
- * ate the film before the shots ever started, and a browser that only
- * looks after 'load' + settle never saw it at all. So now: the overlay
- * mounts synchronously the moment this script runs (it sits at the end
- * of <body>, so document.body exists), GLB loading starts at once
- * instead of waiting for 'load', and the 13s film clock starts only
- * when the shots actually begin. A separate 20s loading watchdog
- * covers GLBs that never arrive. A failed film still shows the
- * loading state for at least ~1.5s (so a fast failure cannot flash
- * and vanish before anyone can see it), unless Skip/Esc ends it.
+ * The overlay and model downloads begin after an explicit play action.
+ * The loading watchdog handles assets that fail to arrive.
  *
  * Diagnostic (added 2026-11-30 — the film STILL was not observed in
  * the cloud browser after the timing fix, on four loads, and no code
@@ -545,27 +534,13 @@
     rafId = global.requestAnimationFrame(tick);
   }
 
-  // Entry: reduced motion skips the film entirely. Otherwise the
-  // overlay mounts synchronously the moment this script runs — this
-  // tag sits at the end of <body>, so document.body already exists
-  // and the black screen is up before first paint of the page below.
-  // (The DOMContentLoaded fallback only covers a script tag moved
-  // into <head>; it never waits for the window 'load' event.)
-  if (REDUCED) { setState('skipped-reduced-motion'); return; }
-  var started = false;
-  function startOnce() {
-    if (started) return;
-    started = true;
+  // Keep the cinema overlay and model downloads off the initial page load.
+  // The hero remains available while the visitor decides whether to play.
+  var trigger = global.document.querySelector('[data-eyekart-film-play]');
+  if (!trigger || REDUCED) return;
+  trigger.hidden = false;
+  trigger.addEventListener('click', function () {
+    trigger.disabled = true;
     start();
-  }
-  if (global.document.body) {
-    startOnce();
-  } else if (global.document.readyState === 'loading') {
-    global.document.addEventListener('DOMContentLoaded', function onDom() {
-      global.document.removeEventListener('DOMContentLoaded', onDom);
-      startOnce();
-    });
-  } else {
-    startOnce();
-  }
+  }, { once: true });
 })(typeof window !== 'undefined' ? window : this);

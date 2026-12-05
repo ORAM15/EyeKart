@@ -7,7 +7,7 @@ const { query, getClient } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 const { PAYMENT_STATES } = require('./payment/PaymentProvider');
 const notificationService = require('./notification/notificationService');
-const { allocateStock, releaseStock } = require('./inventoryService');
+const { allocateStock } = require('./inventoryService');
 
 const MAX_WEBHOOK_AGE_SECONDS = 300; // 5 minutes
 
@@ -209,7 +209,13 @@ class WebhookService {
     try {
       await client.query('BEGIN');
 
-      // 1. Lock payment_attempt and join order details
+      // Settlement, initiation, and expiry all acquire the order before its attempts.
+      await client.query(`
+        SELECT o.id FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+        WHERE pa.checkout_request_id = $1 AND pa.provider = 'MPESA_DARAJA'
+        ORDER BY o.id FOR UPDATE OF o
+      `, [callback.checkoutRequestId]);
+      // Lock the attempt after the authoritative order.
       const attemptRes = await client.query(
         `SELECT pa.*,
                 o.id AS authoritative_order_id,
@@ -222,7 +228,7 @@ class WebhookService {
                 o.user_id AS order_user_id
          FROM payment_attempts pa
          JOIN orders o ON pa.order_id = o.id
-         WHERE pa.checkout_request_id = $1
+         WHERE pa.checkout_request_id = $1 AND pa.provider = 'MPESA_DARAJA'
          FOR UPDATE OF pa`,
         [callback.checkoutRequestId]
       );
@@ -493,18 +499,8 @@ class WebhookService {
           [nextOrderStatus, attempt.authoritative_order_id]
         );
 
+        await allocateStock({ client, orderId: attempt.authoritative_order_id, actorId: attempt.order_user_id, ipAddress: ip });
         await client.query('COMMIT');
-
-        // Allocate physical inventory from reserved stock (idempotent row-locked operation)
-        try {
-          await allocateStock({
-            orderId: attempt.authoritative_order_id,
-            actorId: attempt.order_user_id,
-            ipAddress: ip
-          });
-        } catch (allocErr) {
-          console.error('[Webhook Ingress] Error allocating stock on payment success:', allocErr.message);
-        }
 
         // Audit Event
         await logAuditEvent({
@@ -600,20 +596,8 @@ class WebhookService {
           [targetStatus === PAYMENT_STATES.CANCELLED ? 'CANCELLED' : 'FAILED', attempt.authoritative_order_id]
         );
 
+        // A failed payment attempt can be retried. The order retains its stock until order expiration or cancellation.
         await client.query('COMMIT');
-
-        // Release reserved stock if payment was cancelled or expired
-        if (targetStatus === PAYMENT_STATES.CANCELLED || targetStatus === PAYMENT_STATES.EXPIRED) {
-          try {
-            await releaseStock({
-              orderId: attempt.authoritative_order_id,
-              actorId: attempt.order_user_id,
-              ipAddress: ip
-            });
-          } catch (relErr) {
-            console.warn('[Webhook Ingress] Warning: Failed to release stock on payment cancel/expiry:', relErr.message);
-          }
-        }
 
         await logAuditEvent({
           actorId: attempt.order_user_id,

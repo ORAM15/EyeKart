@@ -34,6 +34,7 @@
     }
 
     async init() {
+      if (global.CatalogService?.ready) await global.CatalogService.ready;
       console.info('[EyeKart 3D Studio] Initializing Product Studio Viewer Engine...');
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.productStudio) || {};
 
@@ -79,6 +80,7 @@
 
       // 3. Bind standard DOM data (titles, pricing, micro-metrics, fit modal)
       this._bindSkuData(frameData);
+      this._updateFrameOnlyPrice(frameData, activeVariant);
       this._bindColorwayButtons(frameData, DOM);
       this._bindAngleButtons(DOM);
       this._bindLightingButtons(DOM);
@@ -481,6 +483,16 @@
       }
     }
 
+    _updateFrameOnlyPrice(frame, variantName) {
+      if (!frame) return;
+      const variant = frame.variants?.find(option => option.name === variantName);
+      const price = variant?.price ?? Number(frame.price);
+      document.querySelectorAll('[data-frame-only-price]').forEach(node => {
+        node.textContent = global.CatalogService.formatPriceKSh(price);
+      });
+      return price;
+    }
+
     _bindSkuData(frame) {
       if (!frame) return;
 
@@ -637,6 +649,7 @@
         }
         if (global.EyeKartStore) {
           global.EyeKartStore.setActiveVariant(colorName);
+          this._updateFrameOnlyPrice(frame, colorName);
         }
         if (this.currentModel && typeof this.currentModel.updateFinishColor === 'function') {
           this.currentModel.updateFinishColor(this._resolveVariantHex(colorName));
@@ -762,7 +775,7 @@
               (activeFrame.variants && activeFrame.variants[0]?.name) || 
               "Standard Frame Only";
 
-            const price = activeFrame.price;
+            const price = this._updateFrameOnlyPrice(activeFrame, currentVariant);
 
             global.EyeKartStore.addCartItem({
               sku: activeFrame.sku,

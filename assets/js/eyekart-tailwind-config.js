@@ -1,13 +1,6 @@
-/* EyeKart — shared Tailwind Play CDN config (F01 design system).
- * Single source of truth for the design tokens. Every page loads this
- * file instead of an inline tailwind.config block. The values are the
- * exact union of the per-page configs that existed before (56 colors +
- * cobalt-diopter, used only by the spatial page) — no value was changed.
- * The same tokens exist as CSS custom properties in
- * assets/css/eyekart-design-system.css for plain-CSS components.
- */
+/* Shared design tokens for the storefront Tailwind build. */
 
-tailwind.config = {
+module.exports = {
   "darkMode": "class",
   "theme": {
     "extend": {

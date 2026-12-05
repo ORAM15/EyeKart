@@ -11,6 +11,21 @@
 
     const DOMMap = global.EyeKartDOMMap || {};
 
+    // 0. F02: breadcrumbs on inner pages (before bindLinks, so the injected
+    // Home link is bound by the router like every other nav link).
+    try {
+      bootstrapBreadcrumbs();
+    } catch (bcErr) {
+      console.warn('[EyeKart Runtime] Breadcrumb warning:', bcErr);
+    }
+
+    // 0b. F02: mega-menu aria-expanded state (hover/focus/Escape).
+    try {
+      initNavA11y();
+    } catch (navErr) {
+      console.warn('[EyeKart Runtime] Nav a11y warning:', navErr);
+    }
+
     // 1. Initialize Universal Router & Link Bindings
     try {
       if (global.EyeKartRouter) {
@@ -38,7 +53,14 @@
       if (pathname.includes('eyekart_grand_optical_homepage') || pathname.endsWith('/') || pathname.endsWith('index.html')) {
         bootstrapHomepage(DOMMap.homepage);
       } else if (pathname.includes('eyekart_optical_catalog_faceted_filters')) {
-        bootstrapCatalog(DOMMap.catalog);
+        if (global.CatalogService?.ready) {
+          void global.CatalogService.ready.then(() => {
+            global.EyeKartRouter?.bindLinks();
+            bootstrapCatalog(DOMMap.catalog);
+          });
+        } else {
+          bootstrapCatalog(DOMMap.catalog);
+        }
       } else if (pathname.includes('eyekart_3d_product_detail_studio')) {
         if (global.EyeKart3DStudio) global.EyeKart3DStudio.init();
       } else if (pathname.includes('eyekart_optical_catalog_quick_view_dimension_blueprint')) {
@@ -92,6 +114,7 @@
       const badge = link.querySelector('.rounded-full, [class*="rounded-full"], [class*="bg-mpesa-green"], [class*="bg-secondary"]');
       if (badge) {
         badge.textContent = String(count);
+        if (link.dataset.badgeLabel) link.setAttribute('aria-label', `${link.dataset.badgeLabel}, ${count}`);
         badge.style.display = count > 0 ? '' : 'none';
       }
     });
@@ -105,6 +128,7 @@
       const badge = link.querySelector('.rounded-full, [class*="rounded-full"], [class*="bg-mpesa-green"], [class*="bg-secondary"]');
       if (badge) {
         badge.textContent = String(count);
+        if (link.dataset.badgeLabel) link.setAttribute('aria-label', `${link.dataset.badgeLabel}, ${count}`);
       }
     });
   }
@@ -178,6 +202,7 @@
       query: '',
       gender: 'all',
       categories: [],
+      collections: [],
       materials: [],
       shapes: [],
       width: 'all',
@@ -185,12 +210,20 @@
       priceMax: 38000
     };
 
-    // 1. Read URL query parameters (?q=..., ?cat=..., ?material=...)
+    // 1. Read URL query parameters (?q=..., ?cat=..., ?material=..., ?coll=...)
     if (typeof window !== 'undefined' && window.location && window.location.search) {
       const params = new URLSearchParams(window.location.search);
       const qParam = params.get('q');
       const catParam = params.get('cat');
       const matParam = params.get('material');
+      const collParam = params.get('coll');
+      // F02: the "Nairobi Edit" menu link (?coll=nairobi) filters to the
+      // frames whose collection name contains the value — "The Nairobi
+      // Precision Series" (EK-902, EK-804) and "Nairobi Tech" (EK-204).
+      // Unknown collection values match nothing, like an unknown category.
+      if (collParam) {
+        activeFilters.collections.push(collParam.toLowerCase());
+      }
 
       if (qParam) {
         activeFilters.query = qParam.trim();
@@ -217,6 +250,34 @@
       }
     }
 
+    let searchTimer;
+    let searchController;
+    let searchMatches = null;
+    let resolvedQuery;
+    function fetchSearchResults() {
+      clearTimeout(searchTimer);
+      searchController?.abort();
+      if (!activeFilters.query) return;
+      const query = activeFilters.query;
+      searchTimer = setTimeout(async () => {
+        searchController = new AbortController();
+        try {
+          const params = new URLSearchParams({ search: query });
+          const response = await fetch('/api/products?' + params, {
+            signal: searchController.signal, credentials: 'same-origin', cache: 'no-store'
+          });
+          if (!response.ok) return;
+          const { data } = await response.json();
+          if (query !== activeFilters.query || !Array.isArray(data)) return;
+          searchMatches = new Set(data.map(frame => frame.sku));
+          resolvedQuery = query;
+          applyCatalogFilters();
+        } catch {
+          // The already rendered catalog still supports local search offline.
+        }
+      }, 180);
+    }
+
     // 2. Search Input Binding on Page
     const searchInputs = document.querySelectorAll('input[placeholder*="Search" i]');
     searchInputs.forEach(input => {
@@ -225,8 +286,11 @@
       input.addEventListener('input', (e) => {
         activeFilters.query = e.target.value.trim();
         applyCatalogFilters();
+        fetchSearchResults();
       });
     });
+
+    fetchSearchResults();
 
     // 3. Bridge Slider Filter
     if (bridgeSlider && !bridgeSlider.__eyekart_bound) {
@@ -341,11 +405,12 @@
       setShape: function (s) { activeFilters.shapes = s ? [s] : []; applyCatalogFilters(); },
       setMaterial: function (m) { activeFilters.materials = m ? [m] : []; applyCatalogFilters(); },
       setCategory: function (c) { activeFilters.categories = c ? [c] : []; applyCatalogFilters(); },
+      setCollection: function (c) { activeFilters.collections = Array.isArray(c) ? c : (c ? [c] : []); applyCatalogFilters(); },
       setQuery: function (q) { activeFilters.query = q || ''; applyCatalogFilters(); },
       setBridge: function (b) { activeFilters.bridge = b || 0; applyCatalogFilters(); },
       setPriceMax: function (p) { activeFilters.priceMax = p || 38000; applyCatalogFilters(); },
       resetAll: function () {
-        activeFilters = { query: '', gender: 'all', categories: [], materials: [], shapes: [], width: 'all', bridge: 0, priceMax: 38000 };
+        activeFilters = { query: '', gender: 'all', categories: [], collections: [], materials: [], shapes: [], width: 'all', bridge: 0, priceMax: 38000 };
         syncFilterControls();
         applyCatalogFilters();
       }
@@ -363,6 +428,9 @@
       }
       const catLabel = { eyeglasses: 'Prescription Eyeglasses', sunglasses: 'Sunglasses', screen: 'Screen Glasses' };
       activeFilters.categories.forEach(c => chips.push({ key: 'category:' + c, label: catLabel[c] || c }));
+      // F02: collection chip (only the Nairobi Edit link sets this today).
+      const collLabel = { nairobi: 'Nairobi Edit' };
+      activeFilters.collections.forEach(c => chips.push({ key: 'collection:' + c, label: collLabel[c] || c }));
       const matLabel = { titanium: 'Titanium', acetate: 'Acetate', tr90: 'TR90 / Polymer', polymer: 'TR90 / Polymer', wire: 'Wire / Alloy', stainless: 'Wire / Alloy', alloy: 'Wire / Alloy', horn: 'Horn' };
       const seenMat = {};
       activeFilters.materials.forEach(m => {
@@ -475,12 +543,21 @@
                         frame.shape.toLowerCase().includes(q) ||
                         frame.material.toLowerCase().includes(q) ||
                         (frame.collection && frame.collection.toLowerCase().includes(q));
-          if (!match) visible = false;
+          if (!(resolvedQuery === activeFilters.query && searchMatches ? searchMatches.has(sku) : match)) visible = false;
         }
 
         // Category Filter
         if (visible && activeFilters.categories.length > 0) {
           if (!activeFilters.categories.includes(frame.category.toLowerCase())) {
+            visible = false;
+          }
+        }
+
+        // Collection Filter (F02: ?coll=nairobi — the "Nairobi Edit" menu
+        // link; matches the frame's collection name as a substring).
+        if (visible && activeFilters.collections.length > 0) {
+          const coll = (frame.collection || '').toLowerCase();
+          if (!activeFilters.collections.some(c => coll.includes(c))) {
             visible = false;
           }
         }
@@ -498,9 +575,20 @@
           if (!matchShape) visible = false;
         }
 
-        // Material Filter
+        // Material Filter — with the aliases the catalog text needs:
+        // Mazzucchelli frames ARE acetate but the word is not in their
+        // material text, and the TR90 frame's text says "memory polymer"
+        // without "TR90". (The sidebar checkboxes already paired
+        // tr90+polymer; the URL-parameter path did not, so ?material=tr90
+        // matched nothing and ?material=acetate matched only 1 of 3.)
         if (visible && activeFilters.materials.length > 0) {
-          const matchMat = activeFilters.materials.some(m => frame.material.toLowerCase().includes(m));
+          const ml = frame.material.toLowerCase();
+          const matchMat = activeFilters.materials.some(m => {
+            if (ml.includes(m)) return true;
+            if (m === 'acetate' && ml.includes('mazzucchelli')) return true;
+            if (m === 'tr90' && ml.includes('polymer')) return true;
+            return false;
+          });
           if (!matchMat) visible = false;
         }
 
@@ -631,6 +719,7 @@
             query: '',
             gender: 'all',
             categories: [],
+            collections: [],
             materials: [],
             shapes: [],
             width: 'all',
@@ -1381,6 +1470,151 @@
         }
       }
     }
+  }
+
+  // --- F02: Breadcrumbs on inner pages ---
+  // One shared breadcrumb, injected as the first child of the first <main>
+  // (in normal flow, below the fixed header). Labels are static per page;
+  // the Home + section links use data-path so the router binds them.
+  // Skipped: homepage (is home), 404 (dead-end page with its own way back),
+  // the booking page (already has a hand-built breadcrumb), and the two
+  // minimal-chrome mobile pages (checkout, split VTO).
+  var BREADCRUMB_PAGES = {
+    'eyekart_optical_catalog_faceted_filters': { label: 'Catalog' },
+    'eyekart_3d_product_detail_studio': { section: 'Shop', sectionPath: 'catalog', label: 'Product Details' },
+    'eyekart_optical_catalog_quick_view_dimension_blueprint': { section: 'Shop', sectionPath: 'catalog', label: 'Quick View' },
+    'eyekart_catalog_collection_live_try_on_studio_active_mode': { section: 'Shop', sectionPath: 'catalog', label: 'Collection Try-On' },
+    'eyekart_precision_lens_configurator': { section: 'Shop', sectionPath: 'catalog', label: 'Lens Configurator' },
+    'eyekart_live_camera_virtual_try_on_vto_studio': { label: 'Virtual Try-On' },
+    'eyekart_vto_calibration_pd_biometric_scanner': { section: 'Try-On', sectionPath: 'virtual-try-on', label: 'PD Calibration' },
+    'eyekart_split_screen_comparison_vto_frame_a_vs_frame_b': { section: 'Try-On', sectionPath: 'virtual-try-on', label: 'Compare Frames' },
+    'eyekart_optical_comparison_matrix_multi_sku_technical_spec_studio': { section: 'Try-On', sectionPath: 'virtual-try-on', label: 'Frame Comparison' },
+    'eyekart_customer_account_orders_prescriptions_management': { label: 'My Account' },
+    'eyekart_desktop_m_pesa_express_checkout': { label: 'Checkout' },
+    'eyekart_order_confirmation_live_nairobi_courier_tracking': { label: 'Order Tracking' },
+    'eyekart_m_pesa_payment_verified_live_courier_dispatch': { label: 'Payment Confirmed' },
+    'eyekart_clinical_examination_report_precision_diopter_summary': { section: 'Clinic', sectionPath: 'book-eye-test', label: 'Clinical Report' },
+    'eyekart_corporate_optical_insurance_claim_pre_authorization': { section: 'Clinic', sectionPath: 'book-eye-test', label: 'Insurance Claim' },
+    'eyekart_claim_approved_electronic_pre_auth_letter_modal': { section: 'Clinic', sectionPath: 'book-eye-test', label: 'Pre-Authorization' },
+    'eyekart_kra_etr_tax_invoice_clinical_ophthalmic_certificate': { section: 'Clinic', sectionPath: 'book-eye-test', label: 'Tax Invoice' },
+    'eyekart_integrated_spatial_optical_master_experience': { label: 'Spatial Experience' }
+  };
+
+  function bootstrapBreadcrumbs() {
+    if (typeof document === 'undefined' || document.querySelector('[data-ek-breadcrumb]')) return;
+    const pathname = (global.location && global.location.pathname) || '';
+    let entry = null;
+    for (const key in BREADCRUMB_PAGES) {
+      if (pathname.indexOf(key) !== -1) { entry = BREADCRUMB_PAGES[key]; break; }
+    }
+    if (!entry) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+    const doc = document;
+    const nav = doc.createElement('nav');
+    nav.setAttribute('aria-label', 'Breadcrumb');
+    nav.setAttribute('data-ek-breadcrumb', '');
+    nav.className = 'w-full px-margin-mobile lg:px-margin py-3';
+    const ol = doc.createElement('ol');
+    ol.className = 'flex flex-wrap items-center gap-2 font-label-sm text-label-sm text-on-surface-variant';
+    const homeLi = doc.createElement('li');
+    const homeA = doc.createElement('a');
+    homeA.setAttribute('data-path', 'home');
+    homeA.setAttribute('href', '#');
+    homeA.className = 'hover:text-primary transition-colors flex items-center gap-1';
+    const homeIcon = doc.createElement('span');
+    homeIcon.className = 'material-symbols-outlined text-[14px]';
+    homeIcon.textContent = 'home';
+    homeA.appendChild(homeIcon);
+    homeA.appendChild(doc.createTextNode('Atelier'));
+    homeLi.appendChild(homeA);
+    ol.appendChild(homeLi);
+    const sep = function () {
+      const li = doc.createElement('li');
+      li.setAttribute('aria-hidden', 'true');
+      const s = doc.createElement('span');
+      s.className = 'text-outline-variant';
+      s.textContent = '/';
+      li.appendChild(s);
+      return li;
+    };
+    if (entry.section) {
+      ol.appendChild(sep());
+      const secLi = doc.createElement('li');
+      const secA = doc.createElement('a');
+      secA.setAttribute('data-path', entry.sectionPath);
+      secA.setAttribute('href', '#');
+      secA.className = 'hover:text-primary transition-colors';
+      secA.textContent = entry.section;
+      secLi.appendChild(secA);
+      ol.appendChild(secLi);
+    }
+    ol.appendChild(sep());
+    const curLi = doc.createElement('li');
+    const cur = doc.createElement('span');
+    cur.className = 'text-primary font-semibold';
+    cur.setAttribute('aria-current', 'page');
+    cur.textContent = entry.label;
+    curLi.appendChild(cur);
+    ol.appendChild(curLi);
+    nav.appendChild(ol);
+    main.insertBefore(nav, main.firstChild);
+    // The fixed header's height varies by page/viewport and main's top
+    // padding was sized for the original first content, not for a
+    // breadcrumb — on some pages (spatial, account, VTO) the breadcrumb
+    // would start underneath the header. Push the breadcrumb content
+    // below the header with padding-top on the nav itself: margin-top
+    // does NOT work here (as main's first child it collapses away —
+    // verified in the browser: computed margin stays 0). Measure the
+    // clearance from layout (not viewport rects, so it stays correct
+    // after scrolling); a no-op where it already clears (catalog,
+    // product). The inline padding-top replaces the py-3 top padding,
+    // so the ol lands exactly headerHeight + 8px down.
+    const placeBreadcrumb = function () {
+      const header = document.querySelector('header');
+      if (!header) return;
+      nav.style.paddingTop = '';
+      const docTop = nav.getBoundingClientRect().top + (window.scrollY || 0);
+      const need = Math.ceil(header.offsetHeight - docTop) + 8;
+      if (need > 0) nav.style.paddingTop = need + 'px';
+    };
+    placeBreadcrumb();
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', placeBreadcrumb);
+      // The Tailwind Play CDN applies its generated styles asynchronously,
+      // so the header height measured at DOMContentLoaded can still be
+      // the unstyled height (the mega-menu panels are visible until the
+      // `hidden` utility lands). Re-measure once everything has loaded,
+      // when the header has its final height.
+      window.addEventListener('load', placeBreadcrumb);
+    }
+  }
+
+  // --- F02: Mega-menu keyboard and pointer interaction ---
+  function initNavA11y() {
+    document.querySelectorAll('header .group > a[aria-haspopup="true"]').forEach(function (trigger) {
+      if (trigger.__eyekart_nav_bound) return;
+      const group = trigger.parentElement;
+      const panel = trigger.nextElementSibling;
+      if (!panel) return;
+      trigger.__eyekart_nav_bound = true;
+      panel.classList.add('ek-mega-panel');
+      const setExpanded = function (expanded) { trigger.setAttribute('aria-expanded', String(expanded)); };
+      group.addEventListener('mouseenter', function () { setExpanded(true); });
+      group.addEventListener('mouseleave', function () {
+        if (!group.contains(document.activeElement)) setExpanded(false);
+      });
+      trigger.addEventListener('focus', function () { setExpanded(true); });
+      group.addEventListener('focusout', function (event) {
+        if (!group.contains(event.relatedTarget)) setExpanded(false);
+      });
+      group.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || trigger.getAttribute('aria-expanded') !== 'true') return;
+        event.preventDefault();
+        trigger.focus();
+        setExpanded(false);
+      });
+    });
   }
 
   // --- Global Search Input Binding ---

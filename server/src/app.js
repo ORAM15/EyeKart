@@ -1,4 +1,5 @@
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const fs = require('fs');
 const Fastify = require('fastify');
 const cors = require('@fastify/cors');
@@ -113,14 +114,9 @@ function buildApp(opts = {}) {
   const app = Fastify({
     logger: opts.logger !== undefined ? opts.logger : defaultLogger,
     trustProxy: config.server?.trustProxy ?? false,
-    requestIdHeader: 'x-request-id',
-    genReqId: (req) => {
-      const incoming = req.headers['x-correlation-id'] || req.headers['x-request-id'];
-      if (incoming && typeof incoming === 'string' && incoming.trim() !== '') {
-        return incoming.trim();
-      }
-      return `req-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
-    },
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
     ...opts
   });
@@ -128,13 +124,19 @@ function buildApp(opts = {}) {
   // 1. Security Headers Hook & Request Correlation
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-EyeKart-Mode', config.mode);
+    if (config.isDemo) reply.header('X-Robots-Tag', 'noindex, nofollow');
+    if (request.url.startsWith('/api/') || request.routeOptions.url === '/admin') reply.header('Cache-Control', 'no-store');
     reply.header('X-Frame-Options', 'SAMEORIGIN');
     // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
     // ignored by Chrome/Edge; Content-Security-Policy below is its
     // replacement. Sending it can even re-enable a buggy legacy filter.
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    const adminPage = request.routeOptions.url === '/admin';
+    reply.header('Content-Security-Policy', adminPage
+      ? "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+      : CONTENT_SECURITY_POLICY);
     if (config.isProd) {
       reply.header('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
     }
@@ -154,26 +156,22 @@ function buildApp(opts = {}) {
       request.log.info({
         correlationId: request.id,
         method: request.method,
-        url: request.url,
+        route: request.routeOptions.url || 'unmatched',
         statusCode: reply.statusCode,
         durationMs,
         actorId,
         actorRole
-      }, `[Request Lifecycle] ${request.method} ${request.url} -> ${reply.statusCode} (${durationMs}ms)`);
+      }, `[Request Lifecycle] ${request.method} ${request.routeOptions.url || 'unmatched'} -> ${reply.statusCode} (${durationMs}ms)`);
     }
   });
 
   // 2. CORS Plugin with Strict Origin Validation
   app.register(cors, {
-    origin: (origin, cb) => {
-      // Allow non-browser requests (same-origin, curl, server-to-server)
-      if (!origin) return cb(null, true);
-
+    delegator: (request, callback) => {
+      const origin = request.headers.origin;
       const allowed = config.cors?.origin || [];
-      if (allowed.includes(origin) || allowed.includes('*')) {
-        return cb(null, true);
-      }
-      return cb(new Error(`Origin '${origin}' not permitted by EyeKart CORS policy.`), false);
+      const sameOrigin = origin === `${request.protocol}://${request.host}`;
+      callback(null, { origin: Boolean(origin) && (sameOrigin || allowed.includes(origin) || allowed.includes('*')) });
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -212,6 +210,10 @@ function buildApp(opts = {}) {
   app.register(taxonomyRoutes);
   app.register(pricingRoutes);
   app.register(adminRoutes);
+  app.register(require('./routes/adminWorkspace'));
+  app.register(require('./routes/demoExamReports'));
+  app.register(require('./routes/businessContent'));
+  app.register(require('./routes/productReviews'));
   app.register(cartRoutes);
   app.register(checkoutRoutes);
   app.register(orderRoutes);
@@ -242,6 +244,10 @@ function buildApp(opts = {}) {
     app.register(fastifyStatic, {
       root: stitchDir,
       prefix: '/Stitch/',
+      // These inherited mockups embed clinical findings, insurance approvals
+      // and invoice examples. Exclude their normalized paths outside demo.
+      allowedPath: pathname => config.isDemo
+        || !/eyekart_(?:clinical_examination_report|corporate_optical_insurance_claim|claim_approved_electronic|kra_etr_tax_invoice)/.test(pathname),
       decorateReply: false
     });
   }
@@ -281,6 +287,10 @@ function buildApp(opts = {}) {
     return reply.status(200).send({ message: 'EyeKart API Ready' });
   });
 
+  app.get('/admin', async (request, reply) => {
+    return reply.sendFile('admin.html', path.join(assetsDir, 'admin'));
+  });
+
   const faviconPath = path.join(projectRoot, 'favicon.ico');
   app.get('/favicon.ico', async (req, reply) => {
     if (fs.existsSync(faviconPath)) {
@@ -288,6 +298,67 @@ function buildApp(opts = {}) {
     }
     return reply.status(204).send();
   });
+
+  const siteOrigin = process.env.PUBLIC_SITE_ORIGIN;
+  if (siteOrigin) {
+    const parsedOrigin = new URL(siteOrigin);
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== siteOrigin) {
+      throw new Error('PUBLIC_SITE_ORIGIN must be an HTTPS origin without a trailing slash.');
+    }
+  }
+
+  app.get('/robots.txt', async (request, reply) => {
+    const rules = config.isDemo
+      ? 'User-agent: *\nDisallow: /\n'
+      : 'User-agent: *\nDisallow: /api/\nDisallow: /admin\n';
+    return reply.type('text/plain').send(rules + (!config.isDemo && siteOrigin ? `Sitemap: ${siteOrigin}/sitemap.xml\n` : ''));
+  });
+
+  app.get('/sitemap.xml', async (request, reply) => {
+    if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
+    const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
+    return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
+  });
+
+  app.get('/sw.js', async (request, reply) => reply.type('application/javascript').sendFile('sw.js', projectRoot));
+
+  const missingPage = 'stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html';
+  app.get('/Stitch/' + missingPage, async (request, reply) => reply.code(404).sendFile(missingPage, stitchDir));
+
+  app.setNotFoundHandler((request, reply) => {
+    const pathname = request.url.split('?')[0];
+    const acceptsHtml = request.headers.accept?.includes('text/html') || request.headers.accept === undefined;
+    if (['GET', 'HEAD'].includes(request.method) && acceptsHtml
+      && !/^\/(?:api|assets)(?:\/|$)/.test(pathname)
+      && (!/\.[a-z\d]+$/i.test(pathname) || pathname.endsWith('.html'))) {
+      return reply.code(404).sendFile(missingPage, stitchDir);
+    }
+    return reply.code(404).send({ error: 'Not Found' });
+  });
+
+  const notifications = require('./services/notification/notificationService');
+  if (config.isDemo && !config.isTest) {
+    let timer;
+    let processing = false;
+    app.addHook('onListen', async () => {
+      const processDueNotifications = async () => {
+        if (processing) return;
+        processing = true;
+        try {
+          await notifications.processOutbox();
+        } catch (error) {
+          app.log.warn({ code: error.code }, 'Demo notification sweep failed');
+        } finally {
+          processing = false;
+        }
+      };
+      timer = setInterval(processDueNotifications, 30000);
+      timer.unref();
+      void processDueNotifications();
+    });
+    app.addHook('preClose', async () => clearInterval(timer));
+  }
+  app.addHook('onClose', () => notifications.waitForOutbox());
 
   return app;
 }

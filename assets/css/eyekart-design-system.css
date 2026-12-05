@@ -445,3 +445,121 @@ html:not(.dark) .ek-offline-banner {
   border-top: 1px solid rgba(180, 130, 0, 0.4);
   box-shadow: 0 -4px 24px rgba(11, 28, 48, 0.12);
 }
+
+/* ---- F02: visible keyboard focus on header navigation ---- */
+/* The Stitch header markup puts focus:outline-none on its links, buttons
+   and search input, so keyboard focus was invisible. This rule restores a
+   visible focus ring on every header control. It uses the cobalt-diopter
+   token and !important because the Tailwind Play CDN's focus:outline-none
+   (two classes of specificity) would otherwise win over a plain
+   element + pseudo-class selector. Scoped to <header> only, so page
+   content keeps its own focus treatment. */
+header a:focus-visible,
+header button:focus-visible,
+header input:focus-visible {
+  outline: 2px solid var(--ek-color-cobalt-diopter, #0047BA) !important;
+  outline-offset: 2px;
+}
+
+/* ---- F02: premium editorial elevation of navigation ---- */
+/* Oram's visual mandate (2026-12-03): the Wave 1 design system is only the
+   foundation — navigation must VISIBLY read as premium editorial / luxury
+   eyewear. These rules elevate the existing header structure only: no
+   markup moves, no copy/price/phone/address changes, no height or width
+   changes to the header rows (so main's top padding still clears it), no
+   layout movement on hover or scroll — colour and underline only. All
+   rules live here in the central stylesheet, so all 23 pages get the same
+   treatment from one place. */
+
+/* 1. Hairline separation under the fixed header (the header has only a
+   faint shadow today). Border-box sizing keeps the header height
+   unchanged, so no page's content shifts. */
+header {
+  border-bottom: 1px solid rgba(143, 163, 255, 0.16);
+}
+
+/* 2. Top-level category links (desktop row + mobile strip — same <nav>):
+   semibold editorial weight with a cobalt underline that draws in on
+   hover/focus and stays drawn on the current page. The underline is a
+   pseudo-element transform only; it never moves layout. */
+header nav > a[data-path],
+header nav > div > a[data-path] {
+  position: relative;
+  font-weight: 600;
+}
+header nav > a[data-path]::after,
+header nav > div > a[data-path]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 2px;
+  background: var(--ek-color-cobalt-diopter, #0047BA);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.25s ease;
+}
+header nav > a[data-path]:hover::after,
+header nav > div > a[data-path]:hover::after,
+header nav > a[data-path]:focus-visible::after,
+header nav > div > a[data-path]:focus-visible::after,
+header nav > a[data-path][aria-current="page"]::after,
+header nav > div > a[data-path][aria-current="page"]::after {
+  transform: scaleX(1);
+}
+
+/* 3. Mega-menu panels: a 2px cobalt top accent, roomier padding, and
+   ruled section headings. Panel headings are already uppercase in the
+   markup; the rule adds the editorial hairline + wider tracking. */
+header [class~="group-hover:block"] {
+  border-top: 2px solid var(--ek-color-cobalt-diopter, #0047BA);
+  padding-top: 2.5rem;
+  padding-bottom: 2.5rem;
+}
+header [class~="group-hover:block"] h4 {
+  letter-spacing: 0.14em;
+  border-bottom: 1px solid rgba(143, 163, 255, 0.22);
+  padding-bottom: 0.5rem;
+}
+
+header a[aria-expanded="false"] + .ek-mega-panel {
+  display: none !important;
+}
+header a[aria-expanded="true"] + .ek-mega-panel {
+  display: block !important;
+}
+
+/* 4. Breadcrumbs: small-caps editorial treatment — uppercase, tracked,
+   current page semibold. Text-transform is presentation only; the words
+   (copy) are unchanged. */
+[data-ek-breadcrumb] ol {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+[data-ek-breadcrumb] [aria-current="page"] {
+  font-weight: 700;
+}
+
+/* 5. Dark-mode hover legibility (pre-existing defect, exposed by the F02
+   elevation screenshots and confirmed identical on origin/main): the
+   Stitch markup uses hover:text-on-surface on the top-level menu links,
+   but the Tailwind Play CDN generates that hover rule from the LIGHT
+   token (#0B1C30) and the dark remap never covered hover variants, so a
+   hovered trigger turned dark-on-dark and vanished. Pin the hover /
+   focus colour to the dark on-surface value (#E8EDF5 — the same value
+   the dark remap gives .text-on-surface). */
+.dark header nav a[data-path]:hover,
+.dark header nav a[data-path]:focus-visible {
+  color: #e8edf5;
+}
+
+/* Reserve the glyph box so switching from fallback text cannot shift layout. */
+span.material-symbols-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+}

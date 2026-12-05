@@ -25,9 +25,7 @@ function getPool() {
       poolConfig.database = config.db.database;
     }
 
-    if (config.db.ssl) {
-      poolConfig.ssl = config.db.ssl;
-    }
+    poolConfig.ssl = config.db.ssl;
 
     pool = new Pool(poolConfig);
 

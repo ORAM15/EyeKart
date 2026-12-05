@@ -3,7 +3,7 @@
  * Manages clinical optical prescriptions, refractive parameter validation,
  * immutable revision history, and patient ownership boundaries.
  */
-const { query } = require('../db/pool');
+const { query, withTransaction } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 const notificationService = require('./notification/notificationService');
 
@@ -173,110 +173,128 @@ async function createPrescription({
   // Validate parameters
   const validatedValues = validateRefractiveValues(values);
 
-  // If orderId is provided, verify ownership
-  if (orderId) {
-    const orderCheck = await query(`SELECT user_id FROM orders WHERE id::text = $1 OR order_number = $1`, [orderId]);
-    if (orderCheck.rows.length === 0) {
-      const err = new Error('Referenced order does not exist.');
-      err.statusCode = 404;
-      err.code = 'ORDER_NOT_FOUND';
-      throw err;
+  return withTransaction(async client => {
+    // If orderId is provided, verify ownership
+    if (orderId) {
+      const orderCheck = await client.query(`SELECT id, user_id FROM orders WHERE id::text = $1 OR order_number = $1 FOR UPDATE`, [orderId]);
+      if (orderCheck.rows.length === 0) {
+        const err = new Error('Referenced order does not exist.');
+        err.statusCode = 404;
+        err.code = 'ORDER_NOT_FOUND';
+        throw err;
+      }
+      if (orderCheck.rows[0].user_id !== userId) {
+        const err = new Error('Cannot attach prescription to an order belonging to another customer.');
+        err.statusCode = 403;
+        err.code = 'FORBIDDEN';
+        throw err;
+      }
+      orderId = orderCheck.rows[0].id;
     }
-    if (orderCheck.rows[0].user_id !== userId) {
-      const err = new Error('Cannot attach prescription to an order belonging to another customer.');
-      err.statusCode = 403;
-      err.code = 'FORBIDDEN';
-      throw err;
+
+    // If documentId is provided, verify ownership
+    if (documentId) {
+      const docCheck = await client.query(`SELECT user_id FROM stored_documents WHERE id::text = $1 AND purpose = 'PRESCRIPTION' AND NOT is_quarantined FOR UPDATE`, [documentId]);
+      if (docCheck.rows.length === 0) {
+        const err = new Error('Referenced medical document does not exist.');
+        err.statusCode = 404;
+        err.code = 'DOCUMENT_NOT_FOUND';
+        throw err;
+      }
+      if (docCheck.rows[0].user_id !== userId) {
+        const err = new Error('Cannot attach a medical document belonging to another customer.');
+        err.statusCode = 403;
+        err.code = 'FORBIDDEN_DOCUMENT_ACCESS';
+        throw err;
+      }
+      // The same customer upload can be retried after a response is lost.
+      if (autoSubmit && prescriptionMode === 'UPLOAD') {
+        const { rows: [existing] } = await client.query(`
+          SELECT p.*, row_to_json(r) AS revision
+          FROM prescriptions p JOIN prescription_revisions r
+            ON r.prescription_id = p.id AND r.revision_number = p.current_revision
+          WHERE p.user_id = $1 AND p.document_id = $2 AND p.order_id IS NOT DISTINCT FROM $3
+            AND p.status = 'PENDING_OPTOMETRIST_REVIEW'
+          ORDER BY p.created_at DESC LIMIT 1
+        `, [userId, documentId, orderId]);
+        if (existing) {
+          const { revision, ...prescription } = existing;
+          return { ...prescription, currentRevision: revision, revisions: [revision], reviews: [] };
+        }
+      }
     }
-  }
 
-  // If documentId is provided, verify ownership
-  if (documentId) {
-    const docCheck = await query(`SELECT user_id FROM stored_documents WHERE id::text = $1`, [documentId]);
-    if (docCheck.rows.length === 0) {
-      const err = new Error('Referenced medical document does not exist.');
-      err.statusCode = 404;
-      err.code = 'DOCUMENT_NOT_FOUND';
-      throw err;
-    }
-    if (docCheck.rows[0].user_id !== userId) {
-      const err = new Error('Cannot attach a medical document belonging to another customer.');
-      err.statusCode = 403;
-      err.code = 'FORBIDDEN_DOCUMENT_ACCESS';
-      throw err;
-    }
-  }
+    const initialStatus = autoSubmit ? RX_STATES.PENDING_OPTOMETRIST_REVIEW : RX_STATES.DRAFT;
 
-  const initialStatus = autoSubmit ? RX_STATES.PENDING_OPTOMETRIST_REVIEW : RX_STATES.DRAFT;
-
-  // Insert master prescription record
-  const rxRes = await query(
-    `INSERT INTO prescriptions (
-      user_id, order_id, current_revision, status, prescription_mode, source, notes, document_id
-    ) VALUES ($1, $2, 1, $3, $4, $5, $6, $7)
-    RETURNING *`,
-    [userId, orderId || null, initialStatus, prescriptionMode, source, patientNote || null, documentId || null]
-  );
-  const rx = rxRes.rows[0];
-
-  // Insert Revision 1
-  const revRes = await query(
-    `INSERT INTO prescription_revisions (
-      prescription_id, revision_number,
-      od_sph, od_cyl, od_axis, od_add,
-      os_sph, os_cyl, os_axis, os_add,
-      pd, patient_note, author_id
-    ) VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-    RETURNING *`,
-    [
-      rx.id,
-      validatedValues.od_sph,
-      validatedValues.od_cyl,
-      validatedValues.od_axis,
-      validatedValues.od_add,
-      validatedValues.os_sph,
-      validatedValues.os_cyl,
-      validatedValues.os_axis,
-      validatedValues.os_add,
-      validatedValues.pd,
-      patientNote || null,
-      userId
-    ]
-  );
-  const rev1 = revRes.rows[0];
-
-  // If linked to order and autoSubmit, update order status
-  if (orderId && autoSubmit) {
-    await query(
-      `UPDATE orders 
-       SET prescription_status = 'PENDING_OPTOMETRIST_REVIEW',
-           prescription_snapshot = $1,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [JSON.stringify({ rxId: rx.id, revision: 1, values: validatedValues }), orderId]
+    // Insert master prescription record
+    const rxRes = await client.query(
+      `INSERT INTO prescriptions (
+        user_id, order_id, current_revision, status, prescription_mode, source, notes, document_id
+      ) VALUES ($1, $2, 1, $3, $4, $5, $6, $7)
+      RETURNING *`,
+      [userId, orderId || null, initialStatus, prescriptionMode, source, patientNote || null, documentId || null]
     );
-  }
+    const rx = rxRes.rows[0];
 
-  await logAuditEvent({
-    actorId: userId,
-    actorRole: 'CUSTOMER',
-    ipAddress,
-    action: 'PRESCRIPTION_CREATED',
-    entity: 'Prescription',
-    entityId: rx.id,
-    metadata: {
-      orderId,
-      status: initialStatus,
-      revision: 1
+    // Insert Revision 1
+    const revRes = await client.query(
+      `INSERT INTO prescription_revisions (
+        prescription_id, revision_number,
+        od_sph, od_cyl, od_axis, od_add,
+        os_sph, os_cyl, os_axis, os_add,
+        pd, patient_note, author_id
+      ) VALUES ($1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING *`,
+      [
+        rx.id,
+        validatedValues.od_sph,
+        validatedValues.od_cyl,
+        validatedValues.od_axis,
+        validatedValues.od_add,
+        validatedValues.os_sph,
+        validatedValues.os_cyl,
+        validatedValues.os_axis,
+        validatedValues.os_add,
+        validatedValues.pd,
+        patientNote || null,
+        userId
+      ]
+    );
+    const rev1 = revRes.rows[0];
+
+    // If linked to order and autoSubmit, update order status
+    if (orderId && autoSubmit) {
+      await client.query(
+        `UPDATE orders
+         SET prescription_status = 'PENDING_OPTOMETRIST_REVIEW',
+             prescription_snapshot = $1,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [JSON.stringify({ rxId: rx.id, revision: 1, values: validatedValues }), orderId]
+      );
     }
-  });
 
-  return {
-    ...rx,
-    currentRevision: rev1,
-    revisions: [rev1],
-    reviews: []
-  };
+    await logAuditEvent({
+      actorId: userId,
+      actorRole: 'CUSTOMER',
+      ipAddress,
+      action: 'PRESCRIPTION_CREATED',
+      entity: 'Prescription',
+      entityId: rx.id,
+      metadata: {
+        orderId,
+        status: initialStatus,
+        revision: 1
+      }
+    }, client);
+
+    return {
+      ...rx,
+      currentRevision: rev1,
+      revisions: [rev1],
+      reviews: []
+    };
+  });
 }
 
 /**

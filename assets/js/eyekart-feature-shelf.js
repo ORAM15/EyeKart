@@ -140,11 +140,43 @@
               if (card.pivot) card.pivot.rotation.y = card.yaw;
               card.dirty = true;
             }
+            // QA12: a tap is a need — load this card's model now if it
+            // has not started yet (no-op until THREE is ready; the
+            // approach observer below is the normal trigger).
+            requestCardModel(card);
             wake();
           });
         })(card.turnBtns[b]);
       }
     });
+
+    // QA12: load one card's GLB only when needed. The shelf sits below
+    // the fold, so each card loads when it approaches the viewport
+    // (600px rootMargin, so it is ready before the user reaches it) or
+    // when the user interacts with it first. Until then the card keeps
+    // its static fallback and no GLB is fetched. On the homepage the
+    // opening film already fetches these 4 GLBs, so the entry saving
+    // is the duplicate requests — and the full saving if the film is
+    // ever skipped. No-op until THREE + the renderer exist.
+    var threeCtx = null;
+    function requestCardModel(card) {
+      if (card._loadStarted || !threeCtx) return;
+      card._loadStarted = true;
+      var THREE = threeCtx.THREE;
+      var renderer = threeCtx.renderer;
+      shared.loadGlb(card.url).then(function (model) {
+        if (!model) {
+          showFallback(card);
+          return;
+        }
+        // Show the frame in its catalog default finish so it reads
+        // clearly on the white card (EK-902's baked colour is pale).
+        if (card.tint && shared.tintFrameMaterials) {
+          try { shared.tintFrameMaterials(model, card.tint); } catch (e) { /* keep the baked colour */ }
+        }
+        buildCardScene(THREE, renderer, card, model);
+      });
+    }
 
     shared.load().then(function (THREE) {
       if (!THREE) {
@@ -167,6 +199,7 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: card bg shows through
+      threeCtx = { THREE: THREE, renderer: renderer };
 
       cards.forEach(function (card) {
         try {
@@ -178,18 +211,16 @@
         observeVisibility(card);
         observeResize(card);
         resizeCard(card);
-        shared.loadGlb(card.url).then(function (model) {
-          if (!model) {
-            showFallback(card);
-            return;
+        // QA12: load when the card approaches the viewport, or
+        // immediately where IntersectionObserver is unavailable
+        // (today's behaviour).
+        if (typeof IntersectionObserver === 'undefined') { requestCardModel(card); return; }
+        var io = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) { io.disconnect(); requestCardModel(card); }
           }
-          // Show the frame in its catalog default finish so it reads
-          // clearly on the white card (EK-902's baked colour is pale).
-          if (card.tint && shared.tintFrameMaterials) {
-            try { shared.tintFrameMaterials(model, card.tint); } catch (e) { /* keep the baked colour */ }
-          }
-          buildCardScene(THREE, renderer, card, model);
-        });
+        }, { rootMargin: '600px 0px' });
+        io.observe(card.stage);
       });
       wake();
     });

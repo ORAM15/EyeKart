@@ -593,7 +593,83 @@
     }
   };
 
+  // Keep the local visual metadata for in-device try-on and hydrate commercial
+  // fields from the same-origin catalog used by quotes and the owner console.
+  async function refreshCommercialCatalog() {
+    const response = await global.fetch('/api/products', {
+      credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal.timeout(4500)
+    });
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const { data } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Catalog unavailable');
+    const products = new Map(data.map(product => [product.sku, product]));
+    const visualAssets = new Map(EyeKartCatalog.map(frame => [frame.sku, frame]));
+    const catalog = data.map(product => {
+      const existing = visualAssets.get(product.sku) || {};
+      const frame = {
+        ...existing,
+        ...product,
+        category: product.categoryId || existing.category || '',
+        collection: existing.collection || product.collectionId,
+        variants: (product.variants || []).map(variant => ({
+          ...variant, price: Number(product.price) + Number(variant.priceDelta || 0)
+        }))
+      };
+      if (existing.asset3D?.modelUrl && !product.asset3D?.modelUrl) frame.asset3D = existing.asset3D;
+      return frame;
+    });
+    EyeKartCatalog.splice(0, EyeKartCatalog.length, ...catalog);
+
+    const cards = Array.from(global.document.querySelectorAll('div[data-sku].group'));
+    const grid = cards[0]?.parentElement;
+    if (grid && global.location.pathname.includes('eyekart_optical_catalog_faceted_filters')) {
+      const listed = new Set(cards.map(card => card.dataset.sku));
+      for (const product of data.filter(frame => !listed.has(frame.sku))) {
+        const card = global.document.createElement('div');
+        card.className = 'group bg-optical-white rounded-xl p-5 flex flex-col gap-3';
+        card.dataset.sku = product.sku;
+        const title = global.document.createElement('h3');
+        title.className = 'font-headline-sm text-primary';
+        title.textContent = product.name;
+        const details = global.document.createElement('p');
+        details.textContent = [product.sku, product.material, product.dimensions].filter(Boolean).join(' · ');
+        const price = global.document.createElement('p');
+        price.className = 'font-data-metric font-bold text-primary';
+        price.textContent = CatalogService.formatPriceKSh(product.price);
+        const link = global.document.createElement('a');
+        link.className = 'bg-primary text-on-primary font-label-sm p-2 rounded text-center';
+        link.href = '#';
+        link.dataset.path = 'product-details';
+        link.textContent = 'Specs Sheet';
+        card.append(title, details, price, link);
+        grid.append(card);
+      }
+    }
+    for (const card of cards) {
+      const product = products.get(card.dataset.sku);
+      if (!product) {
+        card.remove();
+        continue;
+      }
+      const amount = card.querySelector('.text-right .font-data-metric');
+      const comparison = card.querySelector('.text-right .line-through');
+      if (amount) amount.textContent = CatalogService.formatPriceKSh(product.price);
+      if (comparison) {
+        comparison.hidden = product.compareAtPrice == null;
+        comparison.textContent = product.compareAtPrice == null ? '' : CatalogService.formatPriceKSh(product.compareAtPrice);
+      }
+    }
+    return catalog;
+  }
+
   global.EyeKartCatalog = EyeKartCatalog;
   global.CatalogService = CatalogService;
+  if (global.document && global.fetch && global.AbortSignal?.timeout) {
+    CatalogService.ready = new Promise(resolve => {
+      const start = () => refreshCommercialCatalog().then(resolve, () => resolve(null));
+      if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', start, { once: true });
+      else start();
+    });
+  }
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));

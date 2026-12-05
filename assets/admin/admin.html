@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>EyeKart Operations</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/assets/admin/admin.css">
+  <script src="/assets/admin/admin.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="overview-icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
+    <symbol id="products-icon" viewBox="0 0 24 24"><path d="m4 7 8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4m-8 4v10"/></symbol>
+    <symbol id="orders-icon" viewBox="0 0 24 24"><path d="M5 7h14l1 14H4zM9 9V6a3 3 0 0 1 6 0v3"/></symbol>
+    <symbol id="appointments-icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 11h18m-13 5h3m2 0h3"/></symbol>
+    <symbol id="clinical-icon" viewBox="0 0 24 24"><path d="M8 3h8l4 4v14H4V3h4zm7 0v5h5m-8 4v6m-3-3h6"/></symbol>
+    <symbol id="staff-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2m2-15a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 5v2"/></symbol>
+    <symbol id="promotions-icon" viewBox="0 0 24 24"><path d="M3 12 12 3h8v8l-9 9z"/><circle cx="16" cy="7" r="1"/></symbol>
+    <symbol id="content-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-14 4h4m-4 3h10"/></symbol>
+    <symbol id="reviews-icon" viewBox="0 0 24 24"><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+    <symbol id="theme-icon" viewBox="0 0 24 24"><path d="M20 15a8 8 0 0 1-11-11 8.5 8.5 0 1 0 11 11Z"/></symbol>
+    <symbol id="menu-icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="arrow-icon" viewBox="0 0 24 24"><path d="M5 12h13m-5-5 5 5-5 5"/></symbol>
+  </svg>
+  <div id="loading" class="full-message" role="status">Connecting to EyeKart…</div>
+  <section id="signin" class="sign-in" hidden>
+    <aside class="sign-in-visual">
+      <div class="brand"><span class="brand-mark"><svg><use href="#eye"/></svg></span><strong>EyeKart<span>Operations</span></strong></div>
+      <h1>Manage your optical business.</h1>
+      <p>Catalog, commerce and clinical operations.</p>
+    </aside>
+    <div class="sign-in-content">
+      <div class="sign-in-form">
+        <p class="mode-tag" data-mode hidden></p>
+        <h2>Staff sign in</h2>
+        <p class="muted">Use your EyeKart staff account to continue.</p>
+        <form id="login">
+          <label>Email <input name="email" type="email" autocomplete="username" required maxlength="255"></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+          <label id="login-mfa" hidden>Authenticator or recovery code <input name="mfaCode" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="32"></label>
+          <p class="form-error" role="alert"></p>
+          <button class="primary" type="submit">Sign in <svg><use href="#arrow-icon"/></svg></button>
+        </form>
+        <details data-password-recovery hidden>
+          <summary>Recover a demo account</summary>
+          <form data-reset-request>
+            <label>Email<input name="email" type="email" autocomplete="username" maxlength="255" required></label>
+            <button class="button" type="submit">Request recovery code</button>
+          </form>
+          <form data-reset-confirm>
+            <label>Recovery code<input name="token" type="text" autocomplete="one-time-code" spellcheck="false" maxlength="128" required></label>
+            <label>New password<input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+            <button class="button" type="submit">Update password</button>
+          </form>
+          <p role="status"></p>
+        </details>
+        <a href="/">Return to storefront</a>
+      </div>
+    </div>
+  </section>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a href="#overview" class="brand"><span class="brand-mark"><svg><use href="#eye"/></svg></span><strong>EyeKart<span>Operations</span></strong></a>
+      <nav id="nav" aria-label="Workspace"></nav>
+      <div class="account">
+        <span id="avatar" class="avatar" aria-hidden="true"></span>
+        <span><strong id="account-name"></strong><small id="account-role"></small></span>
+        <button id="logout" class="signout" type="button">Sign out</button>
+      </div>
+    </aside>
+    <div class="main-column">
+      <header class="topbar">
+        <button type="button" class="icon-button menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg><use href="#menu-icon"/></svg></button>
+        <span class="breadcrumb">Workspace <span aria-hidden="true">/</span> <strong id="crumb"></strong></span>
+        <div class="top-actions">
+          <span class="mode-tag" data-mode hidden></span>
+          <button type="button" id="theme" class="icon-button" aria-label="Toggle dark theme"><svg><use href="#theme-icon"/></svg></button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div id="view"></div>
+      </main>
+    </div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script defer src="/assets/js/server-password-recovery.js"></script>
+</body>
+</html>
