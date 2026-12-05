@@ -100,7 +100,12 @@
     if (!products.length) return;
 
     // Shapes with real counts. Each tile shows a live 3D frame of the
-    // first catalog product in that shape, turning slowly.
+    // first catalog product in that shape, turning slowly — except the
+    // square tile: the first square (EK-308) displays its first variant
+    // Crystal Lucent #F4F3F0, effectively white on a light tile, so the
+    // frame is invisible. The square tile instead shows EK-420 (Olive
+    // Green #2C3E2D), a real square frame from the catalog. Display
+    // choice only — catalog data, counts and prices are unchanged.
     var shapes = {};
     var shapeFirst = {};
     products.forEach(function (p) {
@@ -109,10 +114,17 @@
         if (!shapeFirst[p.shape]) shapeFirst[p.shape] = p;
       }
     });
+    var SQUARE_REP_SKU = 'EK-420';
     var shapeTiles = Object.keys(shapes).sort().map(function (shape) {
       var label = SHAPE_NAMES[shape] || shape;
-      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 16px;display:block;">' +
-        stageHtml(shapeFirst[shape], 120) +
+      var rep = shapeFirst[shape];
+      if (shape === 'square') {
+        for (var k = 0; k < products.length; k++) {
+          if (products[k].sku === SQUARE_REP_SKU) { rep = products[k]; break; }
+        }
+      }
+      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
+        stageHtml(rep, 120) +
         '<span class="ek-tile-title" style="font-family:Georgia,serif;font-size:22px;font-weight:700;">' + esc(label) + '</span>' +
         '<span class="ek-tile-sub" style="display:block;color:#666;margin-top:4px;">' + shapes[shape] + ' frame' + (shapes[shape] === 1 ? '' : 's') + ' · Explore →</span></a>';
     }).join('');
@@ -127,11 +139,11 @@
       mats[fam].count += 1;
     });
     var matTiles = Object.keys(mats).sort().map(function (fam) {
-      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px 16px;display:block;">' +
+      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
         stageHtml(famFirst[fam], 120) +
         '<span class="ek-tile-title" style="font-family:Georgia,serif;font-size:22px;font-weight:700;">' + esc(fam) + '</span>' +
         '<span class="ek-tile-sub" style="display:block;color:#666;margin-top:4px;">' + mats[fam].count + ' frame' + (mats[fam].count === 1 ? '' : 's') + '</span>' +
-        '<span class="ek-tile-note" style="display:block;color:#888;font-size:13px;margin-top:6px;">' + esc(mats[fam].example) + '</span></a>';
+        '<span class="ek-tile-note" style="display:block;color:#6E6250;font-size:13px;margin-top:6px;">' + esc(mats[fam].example) + '</span></a>';
     }).join('');
 
     // The Try @ Home fitting card carries a live 3D frame (EK-902, the

@@ -168,7 +168,7 @@
     if (old) old.remove();
     var modal = el(
       '<div id="ek-collection-tryon-modal" style="position:fixed;inset:0;z-index:100;background:rgba(11,28,48,0.72);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 12px;">' +
-      '<div style="background:#fff;border-radius:16px;max-width:1060px;width:100%;padding:24px;">' +
+      '<div style="background:#FDFBF6;border-radius:16px;max-width:1060px;width:100%;padding:24px;">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><h2 style="font-size:22px;font-weight:700;">See yourself in every frame</h2>' +
       '<button id="ek-ct-close" style="font-size:22px;line-height:1;padding:4px 10px;">×</button></div>' +
       '<p style="color:#555;margin:6px 0 16px;">Upload one clear front-facing photo. Your photo stays in this browser — it is never uploaded to a server — and every EyeKart frame is drawn on it below.</p>' +
