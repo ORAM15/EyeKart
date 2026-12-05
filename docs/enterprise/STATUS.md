@@ -10,11 +10,11 @@ Core checkpoint `0eb3b46` is published on [`enterprise/core` (PR #39)](https://g
 | C01–C05 | Codex | Demo controls verified | Role-scoped sessions and clinical records, administrative CSP, staff TOTP, MFA recovery codes, isolated password reset and session revocation. Independent release privacy and security review remains open. |
 | D01–D05 | Codex | Catalog demo verified | Owner-editable frames, variants and lens rates, DB search and facets, sellable stock and audited inventory adjustments. Stock is allocated at SKU level. POS reconciliation requires an approved integration. |
 | E01–E05, E07 | Codex / Muse | Commerce demo verified | Server cart, authoritative quotes, transactional reserves, isolated simulated settlement, dispatch and order tracking. Includes capped promotions and moderated purchase reviews. |
-| G01–G09 | Codex | Operations demo verified | Responsive owner and clinical consoles backed by SQL, covering inventory, orders, appointments, staff, examination reports, prescription review, website copy and promotions. |
+| G01–G09 | Codex | Operations demo verified | Responsive owner and clinical consoles backed by SQL, covering inventory, orders, appointments, staff, examination reports, prescription review, published website copy and promotions. |
 | I01–I02, I05 | Codex | Demo providers verified | Leased notification outbox, persisted fulfillment and authenticated tracking. Provider activation requires approved credentials and operations policy. |
 | K01–K05 | Codex / QA | CI and local evidence published | See [QA evidence](QA.md) and the [independent defect register](QA_REGISTER.md) for individual revisions, local browser results and open checks. |
 | F, H | Muse / Codex | In integration review | Muse [PR #42](https://github.com/ORAM15/EyeKart/pull/42) reconciled with authenticated storefront views. See [Wave 2 evidence](STOREFRONT-WAVE2.md) and [storefront task ledger](TASKS.md). |
-| C06, B04–B06, K06 | Owner / Codex | Release dependencies | Approved deployment, verified live providers, privacy review, managed restore and physical VTO device validation remain external release gates. |
+| C06, B04–B06, K06 | Owner / Codex | Release dependencies | Approved deployment, verified live providers, [clinical data and privacy review](CLINICAL-DATA-REVIEW.md), managed restore and physical VTO device validation remain external release gates. |
 
 ## Run the local demo
 
