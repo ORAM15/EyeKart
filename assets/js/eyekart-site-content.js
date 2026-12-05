@@ -7,7 +7,8 @@
     title: slot.querySelector('[data-content-title]'),
     body: slot.querySelector('[data-content-body]')
   }));
-  if (!slots.length) return;
+  const mode = document.querySelector('[data-storefront-mode]');
+  if (!slots.length && !mode) return;
 
   let pending;
   async function refresh() {
@@ -26,6 +27,9 @@
         credentials: 'omit', cache: 'no-store', signal: controller.signal
       });
       if (!response.ok) return;
+      if (mode && response.headers.get('X-EyeKart-Mode') === 'demo') {
+        mode.textContent = 'EyeKart demo · Sample products and simulated checkout';
+      }
       const { data } = await response.json();
       if (!Array.isArray(data) || controller.signal.aborted) return;
       for (const slot of slots) {

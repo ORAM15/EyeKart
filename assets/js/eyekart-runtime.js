@@ -1609,10 +1609,15 @@
         if (!group.contains(event.relatedTarget)) setExpanded(false);
       });
       group.addEventListener('keydown', function (event) {
-        if (event.key !== 'Escape' || trigger.getAttribute('aria-expanded') !== 'true') return;
-        event.preventDefault();
-        trigger.focus();
-        setExpanded(false);
+        if (event.key === 'ArrowDown' && event.target === trigger) {
+          event.preventDefault();
+          setExpanded(true);
+          panel.querySelector('a[href]')?.focus();
+        } else if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+          event.preventDefault();
+          trigger.focus();
+          setExpanded(false);
+        }
       });
     });
   }

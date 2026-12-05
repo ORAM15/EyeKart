@@ -14,7 +14,7 @@ before(async () => {
 after(() => browser?.close());
 
 async function withPage(width, run) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   try {
     const page = await context.newPage();
     await page.goto(new URL(home, base).href, { waitUntil: 'domcontentloaded', timeout: 15000 });
@@ -26,7 +26,8 @@ test('F02 Escape dismisses the visible mega-menu and returns keyboard focus', ()
   const trigger = page.locator('header a[aria-haspopup=true][data-path=eyeglasses-collection]').first();
   const panelLink = trigger.locator('..').locator('a[data-path=shape-round]');
   await page.locator('header .ek-mega-panel').first().waitFor({ state: 'attached' });
-  await trigger.focus();
+  await trigger.waitFor({ state: 'visible' });
+  await trigger.press('ArrowDown');
   await panelLink.waitFor({ state: 'visible', timeout: 4500 });
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
   await panelLink.focus();
