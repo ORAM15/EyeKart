@@ -245,6 +245,9 @@
       try {
         renderer.setSize(card.w, card.h, false);
         renderer.render(card.scene, card.camera);
+        // Transparent WebGL pixels must replace, not blend over, the previous pose.
+        // Clear the full backing buffer (including high-DPR pixels) before copying.
+        card.ctx2d.clearRect(0, 0, card.canvas2d.width, card.canvas2d.height);
         card.ctx2d.drawImage(renderer.domElement, 0, 0, card.canvas2d.width, card.canvas2d.height);
       } catch (e) {
         showFallback(card);
