@@ -1,13 +1,13 @@
 # EyeKart engineering ledger
 
-Core checkpoint `0eb3b46` is published on [`enterprise/core` (PR #39)](https://github.com/ORAM15/EyeKart/pull/39). The owner demo and storefront reconciliation are on [`enterprise/integration` (PR #40)](https://github.com/ORAM15/EyeKart/pull/40), based on main `eddb1b2` including PR #38. The latest PR checks are the source for current remote CI status.
+Core checkpoint `0eb3b46` is published on [`enterprise/core` (PR #39)](https://github.com/ORAM15/EyeKart/pull/39). The owner demo and storefront reconciliation are on [`enterprise/integration` (PR #40)](https://github.com/ORAM15/EyeKart/pull/40), reconciled with main `3ced417` including PRs #38 and #46. The latest PR checks are the source for current remote CI status.
 
 | Tasks | Owner | State | Scope and evidence |
 | --- | --- | --- | --- |
 | A01–A02 | Codex | Verified in demo | Existing Fastify, PostgreSQL, Stitch and ThreeUI architecture retained. `/health`, `/ready`, `/api/products` and `/admin` verified locally. |
 | B01 | Codex / owner | Demo restore verified | Synthetic prior-schema `pg_dump`, SHA-256 and isolated `pg_restore` succeeded. Managed restore and recovery objectives require provider access. |
 | B02–B03 | Codex | Verified locally | Serialized checksummed migrations, repeatable seed, readiness and production TLS checks. Live mode rejects seeded data and simulator access. |
-| C01–C05 | Codex | Demo controls verified | Role-scoped sessions and clinical records, administrative CSP, staff TOTP, one-time recovery codes and session revocation. Independent release privacy and security review remains open. |
+| C01–C05 | Codex | Demo controls verified | Role-scoped sessions and clinical records, administrative CSP, staff TOTP, MFA recovery codes, isolated password reset and session revocation. Independent release privacy and security review remains open. |
 | D01–D05 | Codex | Catalog demo verified | Owner-editable frames, variants and lens rates, DB search and facets, sellable stock and audited inventory adjustments. Stock is allocated at SKU level. POS reconciliation requires an approved integration. |
 | E01–E05, E07 | Codex / Muse | Commerce demo verified | Server cart, authoritative quotes, transactional reserves, isolated simulated settlement, dispatch and order tracking. Includes capped promotions and moderated purchase reviews. |
 | G01–G09 | Codex | Operations demo verified | Responsive owner and clinical consoles backed by SQL, covering inventory, orders, appointments, staff, examination reports, prescription review, website copy and promotions. |

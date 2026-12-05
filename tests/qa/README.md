@@ -55,3 +55,10 @@ For the integrated camera lifecycle and mobile accessibility checks, use a demo 
 QA_ORIGIN=http://127.0.0.1:3000 NODE_PATH=/path/to/qa-tools/node_modules \
   node --test tests/qa/vto-consent.test.cjs tests/qa/storefront-accessibility.test.cjs
 ```
+
+For C01, start the local demo with migration 012 and a private `DEMO_RESET_MAILBOX` outside the checkout. Set the same mailbox path for the test process. The test creates a disposable synthetic customer and verifies the recovery form through sign-in with the replacement password.
+
+```sh
+QA_ORIGIN=http://127.0.0.1:3000 NODE_PATH=/path/to/qa-tools/node_modules \
+  node --test tests/qa/password-recovery.test.cjs
+```

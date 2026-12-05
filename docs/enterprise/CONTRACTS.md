@@ -40,3 +40,9 @@ Keep current storefront and VTO file ownership. The repository still contains a 
 `GET /api/pricing/lens-options` returns KES prices in minor units, grouped by `type`, `index`, and `coating`. The configuration keys are the values accepted in an order quote. Existing compatibility rules still validate combinations before pricing. An available rate is snapshotted with the customer quote.
 
 Administrators can change a rate in **Products → Lens prices** or use `PATCH /api/admin/lens-prices` with `{kind, option, priceMinor}`. Changes are audited and apply to new quotes. Migration 011 preserves the previous backend default rates as configurable starting values. Commercial sign-off is required for any live price list.
+
+## Demo account recovery
+
+`GET /api/auth/password-reset/status` returns `{enabled}`. The recovery forms appear only when the isolated demo has a private local mailbox configured. `POST /api/auth/password-reset/request` accepts `{email}` and returns the same HTTP 202 message for known and unknown accounts. Only synthetic `.test` accounts receive a code. `POST /api/auth/password-reset/confirm` accepts `{token, newPassword}`. A successful request changes the password, consumes the code and revokes all sessions. Enrolled staff keep their existing MFA requirement.
+
+Migration 012 stores the hash and expiry of the random one-time code. The private demo mailbox receives the raw code, which expires after 30 minutes. No reset code is returned over HTTP. Live recovery needs an approved delivery provider and remains disabled.

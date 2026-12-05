@@ -42,3 +42,15 @@ npm.cmd test --prefix server
 ```
 
 The hosted Codex portal requires an authenticated owner session. Use the local instructions if the portal reports 503 even while the in-environment `/ready` probe succeeds.
+
+## Optional synthetic password recovery
+
+Use a private directory owned by your Windows account, outside the checkout. Run these commands in the PowerShell session that will launch EyeKart. Use the demo launcher or run migrations before restarting the server.
+
+```powershell
+$env:DEMO_RESET_MAILBOX = Join-Path $env:LOCALAPPDATA 'EyeKart\DemoResetMailbox'
+New-Item -ItemType Directory -Path $env:DEMO_RESET_MAILBOX -Force | Out-Null
+./docs/enterprise/Start-EyeKartDemo.ps1
+```
+
+On the customer or staff sign-in page, open **Recover a demo account** and request a code for a synthetic `.test` address. On your computer, open the mailbox folder and find the JSON file whose `recipient` matches the demo address. Enter its `token` and a new demo password in the recovery form. The code expires after 30 minutes and works once. Remove the JSON file after the demo. Keep the mailbox outside shared folders and leave `DEMO_RESET_MAILBOX` unset on hosted previews that have no private operator access.
