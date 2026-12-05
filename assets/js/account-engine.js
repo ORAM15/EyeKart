@@ -596,6 +596,7 @@
               </div>
               <h2 class="font-headline-md text-headline-md text-primary mt-1">Home Try-On Trial Box</h2>
               <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Pick up to 4 frames to try at home. Your box is saved on this device.</p>
+              <p class="ek-f06-try-note">Home fitting is not currently available — your picks are saved on this device only. Ask the clinic by phone about home try-on.</p>
             </div>
             <div class="py-12 flex flex-col items-center justify-center text-center space-y-3 bg-surface-cream/40 rounded-xl p-8">
               <span class="material-symbols-outlined text-[48px] text-outline">inventory_2</span>
@@ -666,6 +667,7 @@
               </div>
               <h2 class="font-headline-md text-headline-md text-primary mt-1">Home Try-On Trial Box</h2>
               <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Frames you picked to try at home, saved on this device.</p>
+              <p class="ek-f06-try-note">Home fitting is not currently available — your picks are saved on this device only. Ask the clinic by phone about home try-on.</p>
             </div>
             <span class="px-3 py-1 rounded-full bg-surface-cream text-primary font-label-md text-label-md font-bold self-start sm:self-auto">${box.length} / 4 Frames</span>
           </div>
@@ -674,8 +676,8 @@
           </div>
           <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
             <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
-              <span class="material-symbols-outlined text-[18px]">home</span>
-              <span>Arrange Home Try-On</span>
+              <span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
+              <span>Book an eye test</span>
             </a>
             <a href="${catalogHref}" data-path="catalog" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors inline-flex items-center gap-2">
               <span class="material-symbols-outlined text-[18px]">add</span>
@@ -1008,9 +1010,10 @@
       const s = String((apt && apt.status) || '');
       if (s === 'CONFIRMED') return { label: 'Confirmed', pill: 'bg-mpesa-green/15 text-mpesa-green' };
       if (/CANCEL/.test(s)) return { label: 'Cancelled', pill: 'bg-error/15 text-error' };
-      // CONFIRMED_DEMO (the store default), PENDING, REQUESTED or anything
-      // else: the clinic still confirms by phone. A booking is a request,
-      // not a held slot (see the Terms tab), so it displays as pending.
+      // REQUESTED (the store default since F06), legacy CONFIRMED_DEMO,
+      // PENDING or anything else: the clinic still confirms by phone. A
+      // booking is a request, not a held slot (see the Terms tab), so it
+      // displays as pending.
       return { label: 'Pending — clinic confirms by phone', pill: 'bg-amber-500/15 text-amber-800' };
     }
     _renderAppointmentsTab() {
@@ -1070,7 +1073,7 @@
         ['How do I pay?', 'Pay with M-PESA STK Push, pay at the clinic, or use M-PESA Till 889211. Saved orders are pending until the clinic confirms — “Payment pending — no M-PESA push was sent. Pay at the clinic or via M-PESA Till 889211.”'],
         ['Do I need an eye test before ordering lenses?', 'Your prescription needs optometrist review before lenses are surfaced in the lab. Book a 28-point eye exam at any EyeKart clinic, or upload your existing prescription from the lens configurator.'],
         ['What if my prescription changes?', 'The 30-Day Prescription Fit Guarantee covers a free re-test &amp; lens adjustment if needed. You can also re-glaze your existing frame with new lenses.'],
-        ['Can I try frames at home?', 'Yes — the Home Try-On Trial Box holds up to 4 frames to try at home. Add frames from the catalog and they appear in your account.'],
+        ['Can I try frames at home?', 'Home fitting is not currently available. The Home Try-On Trial Box saves up to 4 frames on this device so you can shortlist them — ask the clinic by phone about home try-on.'],
         ['How do I book an eye test?', 'Bookings are requests, not held slots. Your request is saved and the clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.'],
         ['What does the warranty cover?', 'The 2-Year Structural Warranty includes complimentary screw &amp; pad maintenance. The 2-Year Titanium Structural Warranty covers complete replacement if weld or screw mechanics fail.'],
         ['How do I contact EyeKart?', 'Call the Direct Care Hotline on ' + this._esc(F05_PHONE_DISPLAY) + ' (Mon – Sat: 8:30 AM – 7:30 PM, Sun: 10:00 AM – 5:00 PM), message the concierge on WhatsApp, or visit any clinic — see <a href="' + supportHref + '" data-path="account-support" class="text-primary underline">Help &amp; Contact</a>.']

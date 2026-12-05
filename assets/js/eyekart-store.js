@@ -464,15 +464,24 @@
     }
 
     // --- Clinic Appointments ---
+    // F06 status semantics: a submitted booking is a REQUEST, not a held
+    // slot and not a confirmed appointment, until the clinic confirms it
+    // by phone. New bookings therefore default to REQUESTED. The account
+    // Appointments tab displays REQUESTED (and legacy CONFIRMED_DEMO
+    // records saved before F06) as "Pending — clinic confirms by phone";
+    // only an explicit CONFIRMED status ever displays as Confirmed.
+    // QA2 seam (separate slice): this is where the saved-request ref
+    // (APT-YYYY-NNNN) is created — the QA2 guard must refuse, or clearly
+    // mark, offline submissions here (see docs/enterprise/TASKS.md QA2).
     bookAppointment(apt) {
       const id = 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
       const newApt = Object.assign({
         id: id,
         date: new Date().toISOString().split('T')[0],
         time: "10:30 AM",
-        clinicName: "Sarit Centre Precision Clinic",
-        optometrist: "Dr. Farida Onyango",
-        status: "CONFIRMED_DEMO"
+        clinicName: "Sarit Centre Atelier",
+        optometrist: "Dr. Kevin Omondi, MCOptom",
+        status: "REQUESTED"
       }, apt);
 
       if (!Array.isArray(this.state.appointments)) this.state.appointments = [];

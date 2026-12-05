@@ -440,11 +440,37 @@
     return null;
   }
 
+  // F06: the booking flow carries the user's real picks into the saved
+  // request. Before F06, gatherBooking() read only the clinic + contact
+  // fields: the date/time chips, the practitioner card and the service
+  // tier never reached the submitted request, so a booking made after
+  // picking "Friday, 2:00 PM, Dr. Farida Maina, OCT Deep Scan" was saved
+  // as the store defaults (today, 10:30 AM, Sarit lead). The picks are
+  // read in this order: the booking engine's live state (it tracks every
+  // chip click), then the dossier summary the page scripts maintain,
+  // then the actions-layer selectedSlot (10:30 AM time-slot button).
+  //
+  // QA6 plug-in (separate slice, no adapter code here): when the backend
+  // lands, this data object is the payload for
+  // EyeKartApiAdapter.bookAppointment() (POST /api/appointments), and
+  // the date/time/clinic choices should first be validated against
+  // EyeKartApiAdapter.getAppointmentAvailability() (GET
+  // /api/appointments/availability). Until then the request is saved
+  // on-device only by EyeKartStore.bookAppointment() with status
+  // REQUESTED — a request, not a held slot (see eyekart-store.js).
   function gatherBooking(form) {
     var scope = form || doc;
     var onPage = selectedClinicOnPage();
-    var data = { clinicName: (onPage && onPage.name) || savedClinic() || 'Sarit Centre Precision Clinic' };
+    var data = { clinicName: (onPage && onPage.name) || savedClinic() || 'Sarit Centre Atelier' };
     if (onPage && onPage.address) data.clinicAddress = onPage.address;
+    // Practitioner: the selected clinic's lead, or the doctor card the
+    // user picked (the dossier shows whichever was picked last).
+    var clinicianEl = doc.getElementById('dossier-clinician');
+    if (clinicianEl && clinicianEl.textContent.trim()) data.optometrist = clinicianEl.textContent.trim();
+    else if (onPage && onPage.lead) data.optometrist = onPage.lead;
+    // Service tier: the package card the user picked (dossier summary).
+    var packageEl = doc.getElementById('dossier-package');
+    if (packageEl && packageEl.textContent.trim()) data.service = packageEl.textContent.trim();
     var nameInput = scope.querySelector('input[name="patient_name"]') || scope.querySelector('input[type="text"]');
     var telInput = scope.querySelector('input[name="patient_phone"]') || scope.querySelector('input[type="tel"]');
     var emailInput = scope.querySelector('input[type="email"]');
@@ -453,11 +479,32 @@
     if (telInput && telInput.value) data.phone = telInput.value;
     if (emailInput && emailInput.value) data.email = emailInput.value;
     if (dateInput && dateInput.value) data.date = dateInput.value;
+    // Date/time: the booking engine's live state first (it tracks chip
+    // clicks, including the dynamic real-date chips), then the
+    // actions-layer selectedSlot, then the dossier line.
+    var eng = global.EyeKartBooking;
+    if (!data.date && eng && eng.selectedDate) data.date = eng.selectedDate;
     if (selectedSlot) data.time = selectedSlot;
+    else if (eng && eng.selectedTime) data.time = eng.selectedTime;
+    // Homepage/spatial forms pick time from a <select> (no time-slot
+    // buttons there) — the form's own picker wins on those pages.
+    var timeSelect = scope.querySelector('select');
+    if (timeSelect && timeSelect.value) data.time = timeSelect.value.split('\u2013')[0].trim();
+    // Practitioner: the engine tracks the lead of the clinic the user
+    // picked (booking-page cards and homepage radio cards alike) — use
+    // it when the page itself names no practitioner, so a Westlands
+    // request does not keep the Sarit lead as its practitioner.
+    if (!data.optometrist && eng && eng.selectedOptometrist) data.optometrist = eng.selectedOptometrist;
     return data;
   }
 
   function bookingConfirmation(data, apt) {
+    // QA2 seam (separate slice): this fallback ref is generated only
+    // when the store is absent; the primary ref comes from
+    // EyeKartStore.bookAppointment(). The QA2 guard must refuse, or
+    // clearly mark, offline submissions at both call sites — an offline
+    // submission must not produce a ref that looks like a saved request
+    // (see docs/enterprise/TASKS.md QA2).
     var ref = (apt && apt.id) || 'APT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
     var when = [data.date || '', data.time || ''].join(' ').trim();
     return { ref: ref, html: '<p><strong>Request saved — ref ' + esc(ref) + ' (Demo)</strong></p>' +
@@ -482,6 +529,11 @@
     if (clinicNameEl && data.clinicName) clinicNameEl.textContent = data.clinicName;
     var clinicAddrEl = doc.getElementById('dossier-clinic-address');
     if (clinicAddrEl && data.clinicAddress) clinicAddrEl.textContent = data.clinicAddress;
+    // F06: the dossier showed a static pre-submission ref (EK-RES-2025)
+    // that looked like a saved reservation before anything was submitted.
+    // It now reads "Ref issued on submit" until a real ref exists.
+    var refEl = doc.getElementById('dossier-ref');
+    if (refEl) refEl.textContent = conf.ref;
     // bookAppointment already toasts when the store exists; only toast here as a fallback.
     if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
     return conf;
@@ -1170,12 +1222,12 @@
         var end = dateStr + 'T113000';
         if (kind === 'google') {
           global.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + enc('EyeKart eye test') +
-            '&dates=' + start + '/' + end + '&details=' + enc('28-point eye exam — EyeKart clinic. Confirmed by phone.') +
+            '&dates=' + start + '/' + end + '&details=' + enc('28-point eye exam — EyeKart clinic. Request — clinic confirms by phone.') +
             '&location=' + enc('Nairobi'), '_blank');
         } else {
           var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'SUMMARY:EyeKart eye test',
             'DTSTART:' + start, 'DTEND:' + end, 'LOCATION:Nairobi',
-            'DESCRIPTION:28-point eye exam - EyeKart clinic. Confirmed by phone.', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+            'DESCRIPTION:28-point eye exam - EyeKart clinic. Request - clinic confirms by phone.', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
           download('eyekart-eye-test.ics', ics);
         }
         break;
@@ -1189,12 +1241,6 @@
       case 'map': {
         var clinic = btn.getAttribute('data-ek-clinic') || savedClinic() || 'EyeKart Westlands Square Nairobi';
         global.open('https://www.google.com/maps/search/?api=1&query=' + enc(clinic), '_blank');
-        break;
-      }
-      case 'van': {
-        try { global.localStorage.setItem('eyekart-van', '1'); } catch (e) { /* ignore */ }
-        btn.classList.add('bg-primary', 'text-on-primary');
-        toast('Concierge van (+KSh 2,500) added to your booking request — the clinic confirms availability by phone.', 'local_shipping');
         break;
       }
       case 'pay-method': {
@@ -1436,13 +1482,7 @@
         if (!keys.length) { toast("Couldn't identify these frames — open them from the catalog first.", 'info'); break; }
         var res = addToBox(keys);
         updateBoxLabel(btn, res.box);
-        toast(res.added ? 'Home try-on box: ' + res.box.length + '/4.' : 'Already in your home try-on box (' + res.box.length + '/4).', 'inventory_2');
-        break;
-      }
-      case 'vto-homebox': {
-        var skuH = store ? store.getSelectedSku() : null;
-        if (skuH) addToBox([skuH]);
-        nav('book-eye-test');
+        toast(res.added ? 'Trial shortlist: ' + res.box.length + '/4.' : 'Already in your trial shortlist (' + res.box.length + '/4).', 'inventory_2');
         break;
       }
       case 'vto-back': nav('virtual-try-on'); break;
@@ -1516,6 +1556,16 @@
     if (!t || !t.closest) return;
     var btn = t.closest('[data-ek-action]');
     if (!btn) return;
+    // F06: a FORM carrying data-ek-action (the homepage/spatial booking
+    // forms) must NOT be treated as an action button. closest() from
+    // the submit button — or from any input inside the form — finds the
+    // form itself, and the preventDefault() below then swallowed the
+    // click, so the form never submitted in a real browser (the submit
+    // listener never fired and no request was ever saved from those
+    // forms). Buttons with their own data-ek-action still resolve to
+    // themselves (closest starts at the target), so this only lets
+    // form-owned clicks through to the submit listener.
+    if (btn.tagName === 'FORM') return;
     e.preventDefault();
     e.stopPropagation();
     handleAction(btn);
@@ -1534,6 +1584,8 @@
     div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
     div.innerHTML = conf.html;
     form.parentNode.insertBefore(div, form.nextSibling);
+    var refEl2 = doc.getElementById('dossier-ref');
+    if (refEl2) refEl2.textContent = conf.ref;
     form.style.display = 'none';
     if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
   }, true);

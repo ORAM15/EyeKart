@@ -603,3 +603,38 @@ header [class~="group-hover:block"] h4 {
   padding-top: 6rem;
   padding-bottom: 2rem;
 }
+
+/* 8. F06 appointment / Try-at-Home UX: editorial elevation for the
+   booking stages and dossier only — a cobalt top rule on each stage
+   card, Playfair stage titles, a refined dossier card, and the
+   clinic-hours / home-fitting honesty notes. No layout movement, no
+   animation, no copy/price/phone/address change. */
+.ek-f06-stage {
+  border-top: 3px solid var(--ek-color-cobalt-diopter);
+}
+.ek-f06-stage h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  letter-spacing: -0.01em;
+}
+.ek-f06-dossier {
+  border-top: 3px solid var(--ek-color-cobalt-diopter);
+  box-shadow: 0 1px 3px rgba(17, 20, 24, 0.06), 0 8px 24px rgba(17, 20, 24, 0.06);
+}
+.ek-f06-hours-note {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ek-color-on-surface-variant);
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--ek-color-border-hairline);
+}
+.ek-f06-try-note {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ek-color-on-surface-variant);
+  padding: 0.625rem 0.875rem;
+  margin-top: 0.5rem;
+  border-left: 3px solid var(--ek-color-cobalt-diopter);
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: var(--ek-color-surface-cream);
+}
