@@ -85,22 +85,16 @@
       this._bindBlueprintButtons(DOM);
       this._bindActionButtons(frameData, DOM);
 
-      // 4. Initialize WebGL 3D Viewer if on 3D Studio page
-      const viewerStage = document.getElementById('viewerStage');
-      if (viewerStage && this.webglSupported) {
-        try {
-          await this._loadThreeDependencies();
-          if (this.isThreeReady) {
-            this._initThreeScene(viewerStage);
-            await this._loadFrameModel(frameData);
-          }
-        } catch (err) {
-          console.warn('[EyeKart 3D Studio] WebGL initialization failed, maintaining 2D fallback:', err);
-          this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
-        }
-      } else if (!this.webglSupported) {
-        this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
-      }
+      // 4. F04 (QA12): the 360° viewer is USER-CONTROLLED — no Three.js,
+      // no GLB and no VTO code loads on page load. init() only binds the
+      // Start/Stop controls; startViewer() (explicit user action) loads
+      // the 3D dependencies and the model, exactly once per start.
+      this.classification = '2D PHOTO VIEW — 360° VIEWER NOT STARTED';
+      this.viewerActive = false;
+      this.viewerStarted = false;
+      this._modelLoadingUrl = null;
+      this._bindViewerControls();
+      this._updateViewerStatus('ready');
     }
 
     _checkWebGLSupport() {
@@ -111,6 +105,120 @@
       } catch (e) {
         this.webglSupported = false;
       }
+    }
+
+    _bindViewerControls() {
+      const startBtn = document.getElementById('ek-start-360');
+      if (startBtn && !startBtn.__eyekart_bound) {
+        startBtn.__eyekart_bound = true;
+        startBtn.addEventListener('click', () => { this.startViewer(); });
+      }
+      const stopBtn = document.getElementById('ek-stop-360');
+      if (stopBtn && !stopBtn.__eyekart_bound) {
+        stopBtn.__eyekart_bound = true;
+        stopBtn.addEventListener('click', () => { this.stopViewer(); });
+      }
+    }
+
+    // Honest viewer state, shown in the stage pill + the status line under
+    // the stage. Every state names what is actually on screen.
+    _updateViewerStatus(state, detail) {
+      const status = document.getElementById('ek-viewer-status');
+      const pill = document.getElementById('ek-viewer-pill-label');
+      const startBtn = document.getElementById('ek-start-360');
+      const stopBtn = document.getElementById('ek-stop-360');
+      const texts = {
+        ready: ['2D photo view. The 360° viewer and 3D model load only when you press Start 360° viewer.', '360° VIEWER READY'],
+        loading: ['Starting 360° viewer — loading the 3D model…', '360° VIEWER LOADING…'],
+        active: ['360° viewer active — drag to rotate. Preview render of the frame’s 3D model.', '360° VIEWER ACTIVE'],
+        fallback: ['3D model unavailable — showing the 2D photo view.', '2D PHOTO VIEW'],
+        stopped: ['360° viewer stopped — 2D photo view.', '360° VIEWER READY'],
+        unavailable: ['360° viewer unavailable in this browser — 2D photo view kept.' + (detail ? ' ' + detail : ''), '2D PHOTO VIEW']
+      };
+      const t = texts[state] || texts.ready;
+      if (status) status.textContent = t[0];
+      if (pill) pill.textContent = t[1];
+      if (startBtn) startBtn.classList.toggle('hidden', state === 'active' || state === 'loading');
+      if (stopBtn) stopBtn.classList.toggle('hidden', state !== 'active');
+    }
+
+    // Explicit user action only. Loads Three.js + the GLB on demand, once
+    // per start; a second Start after Stop reuses the built scene.
+    async startViewer() {
+      if (this.viewerActive) return true;
+      const stage = document.getElementById('viewerStage');
+      if (!stage) return false;
+      if (!this.webglSupported) {
+        this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
+        this._updateViewerStatus('unavailable', 'WebGL is not available in this browser.');
+        return false;
+      }
+      this._updateViewerStatus('loading');
+      try {
+        await this._loadThreeDependencies();
+        if (!this.isThreeReady) {
+          this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
+          this._updateViewerStatus('unavailable', 'The 3D libraries could not be loaded.');
+          return false;
+        }
+        if (!this.scene) {
+          this._initThreeScene(stage);
+        } else {
+          this._startRenderLoop();
+        }
+        if (this.hasLoaded3DModel && this.currentModel) {
+          // Restart after Stop: reuse the already-loaded model — no
+          // second GLB request.
+          const canvas = document.getElementById('three-viewer-canvas');
+          if (canvas) canvas.style.display = 'block';
+          const mainImg = document.getElementById('mainFrameImage');
+          if (mainImg) mainImg.style.display = 'none';
+          this.viewerActive = true;
+          this.viewerStarted = true;
+          this._updateViewerStatus('active');
+          return true;
+        }
+        const loaded = await this._loadFrameModel(this._frameData);
+        this.viewerActive = true;
+        this.viewerStarted = true;
+        if (loaded && this.hasLoaded3DModel) {
+          this._updateViewerStatus('active');
+        } else {
+          this._updateViewerStatus('fallback');
+        }
+        return true;
+      } catch (err) {
+        console.warn('[EyeKart 3D Studio] WebGL initialization failed, maintaining 2D fallback:', err);
+        this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
+        this._updateViewerStatus('unavailable');
+        return false;
+      }
+    }
+
+    stopViewer() {
+      if (this.animationFrameId) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.animationFrameId);
+        this.animationFrameId = null;
+      }
+      const canvas = document.getElementById('three-viewer-canvas');
+      if (canvas) canvas.style.display = 'none';
+      const mainImg = document.getElementById('mainFrameImage');
+      if (mainImg) mainImg.style.display = 'block';
+      this.viewerActive = false;
+      this.classification = '2D PHOTO VIEW — 360° VIEWER STOPPED';
+      this._updateViewerStatus('stopped');
+    }
+
+    _startRenderLoop() {
+      if (this.animationFrameId) return;
+      const animate = () => {
+        this.animationFrameId = requestAnimationFrame(animate);
+        if (this.controls) this.controls.update();
+        if (this.renderer && this.scene && this.camera) {
+          this.renderer.render(this.scene, this.camera);
+        }
+      };
+      animate();
     }
 
     _loadThreeDependencies() {
@@ -140,7 +248,10 @@
             if (!threeOk || typeof window.THREE === 'undefined') return false;
             return Promise.all([
               loadScript('/assets/vendor/OrbitControls.js'),
-              loadScript('/assets/vendor/GLTFLoader.js')
+              loadScript('/assets/vendor/GLTFLoader.js'),
+              // Procedural fallback model (was a static page script; now
+              // loads on demand with the viewer, like the other 3D libs).
+              loadScript('/assets/js/eyekart-cinematic-3d.js')
             ]);
           })
           .then(() => {
@@ -251,21 +362,14 @@
         ro.observe(displayContainer);
       }
 
-      // 7. Render Loop
-      const animate = () => {
-        this.animationFrameId = requestAnimationFrame(animate);
-        if (this.controls) this.controls.update();
-        if (this.renderer && this.scene && this.camera) {
-          this.renderer.render(this.scene, this.camera);
-        }
-      };
-      animate();
+      // 7. Render Loop (restartable: Stop cancels it, Start resumes it)
+      this._startRenderLoop();
     }
 
     async _loadFrameModel(frame) {
       if (!frame || !this.scene) {
         this.classification = 'WEBGL 3D VIEWER — ASSET REQUIRED';
-        return;
+        return false;
       }
 
       const rawUrl = frame.asset3D && frame.asset3D.modelUrl ? frame.asset3D.modelUrl : null;
@@ -280,24 +384,23 @@
         : rawUrl;
       if (!modelUrl) {
         this._activateAssetRequiredFallback(frame, 'No modelUrl defined in product catalog');
-        return;
+        return false;
       }
 
-      // Test whether model file actually exists (prevents silent 404 acceptance)
-      try {
-        const check = await fetch(modelUrl, { method: 'HEAD' });
-        if (!check.ok) {
-          this._activateAssetRequiredFallback(frame, `HTTP ${check.status} (File not found on server)`);
-          return;
-        }
+      // F04 single-load (QA carry-over): NO HEAD existence check — the old
+      // HEAD + GET pair requested the GLB twice and the second request
+      // aborted (net::ERR_ABORTED). The GLTFLoader GET below is now the
+      // ONLY request for the model; a missing file surfaces through the
+      // loader error callback and falls back honestly to the 2D photo.
+      if (this._modelLoadingUrl === modelUrl) return false;
+      if (typeof window.THREE.GLTFLoader === 'undefined') {
+        this._activateAssetRequiredFallback(frame, 'GLTFLoader not available');
+        return false;
+      }
+      this._modelLoadingUrl = modelUrl;
 
-        // If file exists, load via GLTFLoader
-        if (typeof window.THREE.GLTFLoader === 'undefined') {
-          this._activateAssetRequiredFallback(frame, 'GLTFLoader not available');
-          return;
-        }
-
-        const loader = new window.THREE.GLTFLoader();
+      const loader = new window.THREE.GLTFLoader();
+      return new Promise((resolve) => {
         loader.load(
           modelUrl,
           (gltf) => {
@@ -313,7 +416,9 @@
             const size = box.getSize(new window.THREE.Vector3());
 
             if (meshCount === 0 || box.isEmpty() || size.length() === 0) {
+              this._modelLoadingUrl = null;
               this._activateAssetRequiredFallback(frame, 'Loaded 3D asset contains zero valid mesh geometry');
+              resolve(false);
               return;
             }
 
@@ -351,15 +456,17 @@
             if (mainImg) mainImg.style.display = 'none';
 
             console.info(`[EyeKart 3D Studio] Real WebGL 3D Model loaded successfully for ${frame.sku} (${meshCount} meshes). Classification: REAL WEBGL 3D PRODUCT VIEWER`);
+            this._modelLoadingUrl = null;
+            resolve(true);
           },
           undefined,
           (err) => {
-            this._activateAssetRequiredFallback(frame, `GLTF parse error: ${err.message}`);
+            this._modelLoadingUrl = null;
+            this._activateAssetRequiredFallback(frame, `GLTF load failed: ${err && err.message ? err.message : String(err)}`);
+            resolve(false);
           }
         );
-      } catch (err) {
-        this._activateAssetRequiredFallback(frame, `Network fetch failed: ${err.message}`);
-      }
+      });
     }
 
     _activateAssetRequiredFallback(frame, reason) {

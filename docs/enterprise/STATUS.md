@@ -8,7 +8,7 @@ this lane does not touch them.
 ## Baseline
 
 - Base: origin/main `eddb1b2` (PR #38 merged 2026-12-03). PR #42 (F02) OPEN, awaiting review — not merged.
-- Branch/worktree: `enterprise/storefront-wave2` at `~/workspace/projects/EyeKart-storefront-w2`; F03 stacked branch `enterprise/storefront-wave2-f03` at `~/workspace/projects/EyeKart-storefront-f03`.
+- Branch/worktree: `enterprise/storefront-wave2` at `~/workspace/projects/EyeKart-storefront-w2`; F03 stacked branch `enterprise/storefront-wave2-f03` at `~/workspace/projects/EyeKart-storefront-f03`; F04 stacked branch `enterprise/storefront-wave2-f04` at `~/workspace/projects/EyeKart-storefront-f04` (base 772b896, F03 PR #43 — OPEN, not merged).
 - Standing authorization (Oram, 2026-12-03): continue the roadmap without asking per wave — complete each slice, test, commit, push, publish a reviewable PR, move to the next unblocked task. Merges still need explicit approval.
 - QA queue: 13 independent-QA defects folded into `docs/enterprise/TASKS.md` (QA1–QA13); QA5 done (W2S1/W2S2); QA6/QA7/QA9 BLOCKED on Codex publishing API contracts (verified 2026-12-03: no enterprise/core branch, no open PRs, no CONTRACTS.md on main).
 - Live: https://eyekart-web.onrender.com (Render Free + Neon Free, Frankfurt).
@@ -40,19 +40,32 @@ this lane does not touch them.
 | W2S2 mobile checkout logo — dead lh3 brand logo replaced with local `/assets/images/eyekart-logo.svg` (h-6 + max-w cap so the wide wordmark fits the tight header); product photo untouched | jsdom 38/0; Playwright 390/768/1440, logo loads (300×64), 0px overflow, 0 errors; header overlap measured + mitigated | VERIFIED |
 | F02 navigation — stock-true menus (dead categories removed, every submenu link filters for real), accessible mega-menus (aria-expanded, keyboard/focus open, Escape), breadcrumbs on 18 inner pages (visible below the fixed header), focus-visible outline; premium editorial elevation (header hairline, cobalt underline, panel accent + ruled headings, small-caps breadcrumbs); pre-existing hover-invisible trigger fixed; provisional mark-only logo (old asset kept as `eyekart-logo-legacy.svg`); mobile checkout subtitle now 1 line at 360/390, no overlap | jsdom `test-enterprise-f02.js` 2398/0; Playwright `pw-enterprise-f02.js` 326/0 (23 pages × 360/390/768/1440, 0 console errors, 0 failed local requests); all regression suites still pass (105/0, 38/0, 286/0, 118/0, 45/0, 89/0, 36/0, 15/15, 17/17); screenshots `enterprise-w2-f02-*` | VERIFIED |
 | F03 catalog — stable 2D cards (photo/SKU/price/compare-at/swatches/stock from catalog-data.js, all 13), favorite/compare/try-on-only-when-eligible; filter drawer (mobile, Escape/backdrop/close + focus-in), chips + clear-all, URL sync + back/forward, real counts + pagination incl. page 3 + ?page= deep links, skeleton/error/empty states; QA11 stability + QA12 deferral on the catalog page (~811 KB of 3D/camera/CV scripts removed, VTO lazy-loads on demand); ruled-heading editorial elevation, no copy/price/phone/address changes | jsdom `test-enterprise-f03.js` 397/0; Playwright `pw-enterprise-f03.js` 75/0 (catalog × 360/390/768/1440, 0px overflow, 0 console errors); regressions vs this worktree — jsdom F02 2398/0, A03r 105/0, W2S1+2 38/0, J03a 286/0, F07a 118/0, F01 45/0, PR33 89/0, responsive-audit 15/0, real-phone 17/0 (test-responsive 35/1 = one stale assertion hardcoding old chassis counts 78/26/12/08 vs real 11/1/1/1); Playwright F02 326/0, A03r 216/0, J03a ALL PASS, F07a ALL PASS; screenshots `enterprise-w2-f03-*` | VERIFIED |
+| F04 product detail — gallery (thumbs swap the main photo) + zoom (transform-only, 0px overflow while zoomed), user-controlled 360 viewer (Three.js + GLB load ONLY on explicit Start; Stop returns to the 2D photo; honest ready/active/stopped status), single-load GLB (HEAD check removed — exactly 1 ek902.glb request per viewer start, 0 before, net::ERR_ABORTED GONE, model still mounts), dimensions with units, fit guide dialog + Escape, lens-option chips, availability from catalog stock, deterministic related products (same collection → same shape → catalog order) with ?sku= switching that re-points title/price/photo/dims/colourways/sticky bar/lens+VTO links, SKU/variant preserved into VTO/cart/lens; M-PESA label made honest ("1-Tap" dropped, KSh 14,800 value unchanged); Stop-button + sticky-bar dark-mode legibility fixes; editorial elevation, no copy/price/phone/address changes | jsdom `test-enterprise-f04.js` 119/0; Playwright `pw-enterprise-f04.js` 70/0 (product page × 360/390/768/1440, 0px overflow, 0 console errors, 0 failed local requests STRICT; viewer/lens/VTO/buy/related/back-forward journeys); all regression suites still pass vs this worktree (F03 397/0, F02 2398/0, A03r 105/0, W2S1+2 38/0, J03a 286/0, F07a 118/0, F01 45/0, PR33 89/0, responsive 36/0, responsive-audit 16/0, real-phone 17/0); screenshots `enterprise-w2-f04-*` | VERIFIED |
 
 ## Known gaps (verified, not assumed)
 
 - Shop UI never calls the real `/api` backend (localStorage demo). Backend demo DB
-  tables exist but are EMPTY. Connecting the shop to the backend needs Codex's
-  data + contracts; frontend will build the adapter layer, not invent data.
+  tables exist but are EMPTY. Codex HAS published contracts (2026-12-03):
+  origin/enterprise/core (DRAFT PR #39) with docs/enterprise/CONTRACTS.md
+  (quote/order/simulator, products, reviews, site-content, admin APIs, mode
+  indicator) — adapter + stub/mock work is now unblocked (QA6/QA7/QA9); LIVE
+  verification awaits enterprise/integration (DRAFT PR #40) landing + deployment.
+  Frontend builds the adapter layer, never invents data. Independent QA register:
+  DRAFT PR #41 (enterprise/qa) with docs/enterprise/QA_REGISTER.md — read it
+  before QA-item work (a11y counts and VTO transfer figures are run-dependent:
+  register cites 64 critical + 42 serious across eight views, but the ec26790 run
+  recorded 39 critical + 20 serious; VTO 18.1 MB in one run, 2.65 MB in another).
 - 3D frames render as thin wireframe lines; EK-902 GLB rim is a soft oval, not
   the hexagonal product photo. Model-accuracy gap, open.
 - Product studio requests ek902.glb twice (HEAD existence check + GLTFLoader
   GET); the second request is aborted (net::ERR_ABORTED) while the first
   returns 200 and the model mounts. Pre-existing on origin/main, not a
-  Wave 1/Wave 2 regression; harmless but wasteful — single-load follow-up
-  for F04/H01.
+  Wave 1/Wave 2 regression; harmless but wasteful — FIXED by F04 (single-load:
+  HEAD check removed, exactly 1 GLB request per viewer start, abort gone,
+  model still mounts — jsdom 119/0 + Playwright 70/0).
+- On a related SKU's page (?sku=EK-804 etc.) the dynamic fields re-point but
+  EK-902-specific reviews/clinical copy stays (F04c, P3 — needs owner
+  per-SKU content; do not invent reviews).
 - Provisional logo asset exists (`assets/images/eyekart-logo.svg`, mark-only,
   F02 2026-12-03; previous asset kept as `eyekart-logo-legacy.svg`) — the
   final commercial brand identity remains subject to approval. No test suite
