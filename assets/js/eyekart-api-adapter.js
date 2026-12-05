@@ -246,25 +246,44 @@
     }
 
     /**
-     * Fetch canonical authoritative catalog products
+     * QA7 — fetch canonical authoritative catalog products
+     * (CONTRACTS.md: GET /api/products, public). Optional params,
+     * forwarded as the contract's query string: `search` (an exact
+     * SKU match leads the results), `category`, `limit` (1-100),
+     * `offset`. The server validates the ranges (limit 1-100,
+     * offset 0-100000) and 400s out-of-range values — this method
+     * passes the caller's values through unchanged and lets the
+     * server decide, so the client never invents its own clamping.
+     * Returns the RAW _fetch result (like getProductReviews /
+     * getOrders): `res.data` is { success, count, data } and `count`
+     * is the number of returned rows. Returning the raw result (not
+     * just the array) matters because the consumer must tell a 404 /
+     * empty page apart from BACKEND_UNAVAILABLE — the pre-QA7 shape
+     * returned null for both. Callers read res.data.data / res.data.count.
      */
-    async getProducts() {
-      const res = await this._fetch('/api/products', { method: 'GET' });
-      if (res.ok && res.data && res.data.success) {
-        return res.data.data;
-      }
-      return null;
+    async getProducts(params = {}) {
+      var q = new URLSearchParams();
+      if (params && typeof params.search === 'string' && params.search !== '') q.set('search', params.search);
+      if (params && typeof params.category === 'string' && params.category !== '') q.set('category', params.category);
+      if (params && params.limit !== undefined && params.limit !== null) q.set('limit', String(params.limit));
+      if (params && params.offset !== undefined && params.offset !== null) q.set('offset', String(params.offset));
+      var qs = q.toString();
+      return this._fetch('/api/products' + (qs ? '?' + qs : ''), { method: 'GET' });
     }
 
     /**
-     * Fetch canonical product by SKU
+     * QA7 — fetch canonical product by SKU (CONTRACTS.md:
+     * GET /api/products/:sku, public). Active variants include
+     * `skuSuffix`, `colorHex` and `priceDelta`; archived products
+     * return 404 (PRODUCT_NOT_FOUND). Returns the RAW _fetch result
+     * (see getProducts): `res.data` is { success, data } on success;
+     * on a 404 `res.ok` is false with `res.status` 404, and on a
+     * dead backend `res.status` is 0 with error
+     * BACKEND_UNAVAILABLE — the consumer treats those differently
+     * (honest not-found vs local fallback).
      */
     async getProductBySku(sku) {
-      const res = await this._fetch(`/api/products/${encodeURIComponent(sku)}`, { method: 'GET' });
-      if (res.ok && res.data && res.data.success) {
-        return res.data.data;
-      }
-      return null;
+      return this._fetch(`/api/products/${encodeURIComponent(sku)}`, { method: 'GET' });
     }
 
     /**
