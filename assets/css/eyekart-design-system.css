@@ -303,13 +303,6 @@ html:not(.dark) [data-ek-shelf-stage],
 html:not(.dark) [data-ek-3d] {
   background: radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
 }
-/* Try @ Home sits on a navy panel (#0b1c30) in BOTH themes, so its dark
- * #202224 frame reads dark-on-dark in both. Same mid-tone disc, gated on
- * the section (not the theme) — the ID selector outranks the .dark glow
- * above for this stage only. */
-#ek-try-at-home [data-ek-3d] {
-  background: radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
-}
 /* The section intro under the tile headings uses inline color:#555. */
 .dark .ek-warm p {
   color: #aab3c2 !important;
