@@ -34,74 +34,119 @@
     }
 
     async init() {
-      if (global.CatalogService?.ready) await global.CatalogService.ready;
-      console.info('[EyeKart 3D Studio] Initializing Product Studio Viewer Engine...');
-      const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.productStudio) || {};
+      const detail = document.getElementById('product-studio-details');
+      if (!detail || this.initializing) return;
+      this.initializing = true;
 
-      // 1. Detect WebGL support in browser
-      this._checkWebGLSupport();
-
-      // 2. Parse SKU from URL or store with fallback to EK-902
-      let activeSku = 'EK-902';
-      let hasUrlSku = false;
-      let activeVariant = null;
-      if (typeof window !== 'undefined' && window.location && window.location.search) {
-        const params = new URLSearchParams(window.location.search);
-        const urlSku = params.get('sku');
-        if (urlSku) {
-          activeSku = urlSku.replace(/[^A-Za-z0-9\-_]/g, '').trim() || 'EK-902';
-          hasUrlSku = true;
-        }
-        const urlVariant = params.get('variant');
-        if (urlVariant) {
-          activeVariant = decodeURIComponent(urlVariant).trim();
-        }
-      }
-      if (!hasUrlSku && global.EyeKartStore) {
-        activeSku = global.EyeKartStore.getSelectedSku() || 'EK-902';
-      }
-      if (!activeVariant && global.EyeKartStore) {
-        activeVariant = global.EyeKartStore.getActiveVariant();
+      const params = new URLSearchParams(global.location.search);
+      const store = global.EyeKartStore;
+      const sku = (params.get('sku') ?? store?.getSelectedSku() ?? 'EK-902').trim().toUpperCase();
+      const requestedVariant = params.get('variant')?.trim() || store?.getActiveVariant();
+      const { frame, status } = await this._getFrame(sku);
+      if (!frame) {
+        const missing = status === 'missing';
+        document.getElementById('product-studio-state-title').textContent = missing ? 'Frame unavailable' : 'Frame details unavailable';
+        document.getElementById('product-studio-status').textContent = missing
+          ? 'This frame is no longer in the catalog. Browse available frames below.'
+          : 'EyeKart could not check this frame. Reconnect and reload to try again.';
+        this._publishVerifiedSku(null);
+        return;
       }
 
-      // Resolve frame from catalog
-      const frameData = global.CatalogService ? global.CatalogService.getBySku(activeSku) : null;
-      this._frameData = frameData; // kept for WebGL context-loss recovery reload
-      if (frameData && global.EyeKartStore) {
-        global.EyeKartStore.setSelectedSku(frameData.sku);
-        const variantMatches = frameData.variants && frameData.variants.some(v => v.name === activeVariant);
-        if (!variantMatches && frameData.variants && frameData.variants.length > 0) {
-          activeVariant = frameData.variants[0].name;
-        }
-        if (activeVariant) {
-          global.EyeKartStore.setActiveVariant(activeVariant);
-        }
-      }
+      this._frameData = frame;
+      const verified = status === 'verified';
+      const available = verified && frame.stock > 0;
+      const initialVariant = frame.variants.find(variant => variant.name === requestedVariant) || frame.variants[0];
+      this.activeVariant = initialVariant?.name || 'Standard';
+      if (verified) store?.setSelectedSku(frame.sku);
 
-      // 3. Bind standard DOM data (titles, pricing, micro-metrics, fit modal)
-      this._bindSkuData(frameData);
-      this._updateFrameOnlyPrice(frameData, activeVariant);
-      this._bindColorwayButtons(frameData, DOM);
-      this._bindAngleButtons(DOM);
-      this._bindLightingButtons(DOM);
-      this._bindBlueprintButtons(DOM);
-      this._bindActionButtons(frameData, DOM);
+      this._bindSkuData(frame);
+      this._bindColorwayButtons(frame, initialVariant, verified);
+      this._bindAvailability(verified, available);
+      if (available) this._bindActionButtons(frame);
+      this._bindTryOn(frame, verified);
+      document.getElementById('product-studio-state').hidden = true;
+      detail.hidden = false;
+      this._publishVerifiedSku(verified ? frame.sku : null);
 
-      // 4. Initialize WebGL 3D Viewer if on 3D Studio page
+      const dom = global.EyeKartDOMMap?.productStudio || {};
+      this._bindAngleButtons(dom);
+      this._bindLightingButtons(dom);
+      this._bindBlueprintButtons(dom);
       const viewerStage = document.getElementById('viewerStage');
-      if (viewerStage && this.webglSupported) {
-        try {
-          await this._loadThreeDependencies();
-          if (this.isThreeReady) {
-            this._initThreeScene(viewerStage);
-            await this._loadFrameModel(frameData);
-          }
-        } catch (err) {
-          console.warn('[EyeKart 3D Studio] WebGL initialization failed, maintaining 2D fallback:', err);
-          this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
+      if (!viewerStage || !frame.asset3D?.modelUrl) return;
+      this._checkWebGLSupport();
+      if (!this.webglSupported) return;
+      try {
+        await this._loadThreeDependencies();
+        if (this.isThreeReady) {
+          this._initThreeScene(viewerStage);
+          await this._loadFrameModel(frame);
         }
-      } else if (!this.webglSupported) {
-        this.classification = '2D / CSS PRODUCT ROTATION FALLBACK';
+      } catch (error) {
+        console.warn('[EyeKart 3D Studio] WebGL initialization failed; showing the frame photo.', error);
+      }
+    }
+
+    async _getFrame(sku) {
+      if (!/^[A-Z0-9_-]{1,64}$/.test(sku)) return { status: 'missing' };
+      const preview = global.CatalogService?.getAll().find(frame => frame.sku === sku);
+      try {
+        const response = await fetch('/api/products/' + encodeURIComponent(sku), {
+          credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(4500)
+        });
+        if (response.status === 404) return { status: 'missing' };
+        if (!response.ok) throw new Error('Frame lookup unavailable');
+        const { data } = await response.json();
+        if (data?.sku !== sku || !Number.isFinite(data.price)) throw new Error('Invalid frame response');
+        const variants = (data.variants || []).map(variant => ({
+          ...variant, price: (Math.round(data.price * 100) + Math.round(Number(variant.priceDelta || 0) * 100)) / 100
+        }));
+        return { status: 'verified', frame: { ...data, variants } };
+      } catch {
+        return preview ? { status: 'preview', frame: preview } : { status: 'unreachable' };
+      }
+    }
+
+    _publishVerifiedSku(sku) {
+      const reviews = document.querySelector('[data-product-reviews]');
+      if (sku) reviews.dataset.sku = sku;
+      global.dispatchEvent(new CustomEvent('eyekart:verified-product', { detail: { sku } }));
+    }
+
+    _bindAvailability(verified, available) {
+      const notice = document.getElementById('product-studio-notice');
+      const actions = document.getElementById('product-purchase-actions');
+      const sticky = document.getElementById('ek-sticky-buy');
+      const pricePanel = document.querySelector('[data-frame-price-panel]');
+      const update = (showPrice, canBuy, message) => {
+        pricePanel.hidden = !showPrice;
+        actions.hidden = !canBuy;
+        sticky.hidden = !canBuy;
+        notice.textContent = message;
+        notice.hidden = !message;
+      };
+      update(verified, available, verified ? (available ? '' : 'This frame is out of stock.')
+        : 'Catalog preview only. Reconnect and reload to check current pricing and stock.');
+      if (verified) global.addEventListener('offline', () => {
+        update(false, false, 'You are offline. Reconnect and reload to check current pricing and stock.');
+      });
+    }
+
+    _bindTryOn(frame, verified) {
+      for (const link of document.querySelectorAll('[data-studio-try-on]')) {
+        if (!verified || !frame.assetVTO?.overlayUrl) {
+          link.classList.add('hidden');
+          continue;
+        }
+        const update = () => {
+          link.dataset.sku = frame.sku;
+          link.dataset.variant = this.activeVariant;
+          const query = new URLSearchParams({ sku: frame.sku, variant: this.activeVariant });
+          link.href = global.EyeKartRouter.resolveTarget('virtual-try-on', query.toString());
+        };
+        update();
+        document.getElementById('product-colorways').addEventListener('click', update);
       }
     }
 
@@ -334,7 +379,7 @@
               this.currentModel.updateFinishColor = (hex) => {
                 frameMats.forEach((m) => { if (m.color) m.color.setHex(hex); });
               };
-              const activeVariantName = global.EyeKartStore ? global.EyeKartStore.getActiveVariant() : null;
+              const activeVariantName = this.activeVariant;
               if (activeVariantName) this.currentModel.updateFinishColor(this._resolveVariantHex(activeVariantName));
             }
 
@@ -373,7 +418,7 @@
       if (this.scene && THREE && global.ProceduralEyewearModel) {
         if (this.currentModel) this.scene.remove(this.currentModel);
 
-        const initialVariant = global.EyeKartStore ? global.EyeKartStore.getActiveVariant() : 'Obsidian Black';
+        const initialVariant = this.activeVariant;
         const initialColor = this._resolveVariantHex(initialVariant);
         this.currentModel = global.ProceduralEyewearModel.create(THREE, initialColor);
         this.currentModel.scale.set(1.4, 1.4, 1.4);
@@ -404,6 +449,8 @@
     }
 
     _resolveVariantHex(name) {
+      const color = this._frameData?.variants.find(variant => variant.name === name)?.colorHex;
+      if (/^#[0-9a-f]{6}$/i.test(color)) return parseInt(color.slice(1), 16);
       const map = {
         'Obsidian Black': 0x202224,
         'Matte Obsidian Black': 0x202224,
@@ -484,205 +531,83 @@
     }
 
     _updateFrameOnlyPrice(frame, variantName) {
-      if (!frame) return;
-      const variant = frame.variants?.find(option => option.name === variantName);
-      const price = variant?.price ?? Number(frame.price);
-      document.querySelectorAll('[data-frame-only-price]').forEach(node => {
+      const price = frame.variants.find(option => option.name === variantName)?.price ?? frame.price;
+      for (const node of document.querySelectorAll('[data-frame-only-price]')) {
         node.textContent = global.CatalogService.formatPriceKSh(price);
-      });
+      }
+      const comparison = document.querySelector('[data-frame-compare-price]');
+      comparison.hidden = !(frame.compareAtPrice > price);
+      comparison.textContent = comparison.hidden ? '' : global.CatalogService.formatPriceKSh(frame.compareAtPrice);
       return price;
     }
 
     _bindSkuData(frame) {
-      if (!frame) return;
-
-      // EK-902 SOURCE CONFLICT SAFEGUARD:
-      // If activeSku is EK-902 and the page is the native Stitch 3D studio, preserve the
-      // approved frozen Stitch HTML (which natively displays promotional KSh 14,800 and compare-at KSh 17,500).
-      if (frame.sku === 'EK-902') {
-        const nativeH1 = document.querySelector('h1');
-        if (nativeH1 && nativeH1.textContent.includes('Hexagonal')) {
-          return;
-        }
+      for (const [key, value] of Object.entries({ name: frame.name, sku: frame.sku, material: frame.material })) {
+        for (const node of document.querySelectorAll(`[data-frame-${key}]`)) node.textContent = value || '';
+      }
+      document.title = `${frame.name} | EyeKart`;
+      if (frame.sku !== 'EK-902') {
+        for (const node of document.querySelectorAll('[data-ek902-preview]')) node.classList.add('hidden');
       }
 
-      // 1. Dynamic Title
-      const titleEl = document.querySelector('h1, #active-frame-title');
-      if (titleEl) {
-        titleEl.textContent = frame.name;
+      const photo = document.getElementById('mainFrameImage');
+      const image = frame.gallery?.[0];
+      if (image) {
+        photo.src = image;
+        photo.alt = frame.name;
+      } else {
+        photo.removeAttribute('src');
+        photo.style.display = 'none';
+        document.getElementById('product-photo-unavailable').hidden = false;
       }
 
-      // 2. Dynamic Series / SKU Badge
-      const badgeEls = Array.from(document.querySelectorAll('span')).filter(el => 
-        el.textContent.includes('EYEKART ATELIER') && (el.textContent.includes('EK-') || el.textContent.includes('SERIES'))
-      );
-      badgeEls.forEach(el => {
-        el.textContent = `EYEKART ATELIER • ${frame.collection || 'NAIROBI PRECISION'} ${frame.sku}`;
-      });
-
-      // 3. Price Display
-      const priceEls = document.querySelectorAll('.price-tag, [data-price-display], .font-display-lg');
-      priceEls.forEach(el => {
-        if (el.textContent.includes('KSh') || el.classList.contains('price-tag')) {
-          el.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(frame.price) : `KSh ${Number(frame.price).toLocaleString('en-KE')}`;
-        }
-      });
-
-      // 4. Compare At Price
-      if (frame.compareAtPrice) {
-        const compareEls = Array.from(document.querySelectorAll('span, p, del')).filter(el => 
-          el.textContent.includes('KSh') && (el.textContent.includes('17,') || el.classList.contains('line-through') || el.closest('.line-through'))
-        );
-        compareEls.forEach(el => {
-          el.textContent = `KSh ${Number(frame.compareAtPrice).toLocaleString('en-KE')}`;
-        });
+      const dimensions = { 'Lens Width': frame.lensWidth, 'Nose Bridge': frame.bridge, 'Temple Arm': frame.temple };
+      for (const cell of document.querySelectorAll('.grid-cols-4 .bg-surface.p-2.rounded')) {
+        const label = cell.querySelector('.font-label-sm')?.textContent.trim();
+        const value = cell.querySelector('.font-data-metric');
+        if (!value) continue;
+        if (label === 'Net Weight') value.textContent = frame.weight || '—';
+        if (Object.hasOwn(dimensions, label)) value.textContent = dimensions[label] ? `${dimensions[label]} mm` : '—';
       }
-
-      // 5. Material / Finish Badges
-      const materialBadges = Array.from(document.querySelectorAll('span')).filter(el => 
-        el.textContent.includes('Beta-Ti') || el.textContent.includes('Titanium') || el.textContent.includes('Acetate') || el.textContent.includes('Polymer')
-      );
-      materialBadges.forEach(el => {
-        if (el.classList.contains('rounded')) {
-          el.textContent = frame.material.length > 25 ? frame.material.slice(0, 22) + '...' : frame.material;
-        }
-      });
-
-      // 6. Main Image for 2D Fallback
-      const mainImg = document.getElementById('mainFrameImage') || document.querySelector('#viewerStage img');
-      if (mainImg && frame.gallery && frame.gallery[0]) {
-        mainImg.src = frame.gallery[0];
-        mainImg.alt = `${frame.sku} ${frame.name}`;
-      }
-
-      // 7. Dynamic Metric Cells (Width, Bridge, Temple, Weight)
-      const metricBoxes = document.querySelectorAll('.grid-cols-4 .bg-surface.p-2.rounded, .grid-cols-4 .bg-surface');
-      metricBoxes.forEach(box => {
-        const label = box.querySelector('.font-label-sm')?.textContent?.trim() || '';
-        const valEl = box.querySelector('.font-data-metric');
-        if (!valEl) return;
-        if (label.includes('Lens Width')) {
-          valEl.textContent = `${frame.lensWidth} mm`;
-        } else if (label.includes('Bridge')) {
-          valEl.textContent = `${frame.bridge} mm`;
-        } else if (label.includes('Temple')) {
-          valEl.textContent = `${frame.temple} mm`;
-        } else if (label.includes('Weight')) {
-          valEl.textContent = frame.weight;
-        }
-      });
-
-      // 8. Micro-Schematic Blueprint Vector SVG
-      const blueprintSvg = document.querySelector('svg[viewbox="0 0 300 120"], svg[viewBox="0 0 300 120"], .bg-surface-cream svg');
-      if (blueprintSvg) {
-        const svgTexts = blueprintSvg.querySelectorAll('text');
-        svgTexts.forEach(txt => {
-          const fill = txt.getAttribute('fill');
-          if (fill === '#006781') {
-            txt.textContent = `${frame.lensWidth} mm`;
-          } else if (fill === '#00A859') {
-            txt.textContent = `${frame.bridge} mm`;
-          } else if (fill === '#DC2626') {
-            txt.textContent = `${frame.lensHeight} mm`;
-          }
-        });
-      }
-
-      // Blueprint table rows below SVG
-      const totalWidth = frame.frameTotalWidth || (frame.lensWidth * 2 + frame.bridge + 16);
-      const bpSpecs = document.querySelectorAll('.border-b.border-outline-variant\\/20, .flex.justify-between.py-1');
-      bpSpecs.forEach(spec => {
-        const spanLabel = spec.querySelector('.text-on-surface-variant')?.textContent?.trim() || '';
-        const boldVal = spec.querySelector('.font-bold');
-        if (!boldVal) return;
-        if (spanLabel.includes('Pantoscopic')) {
-          boldVal.textContent = frame.pantoscopicAngle ? `${frame.pantoscopicAngle} (Calibrated for screen & distance)` : '8.5° (Calibrated for screen & distance)';
-        } else if (spanLabel.includes('Base Curve')) {
-          boldVal.textContent = frame.baseCurve ? `${frame.baseCurve} Low-Curvature Planar` : '4.0 Low-Curvature Planar';
-        } else if (spanLabel.includes('Total Width')) {
-          boldVal.textContent = `${totalWidth} mm`;
-        }
-      });
-
-      // 9. Face Fit Measurement Modal (#fitModal)
       const fitModal = document.getElementById('fitModal');
-      if (fitModal) {
-        const fitTitle = fitModal.querySelector('h3.font-title-md');
-        if (fitTitle) {
-          fitTitle.textContent = `Facial Fit Guide • ${frame.name} (${totalWidth}mm Width)`;
-        }
-
-        const monoDim = fitModal.querySelector('.font-mono');
-        if (monoDim) {
-          monoDim.textContent = `${frame.lensWidth} ▢ ${frame.bridge} ${frame.temple}`;
-        }
-
-        const fitP = fitModal.querySelector('.p-3\\.5 p, p');
-        if (fitP && fitP.textContent.includes('impeccable fit')) {
-          fitP.innerHTML = `Look at the inner temple arm of your existing comfortable eyeglasses. You will see numbers such as <span class="font-mono font-bold text-primary">${frame.lensWidth} ▢ ${frame.bridge} ${frame.temple}</span>. If your numbers are within 2mm of this frame, the ${frame.sku} will provide an impeccable fit.`;
-        }
-
-        if (frame.recommendedFaceShapes && Array.isArray(frame.recommendedFaceShapes) && frame.recommendedFaceShapes.length > 0) {
-          const shapesGrid = fitModal.querySelector('.grid.grid-cols-3');
-          if (shapesGrid) {
-            shapesGrid.innerHTML = frame.recommendedFaceShapes.map(shape => `
-              <div class="p-2.5 bg-surface rounded-lg">
-                <span class="font-data-metric text-data-metric text-secondary block capitalize">${shape}</span>
-                <span class="font-label-sm text-[10px] text-on-surface-variant">Recommended Fit</span>
-              </div>
-            `).join('');
-          }
-        }
-      }
+      fitModal.querySelector('h3').textContent = `Frame fit guide · ${frame.name}`;
+      const fitText = fitModal.querySelector('.font-mono');
+      fitText.parentElement.textContent = frame.lensWidth && frame.bridge && frame.temple
+        ? `Compare these dimensions with the numbers on the inside of your current frames: ${frame.lensWidth} ▢ ${frame.bridge} ${frame.temple} mm.`
+        : 'Detailed fit measurements are unavailable for this frame.';
     }
 
-    _bindColorwayButtons(frame, dom) {
-      const origSetColorway = global.setColorway;
-      global.setColorway = (colorName, btn) => {
-        if (typeof origSetColorway === 'function') {
-          origSetColorway(colorName, btn);
-        } else {
-          const nameEl = document.getElementById('selectedColorName');
-          if (nameEl) nameEl.textContent = colorName;
-          document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('ring-2', 'ring-primary'));
-          if (btn) btn.classList.add('ring-2', 'ring-primary');
+    _bindColorwayButtons(frame, initial, verified) {
+      const options = document.getElementById('product-colorways');
+      const selected = document.getElementById('selectedColorName');
+      const store = global.EyeKartStore;
+      const apply = variant => {
+        this.activeVariant = variant?.name || 'Standard';
+        selected.textContent = this.activeVariant;
+        if (verified) {
+          store?.setActiveVariant(this.activeVariant);
+          this._updateFrameOnlyPrice(frame, this.activeVariant);
         }
-        if (global.EyeKartStore) {
-          global.EyeKartStore.setActiveVariant(colorName);
-          this._updateFrameOnlyPrice(frame, colorName);
+        for (const button of options.querySelectorAll('button')) {
+          const active = button.dataset.color === this.activeVariant;
+          button.classList.toggle('ring-2', active);
+          button.classList.toggle('ring-primary', active);
+          button.setAttribute('aria-pressed', String(active));
         }
-        if (this.currentModel && typeof this.currentModel.updateFinishColor === 'function') {
-          this.currentModel.updateFinishColor(this._resolveVariantHex(colorName));
-        }
+        this.currentModel?.updateFinishColor?.(this._resolveVariantHex(this.activeVariant));
       };
-
-      const colorBtns = document.querySelectorAll(dom.colorButtons || '.color-btn');
-      colorBtns.forEach(btn => {
-        if (btn.__eyekart_bound) return;
-        btn.__eyekart_bound = true;
-        btn.addEventListener('click', () => {
-          const match = btn.getAttribute('onclick')?.match(/setColorway\s*\(\s*['"]([^'"]+)['"]/);
-          const colorName = match ? match[1] : (btn.getAttribute('data-color') || btn.getAttribute('title'));
-          if (colorName && global.EyeKartStore) {
-            global.EyeKartStore.setActiveVariant(colorName);
-          }
-          if (colorName && this.currentModel && typeof this.currentModel.updateFinishColor === 'function') {
-            this.currentModel.updateFinishColor(this._resolveVariantHex(colorName));
-          }
-        });
-      });
-
-      const activeVariant = global.EyeKartStore ? global.EyeKartStore.getActiveVariant() : null;
-      if (activeVariant) {
-        const nameEl = document.getElementById('selectedColorName');
-        if (nameEl) nameEl.textContent = activeVariant;
-        colorBtns.forEach(btn => {
-          const match = btn.getAttribute('onclick')?.match(/setColorway\s*\(\s*['"]([^'"]+)['"]/);
-          if (match && match[1] === activeVariant) {
-            btn.classList.add('ring-2', 'ring-primary');
-          }
-        });
+      for (const variant of frame.variants) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'color-btn w-9 h-9 rounded-full p-0.5 shadow-sm focus-visible:ring-2 focus-visible:ring-secondary';
+        button.dataset.color = variant.name;
+        button.setAttribute('aria-label', variant.name);
+        button.title = variant.name;
+        button.style.backgroundColor = /^#[0-9a-f]{6}$/i.test(variant.colorHex) ? variant.colorHex : '#334155';
+        button.addEventListener('click', () => apply(variant));
+        options.appendChild(button);
       }
+      apply(initial);
     }
 
     _bindAngleButtons(dom) {
@@ -747,61 +672,35 @@
       }
     }
 
-    _bindActionButtons(frame, dom) {
-      const configLinks = document.querySelectorAll(dom.configureLensLink || 'main a[data-path="lens-customizer"], a[data-path="lens-customizer"]');
-      configLinks.forEach(configLink => {
-        if (configLink.__eyekart_studio_lens_bound) return;
-        configLink.__eyekart_studio_lens_bound = true;
-        configLink.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          const sku = frame ? frame.sku : (global.EyeKartStore ? global.EyeKartStore.getSelectedSku() : 'EK-902');
-          const variant = global.EyeKartStore ? global.EyeKartStore.getActiveVariant() : (document.getElementById('selectedColorName')?.textContent?.trim() || '');
-          let query = `sku=${encodeURIComponent(sku)}`;
-          if (variant) query += `&variant=${encodeURIComponent(variant)}`;
-          if (global.EyeKartRouter) {
-            global.EyeKartRouter.navigate('lens-customizer', query);
-          }
+    _bindActionButtons(frame) {
+      const store = global.EyeKartStore;
+      const router = global.EyeKartRouter;
+      const purchase = document.getElementById('product-add-frame');
+      const checkout = document.getElementById('product-review-checkout');
+      if (!store || !router) return;
+      document.querySelectorAll('#product-purchase-actions a[data-path="lens-customizer"], #ek-sticky-buy a[data-path="lens-customizer"]').forEach(link => {
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!navigator.onLine) return;
+          const query = new URLSearchParams({ sku: frame.sku, variant: this.activeVariant });
+          router.navigate('lens-customizer', query.toString());
         }, true);
       });
 
-      const handleBuyFrameOnly = () => {
-        if (global.EyeKartStore) {
-          const currentSku = global.EyeKartStore.getSelectedSku() || (frame ? frame.sku : 'EK-902');
-          const activeFrame = (frame && frame.sku === currentSku) ? frame : (global.CatalogService?.getBySku(currentSku) || frame);
-          if (activeFrame) {
-            const currentVariant = global.EyeKartStore.getActiveVariant() || 
-              (document.getElementById('selectedColorName')?.textContent?.trim()) || 
-              (activeFrame.variants && activeFrame.variants[0]?.name) || 
-              "Standard Frame Only";
-
-            const price = this._updateFrameOnlyPrice(activeFrame, currentVariant);
-
-            global.EyeKartStore.addCartItem({
-              sku: activeFrame.sku,
-              name: activeFrame.name,
-              variant: currentVariant,
-              lensConfig: null,
-              framePrice: price,
-              totalPrice: price,
-              qty: 1
-            });
-            if (global.EyeKartStore.showToast) {
-              global.EyeKartStore.showToast(`Frame only (${activeFrame.sku} • ${currentVariant}) added to Optical Bag`, 'shopping_bag');
-            }
-          }
-        }
+      const addFrame = () => {
+        if (!navigator.onLine) return false;
+        const price = this._updateFrameOnlyPrice(frame, this.activeVariant);
+        store.addCartItem({ sku: frame.sku, name: frame.name, variant: this.activeVariant,
+          lensConfig: null, framePrice: price, totalPrice: price, qty: 1 });
+        return true;
       };
-
-      global.buyFrameOnly = handleBuyFrameOnly;
-
-      // NOTE: no second click listener is bound here on purpose. The studio
-      // button carries onclick="buyFrameOnly()", which resolves at click time
-      // to this global — so the button already calls handleBuyFrameOnly. A
-      // second listener would add the same frame twice (addCartItem merges
-      // an identical SKU + variant into qty 2). If this engine never
-      // initialises, the page's own buyFrameOnly() fallback adds the frame.
+      purchase.disabled = false;
+      checkout.disabled = false;
+      purchase.addEventListener('click', addFrame);
+      checkout.addEventListener('click', () => { if (addFrame()) router.navigate('checkout'); });
     }
+
   }
 
   const studioInstance = new Studio3D();
