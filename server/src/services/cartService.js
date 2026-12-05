@@ -8,6 +8,7 @@ const { getProductBySku, getProductRecord } = require('./catalogService');
 const { calculateAuthoritativeQuote } = require('./pricingService');
 const { validateVariant, validateLensConfig } = require('./opticalConfigService');
 const { logAuditEvent } = require('./auditService');
+const { permittedLensConfig } = require('./clinicalIntakeService');
 
 /**
  * Get or create active cart for a user (or guest session)
@@ -125,7 +126,8 @@ async function getCartDetails(cartId, userId = null) {
 /**
  * Add an item to cart (strictly validates SKU, variant, quantity)
  */
-async function addItemToCart(cartId, { sku, variant, qty = 1, lensConfig = null }) {
+async function addItemToCart(cartId, { sku, variant, qty = 1, lensConfig: requestedLensConfig = null }) {
+  const lensConfig = permittedLensConfig(requestedLensConfig);
   if (!sku || typeof sku !== 'string') {
     const err = new Error('A valid product SKU is required.');
     err.statusCode = 400;

@@ -10,6 +10,7 @@ const { logAuditEvent } = require('./auditService');
 const { checkIdempotency, saveIdempotency } = require('./idempotencyService');
 const { reserveStock, releaseStock, allocateStock } = require('./inventoryService');
 const { validateRefractivePowers } = require('./opticalConfigService');
+const { requireClinicalIntake, permittedLensConfig } = require('./clinicalIntakeService');
 const config = require('../config/env');
 const { redeemPromotion } = require('./businessContentService');
 const notificationService = require('./notification/notificationService');
@@ -77,6 +78,8 @@ async function createOrderFromQuote({
     err.code = 'AUTHENTICATION_REQUIRED';
     throw err;
   }
+
+  if (prescriptionId != null || prescriptionSnapshot != null) requireClinicalIntake();
 
   // 1. Idempotency Check (payload supplied so a replayed key with a
   // different payload is a conflict, not a replay of the first order).
@@ -154,6 +157,8 @@ async function createOrderFromQuote({
     err.code = 'EMPTY_ORDER_ITEMS';
     throw err;
   }
+
+  for (const item of quote.items) item.lensConfig = permittedLensConfig(item.lensConfig || item.lens_config) || null;
 
   // Currency validation: EyeKart strictly operates in KES
   if (quote.currency && quote.currency.toUpperCase() !== 'KES') {

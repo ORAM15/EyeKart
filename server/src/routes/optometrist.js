@@ -9,10 +9,12 @@ const {
   requestClarification 
 } = require('../services/reviewService');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireClinicalIntake } = require('../services/clinicalIntakeService');
 
 async function optometristRoutes(fastify, options) {
   // Optometrist role required for all clinical review endpoints
   const clinicalGuards = [requireAuth, requireRole(['OPTOMETRIST', 'ADMIN'])];
+  const intakeGuards = [...clinicalGuards, async () => requireClinicalIntake()];
 
   // 1. GET /api/optometrist/prescriptions - Fetch Clinical Review Queue
   fastify.get('/api/optometrist/prescriptions', { preHandler: clinicalGuards }, async (req, reply) => {
@@ -31,7 +33,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 2. POST /api/optometrist/prescriptions/:id/approve - Approve Prescription
-  fastify.post('/api/optometrist/prescriptions/:id/approve', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/approve', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes } = req.body || {};
 
@@ -53,7 +55,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 3. POST /api/optometrist/prescriptions/:id/reject - Reject Prescription
-  fastify.post('/api/optometrist/prescriptions/:id/reject', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/reject', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes, reason } = req.body || {};
 
@@ -75,7 +77,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 4. POST /api/optometrist/prescriptions/:id/clarification - Request Customer Clarification
-  fastify.post('/api/optometrist/prescriptions/:id/clarification', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/clarification', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes, reason, clarificationRequest } = req.body || {};
 

@@ -42,6 +42,7 @@
  */
 const crypto = require('crypto');
 const { requireAuth } = require('../middleware/auth');
+const { requireClinicalUpload } = require('../services/clinicalIntakeService');
 const { rateLimitStorage } = require('../middleware/rateLimit');
 const { getStorageProvider } = require('../services/storage');
 const { validateFileContent } = require('../services/storage/contentValidation');
@@ -114,7 +115,7 @@ async function storageRoutes(fastify, options) {
   // and confirm-upload carry up to 10MB bodies and write documents).
   fastify.addHook('preHandler', rateLimitStorage);
   // 1. POST /api/storage/upload-intent - Issue upload intent ticket
-  fastify.post('/api/storage/upload-intent', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.post('/api/storage/upload-intent', { preHandler: [requireAuth, requireClinicalUpload] }, async (req, reply) => {
     const { purpose = 'PRESCRIPTION', fileName, mimeType, fileSize } = req.body || {};
 
     if (!fileName) {
@@ -202,7 +203,7 @@ async function storageRoutes(fastify, options) {
   // another user's key or squat keys. Bytes are magic-byte validated
   // against the intent's MIME before saving, and a failed DB insert
   // deletes the just-saved object so no orphan file is left behind.
-  fastify.post('/api/storage/confirm-upload', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.post('/api/storage/confirm-upload', { preHandler: [requireAuth, requireClinicalUpload] }, async (req, reply) => {
     const { uploadToken, fileContentBase64 } = req.body || {};
 
     if (!uploadToken || !fileContentBase64) {

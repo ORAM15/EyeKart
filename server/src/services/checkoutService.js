@@ -9,6 +9,7 @@ const { getCartDetails } = require('./cartService');
 const { calculateAuthoritativeQuote } = require('./pricingService');
 const { quotePromotion } = require('./businessContentService');
 const { query } = require('../db/pool');
+const { permittedLensConfig } = require('./clinicalIntakeService');
 
 /**
  * Generate server-authoritative checkout quote
@@ -31,7 +32,7 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
       sku: it.sku,
       variant: it.variant || 'Standard',
       qty: parseInt(it.qty || 1, 10),
-      lensConfig: it.lensConfig || null
+      lensConfig: permittedLensConfig(it.lensConfig) || null
     }));
   } else if (Array.isArray(items) && items.length > 0) {
     // Quote from direct items (e.g. Buy Now or direct checkout)
@@ -53,7 +54,7 @@ async function generateCheckoutQuote({ userId = null, cartId = null, items = [],
         sku: String(it.sku || '').trim(),
         variant: it.variant || 'Standard',
         qty: rawQty,
-        lensConfig: it.lensConfig || null
+        lensConfig: permittedLensConfig(it.lensConfig) || null
       };
     });
   } else {

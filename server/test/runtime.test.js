@@ -44,6 +44,7 @@ test('fresh install exposes a healthy demo and real catalog', async () => {
     assert.equal(response.statusCode, 200, url);
   }
   assert.equal((await app.inject('/ready')).json().mode, 'demo');
+  assert.deepEqual((await app.inject('/api/prescriptions/intake-status')).json(), { enabled: true, uploadsEnabled: true });
   const catalog = (await app.inject('/api/products')).json();
   assert.ok(catalog.data.length >= 13);
 });
@@ -85,7 +86,7 @@ test('live mode has no simulator fallback', () => {
     assert.rejects(seed(), /Synthetic fixtures require/).catch(error => { throw error; });
   `], {
     cwd: require('node:path').resolve(__dirname, '..'),
-    encoding: 'utf8', env: { ...process.env, EYEKART_MODE: 'live' }
+    encoding: 'utf8', env: { ...process.env, EYEKART_MODE: 'live', STORAGE_PROVIDER: 'DISABLED' }
   });
   assert.equal(result.status, 0, result.stderr);
 });
@@ -508,6 +509,110 @@ test('live mode does not serve synthetic clinical or insurance prototype pages',
   assert.equal(result.status, 0, result.stderr);
 });
 
+test('live clinical intake rejects prescription and upload mutations but preserves nonclinical commerce', async t => {
+  const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
+  const { provisionStaffMfa } = require('../src/services/staffMfaService');
+  const email = 'dev-optom@eyekart.test';
+  const { recoveryCodes } = await provisionStaffMfa(email);
+  t.after(() => query('DELETE FROM staff_mfa_credentials WHERE user_id = (SELECT id FROM users WHERE email = $1)', [email]));
+  const clinicianLogin = await app.inject({ method: 'POST', url: '/api/auth/login',
+    payload: { email, password: 'EyeKartDevOptom2026!', mfaCode: recoveryCodes[0] } });
+  assert.equal(clinicianLogin.statusCode, 200, clinicianLogin.body);
+  const optometrist = { cookie: clinicianLogin.headers['set-cookie'].split(';')[0], origin: customer.origin };
+  const clinicalQuote = await app.inject({ method: 'POST', url: '/api/checkout/quote', headers: customer,
+    payload: { items: [{ sku: 'EK-915', qty: 1, lensConfig: { lensType: 'Single Vision', prescriptionMode: 'manual' } }] } });
+  assert.equal(clinicalQuote.statusCode, 201, clinicalQuote.body);
+  const counts = () => query(`SELECT
+    (SELECT count(*) FROM prescriptions) AS prescriptions,
+    (SELECT count(*) FROM stored_documents) AS documents,
+    (SELECT count(*) FROM storage_upload_intents) AS upload_intents`);
+  const before = await counts();
+  const script = `
+    const assert = require('node:assert/strict');
+    const { buildApp } = require('./src/app');
+    const { closePool } = require('./src/db/pool');
+    const app = buildApp({ logger: false });
+    const { customer, optometrist, oldQuoteId } = JSON.parse(process.argv[1]);
+    (async () => {
+      assert.deepEqual((await app.inject('/api/prescriptions/intake-status')).json(), { enabled: false, uploadsEnabled: false });
+      const id = '00000000-0000-4000-a000-000000000001';
+      const frame = { sku: 'EK-915', qty: 1 };
+      const rxFrame = { ...frame, lensConfig: { prescriptionMode: 'manual' } };
+      const blocked = [
+        ['POST', '/api/prescriptions', { documentId: id }],
+        ['PUT', '/api/prescriptions/' + id, { documentId: id }],
+        ['POST', '/api/prescriptions/' + id + '/submit', {}],
+        ['POST', '/api/prescriptions/' + id + '/clarification', {}],
+        ['POST', '/api/storage/upload-intent', { purpose: 'OTHER', fileName: 'synthetic.png', mimeType: 'image/png' }],
+        ['POST', '/api/storage/confirm-upload', { uploadToken: 'invalid', fileContentBase64: 'AA==' }],
+        ['POST', '/api/cart/items', rxFrame],
+        ['POST', '/api/checkout/quote', { items: [rxFrame] }],
+        ['POST', '/api/orders', { prescriptionId: id }],
+        ['POST', '/api/orders', { prescriptionSnapshot: { od_sph: 0 } }],
+        ['POST', '/api/orders', { quoteId: oldQuoteId, deliveryAddress: 'Synthetic delivery' }],
+        ['POST', '/api/optometrist/prescriptions/' + id + '/approve', {}, optometrist]
+      ];
+      for (const [method, url, payload, headers = customer] of blocked) {
+        const result = await app.inject({ method, url, headers, payload });
+        assert.equal(result.statusCode, 503, method + ' ' + url + ' ' + result.body);
+        assert.equal(result.json().code, 'CLINICAL_INTAKE_DISABLED');
+      }
+      const request = (url, payload) => app.inject({ method: 'POST', url, headers: customer, payload });
+      const nonclinical = { lensType: 'Blue Defense Plano', prescriptionMode: 'plano' };
+      const plano = { ...frame, lensConfig: { ...nonclinical, cachedPrescription: { od_sph: 0.5 } } };
+      const cart = await request('/api/cart/items', plano);
+      assert.equal(cart.statusCode, 201, cart.body);
+      assert.deepEqual(cart.json().cart.items.find(item => item.sku === frame.sku).lensConfig, nonclinical);
+      const quote = await request('/api/checkout/quote', { items: [plano] });
+      assert.equal(quote.statusCode, 201, quote.body);
+      assert.deepEqual(quote.json().quote.items[0].lensConfig, nonclinical);
+      const order = await request('/api/orders', { quoteId: quote.json().quote.id, deliveryAddress: 'Synthetic delivery' });
+      assert.equal(order.statusCode, 201, order.body);
+      assert.equal(order.json().order.requires_prescription_review, false);
+      assert.equal((await app.inject({ url: '/api/prescriptions', headers: customer })).statusCode, 200);
+      assert.equal((await app.inject('/api/appointments/availability')).statusCode, 200);
+    })().finally(async () => { await app.close(); await closePool(); })
+      .catch(error => { console.error(error); process.exitCode = 1; });
+  `;
+  const result = spawnSync(process.execPath, ['-e', script, JSON.stringify({
+    customer, optometrist, oldQuoteId: clinicalQuote.json().quote.id
+  })], { cwd: join(__dirname, '..'), env: { ...process.env, EYEKART_MODE: 'live',
+    STORAGE_PROVIDER: 'DISABLED', LIVE_CLINICAL_INTAKE_ENABLED: 'false' }, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual((await counts()).rows, before.rows);
+});
+
+test('live clinical intake requires explicit opt-in and configured private storage', () => {
+  const env = { ...process.env, EYEKART_MODE: 'live', LIVE_CLINICAL_INTAKE_ENABLED: 'true',
+    S3_BUCKET: '', S3_ACCESS_KEY_ID: '', S3_SECRET_ACCESS_KEY: '' };
+  function start(script, overrides = {}) {
+    return spawnSync(process.execPath, ['-e', script], { cwd: join(__dirname, '..'), encoding: 'utf8',
+      env: { ...env, ...overrides } });
+  }
+
+  const config = 'require("./src/config/env")';
+  for (const [provider, error] of [['LOCAL', /only in development demo mode/], ['DISABLED', /requires configured private S3/],
+    ['S3', /S3 storage requires/]]) {
+    const result = start(config, { STORAGE_PROVIDER: provider });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, error);
+  }
+
+  const configured = start(`
+    const assert = require('node:assert/strict');
+    const { getStorageProvider } = require('./src/services/storage');
+    const { buildApp } = require('./src/app');
+    const app = buildApp({ logger: false });
+    (async () => {
+      assert.throws(() => getStorageProvider('LOCAL'), { code: 'LOCAL_STORAGE_FORBIDDEN' });
+      assert.deepEqual((await app.inject('/api/prescriptions/intake-status')).json(), { enabled: true, uploadsEnabled: true });
+      const request = await app.inject({ method: 'POST', url: '/api/prescriptions', payload: {} });
+      assert.equal(request.statusCode, 401);
+    })().finally(() => app.close()).catch(error => { console.error(error); process.exitCode = 1; });
+  `, { STORAGE_PROVIDER: 'S3', S3_BUCKET: 'synthetic-config-test', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' });
+  assert.equal(configured.status, 0, configured.stderr);
+});
+
 test('only owners can edit lens prices and checkout reads the changed database rate', async () => {
   const customer = await login('dev-customer@eyekart.test', 'EyeKartDevCustomer2026!');
   const admin = await login('dev-admin@eyekart.test', 'EyeKartDevAdmin2026!');
@@ -603,7 +708,7 @@ test('live mode leaves password recovery delivery disabled even with a demo mail
       assert.equal(confirm.json().code, 'INVALID_RESET_TOKEN');
     })().finally(() => app.close()).catch(error => { console.error(error); process.exitCode = 1; });
   `], { cwd: require('node:path').resolve(__dirname, '..'), encoding: 'utf8',
-    env: { ...process.env, EYEKART_MODE: 'live' }
+    env: { ...process.env, EYEKART_MODE: 'live', STORAGE_PROVIDER: 'DISABLED' }
   });
   assert.equal(result.status, 0, result.stderr);
 });

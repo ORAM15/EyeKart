@@ -109,6 +109,21 @@ function validateConfig(cfg) {
       throw new Error('[Configuration Fatal] Demo mode requires simulated providers and local or disabled storage.');
     }
   }
+  const storage = targetConfig.integrations?.storage;
+  const storageProvider = (storage?.provider || '').toUpperCase();
+  const liveIntake = targetConfig.mode === 'live' && targetConfig.clinical?.liveIntakeEnabled;
+  if ((!targetConfig.isDemo || targetConfig.isProd) && storageProvider === 'LOCAL') {
+    throw new Error('[Storage Fatal] LocalStorageProvider is available only in development demo mode.');
+  }
+  if (liveIntake && storageProvider !== 'S3') {
+    throw new Error('[Storage Fatal] Live clinical intake requires configured private S3 storage.');
+  }
+  if (storageProvider === 'S3' && (targetConfig.isProd || liveIntake)) {
+    const s3 = storage.s3;
+    if (!s3?.bucket?.trim() || !s3?.region?.trim() || !s3?.accessKeyId?.trim() || !s3?.secretAccessKey?.trim()) {
+      throw new Error('[Storage Fatal] S3 storage requires S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.');
+    }
+  }
   if (targetConfig.isProd) {
     // 1. Session & Cookie secrets
     const sessionSecret = targetConfig.session?.secret;
@@ -152,31 +167,7 @@ function validateConfig(cfg) {
       throw new Error('[Database Fatal] Production database TLS must verify the server certificate.');
     }
 
-    // 3. Storage configuration
-    const storageProvider = (targetConfig.integrations?.storage?.provider || '').toUpperCase();
-    if (storageProvider === 'LOCAL') {
-      throw new Error('[Storage Fatal] LocalStorageProvider is not permitted in production mode. Set STORAGE_PROVIDER=S3 and configure cloud object storage.');
-    }
-
-    // DISABLED is an explicit opt-in (no silent fallback): production may
-    // boot without object storage; uploads fail loudly until S3 is set.
-    if (storageProvider === 'S3') {
-      const s3 = targetConfig.integrations?.storage?.s3 || {};
-      if (!s3.bucket || !s3.bucket.trim()) {
-        throw new Error('[Storage Fatal] S3_BUCKET must be defined when running in production mode with S3 storage.');
-      }
-      if (!s3.accessKeyId || !s3.accessKeyId.trim()) {
-        throw new Error('[Storage Fatal] S3_ACCESS_KEY_ID must be defined when running in production mode with S3 storage.');
-      }
-      if (!s3.secretAccessKey || !s3.secretAccessKey.trim()) {
-        throw new Error('[Storage Fatal] S3_SECRET_ACCESS_KEY must be defined when running in production mode with S3 storage.');
-      }
-      if (!s3.region || !s3.region.trim()) {
-        throw new Error('[Storage Fatal] S3_REGION must be defined when running in production mode with S3 storage.');
-      }
-    }
-
-    // 4. CORS configuration
+    // 3. CORS configuration
     const origins = targetConfig.cors?.origin;
     if (!origins || !Array.isArray(origins) || origins.length === 0 || origins.every(o => !o || !o.trim())) {
       throw new Error('[Security Fatal] CORS_ORIGIN must be explicitly configured in production mode.');
@@ -194,7 +185,7 @@ function validateConfig(cfg) {
       throw new Error('[Security Fatal] CORS_ORIGIN cannot contain localhost/127.0.0.1 in production mode. Specify authentic production origins (e.g. https://eyekart.co.ke).');
     }
 
-    // 5. M-PESA webhook authentication (fail closed, with a choice).
+    // 4. M-PESA webhook authentication (fail closed, with a choice).
     // Production must authenticate Daraja callbacks one of two ways:
     // (a) a shared secret (MPESA_WEBHOOK_SECRET) checked against the
     // x-webhook-secret header — requires a proxy/signer that can send it,
@@ -229,6 +220,7 @@ const config = {
   isProd,
   mode,
   isDemo: mode === 'demo',
+  clinical: { liveIntakeEnabled: process.env.LIVE_CLINICAL_INTAKE_ENABLED === 'true' },
   port: serverPort,
   host: serverHost,
   server: {
@@ -280,7 +272,7 @@ const config = {
       webhookSecret: process.env.MPESA_WEBHOOK_SECRET || ''
     },
     storage: {
-      provider: (process.env.STORAGE_PROVIDER || (isProd ? 'S3' : 'LOCAL')).toUpperCase(),
+      provider: (process.env.STORAGE_PROVIDER || (isProd ? 'S3' : mode === 'demo' ? 'LOCAL' : 'DISABLED')).toUpperCase(),
       uploadDir: process.env.STORAGE_UPLOAD_DIR || path.resolve(__dirname, '../../../uploads'),
       s3: {
         bucket: process.env.S3_BUCKET || '',
