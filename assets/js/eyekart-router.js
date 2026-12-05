@@ -73,6 +73,11 @@
     'privacy-policy': 'eyekart_customer_account_orders_prescriptions_management?tab=privacy',
     'terms-conditions': 'eyekart_customer_account_orders_prescriptions_management?tab=terms',
     'warranty-protocol': 'eyekart_customer_account_orders_prescriptions_management?tab=warranty',
+    // F05: account/support tabs — addresses, appointments, FAQ, help & contact.
+    'account-addresses': 'eyekart_customer_account_orders_prescriptions_management?tab=addresses',
+    'account-appointments': 'eyekart_customer_account_orders_prescriptions_management?tab=appointments',
+    'account-faq': 'eyekart_customer_account_orders_prescriptions_management?tab=faq',
+    'account-support': 'eyekart_customer_account_orders_prescriptions_management?tab=support',
     'not-found': 'eyekart_page_not_found'
   };
 
