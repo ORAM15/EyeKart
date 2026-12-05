@@ -9,7 +9,7 @@ const {
   hashPassword, 
   verifyPassword, 
   createSession,
-  createStaffSession,
+  createLoginSession,
   invalidateSession, 
   sanitizeUser,
   updateUserProfile,
@@ -18,11 +18,13 @@ const {
 const { query } = require('../db/pool');
 const { logAuditEvent } = require('../services/auditService');
 const { requireAuth } = require('../middleware/auth');
-const { rateLimitAuth, rateLimitLoginPerAccount, rateLimitChangePasswordPerAccount } = require('../middleware/rateLimit');
+const { rateLimitAuth, rateLimitLoginPerAccount, rateLimitChangePasswordPerAccount, makeRateLimit } = require('../middleware/rateLimit');
 const notificationService = require('../services/notification/notificationService');
 const config = require('../config/env');
-const { isStaffRole } = require('../services/staffMfaService');
+const { setTimeout: wait } = require('node:timers/promises');
+const { passwordResetEnabled, requestPasswordReset, confirmPasswordReset } = require('../services/passwordResetService');
 
+const rateLimitPasswordReset = makeRateLimit(10, 60000, 'password reset');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function authRoutes(fastify, options) {
@@ -221,22 +223,16 @@ async function authRoutes(fastify, options) {
       });
     }
 
-    let session;
-    if (isStaffRole(user.role)) {
-      const result = await createStaffSession(user, mfaCode, req.ip, req.headers['user-agent']);
-      session = result.session;
-      if (!session) {
-        const responses = {
-          unenrolled: [403, 'MFA_ENROLLMENT_REQUIRED', 'Contact your account administrator to enroll staff MFA.'],
-          throttled: [429, 'MFA_RATE_LIMITED', 'Too many attempts. Wait before trying another code.'],
-          'credentials-changed': [401, 'INVALID_CREDENTIALS', 'Invalid email or password.'],
-          invalid: [401, 'MFA_REQUIRED', 'Enter a current authenticator code or an unused recovery code.']
-        };
-        const [status, code, error] = responses[result.status];
-        return reply.code(status).send({ success: false, error, code });
-      }
-    } else {
-      session = await createSession(user.id, req.ip, req.headers['user-agent']);
+    const { session, status } = await createLoginSession(user, mfaCode, req.ip, req.headers['user-agent']);
+    if (!session) {
+      const responses = {
+        unenrolled: [403, 'MFA_ENROLLMENT_REQUIRED', 'Contact your account administrator to enroll staff MFA.'],
+        throttled: [429, 'MFA_RATE_LIMITED', 'Too many attempts. Wait before trying another code.'],
+        'credentials-changed': [401, 'INVALID_CREDENTIALS', 'Invalid email or password.'],
+        invalid: [401, 'MFA_REQUIRED', 'Enter a current authenticator code or an unused recovery code.']
+      };
+      const [httpStatus, code, error] = responses[status];
+      return reply.code(httpStatus).send({ success: false, error, code });
     }
 
     reply.setCookie('eyekart_session', session.rawToken, {
@@ -266,6 +262,36 @@ async function authRoutes(fastify, options) {
       message: 'Authentication successful.',
       user: sanitizeUser(user)
     });
+  });
+
+  fastify.get('/api/auth/password-reset/status', async () => ({ enabled: await passwordResetEnabled() }));
+
+  fastify.post('/api/auth/password-reset/request', { bodyLimit: 1024, preHandler: rateLimitPasswordReset }, async (req, reply) => {
+    const { email } = req.body || {};
+    const responseDelay = wait(150);
+    if (typeof email === 'string' && email.length <= 255 && EMAIL_REGEX.test(email.trim())) {
+      await requestPasswordReset(email.trim().toLowerCase(), { ipAddress: req.ip, correlationId: req.id })
+        .catch(() => req.log.error('Password reset delivery failed'));
+    }
+    await responseDelay;
+    return reply.code(202).send({
+      success: true,
+      message: 'If password recovery is available for that account, a reset code will be delivered.'
+    });
+  });
+
+  fastify.post('/api/auth/password-reset/confirm', { bodyLimit: 1024, preHandler: rateLimitPasswordReset }, async (req, reply) => {
+    const { token, newPassword } = req.body || {};
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+      return reply.code(400).send({ success: false, code: 'WEAK_PASSWORD', error: 'Password must be 8 to 128 characters.' });
+    }
+    const changed = typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) &&
+      await confirmPasswordReset(token, newPassword, { ipAddress: req.ip, correlationId: req.id });
+    if (!changed) {
+      return reply.code(400).send({ success: false, code: 'INVALID_RESET_TOKEN', error: 'The reset code is invalid or expired.' });
+    }
+    reply.clearCookie('eyekart_session', { path: '/' });
+    return reply.send({ success: true, message: 'Password changed. Sign in again with the new password.' });
   });
 
   // 3. User Logout

@@ -2,16 +2,20 @@ const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { mkdtempSync, rmSync } = require('node:fs');
+const { readdir, readFile, stat } = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
 const uploadDir = mkdtempSync(join(tmpdir(), 'eyekart-test-upload-'));
+const resetMailbox = mkdtempSync(join(tmpdir(), 'eyekart-test-reset-'));
 
 process.env.NODE_ENV = 'test';
 process.env.EYEKART_MODE = 'demo';
 process.env.MPESA_ENVIRONMENT = 'DISABLED';
 process.env.STORAGE_PROVIDER = 'LOCAL';
 process.env.STORAGE_UPLOAD_DIR = uploadDir;
+process.env.DEMO_RESET_MAILBOX = resetMailbox;
 process.env.DB_SSL = 'false';
 
 const { runMigrations, dropAllTables } = require('../src/db/schema');
@@ -31,6 +35,7 @@ after(async () => {
   await app?.close();
   await closePool();
   rmSync(uploadDir, { recursive: true, force: true });
+  rmSync(resetMailbox, { recursive: true, force: true });
 });
 
 test('fresh install exposes a healthy demo and real catalog', async () => {
@@ -528,4 +533,104 @@ test('the VTO model loader can fetch same-origin assets on a nondefault loopback
   assert.equal(local.headers['access-control-allow-origin'], testOrigin);
   const external = await app.inject({ url: path, headers: { host: '127.0.0.1:3015', origin: 'https://other.example' } });
   assert.equal(external.headers['access-control-allow-origin'], undefined);
+});
+
+test('demo password reset is neutral, validates a private one-time code and revokes existing sessions', async () => {
+  const root = '/api/auth/password-reset';
+  const email = 'password-recovery@eyekart.test';
+  const password = 'SyntheticBeforeReset2026!';
+  const changedPassword = 'SyntheticAfterReset2026!';
+  const reset = (route, payload) => app.inject({ method: 'POST', url: root + route, payload, remoteAddress: '127.0.0.21' });
+  assert.deepEqual((await app.inject(root + '/status')).json(), { enabled: true });
+  const registered = await app.inject({ method: 'POST', url: '/api/auth/register',
+    payload: { email, password, fullName: 'Synthetic Recovery Customer' } });
+  assert.equal(registered.statusCode, 201, registered.body);
+  const userId = registered.json().user.id;
+  const prior = await login(email, password);
+
+  const unknown = await reset('/request', { email: 'unknown-recovery@eyekart.test' });
+  const known = await reset('/request', { email: email.toUpperCase() });
+  assert.equal(unknown.statusCode, 202);
+  assert.equal(known.statusCode, 202);
+  assert.equal(unknown.body, known.body);
+  const mailbox = await readdir(resetMailbox);
+  assert.equal(mailbox.length, 1);
+  const messagePath = join(resetMailbox, mailbox[0]);
+  if (process.getuid) assert.equal((await stat(messagePath)).mode & 0o777, 0o600);
+  const firstMessage = await readFile(messagePath, 'utf8');
+  const message = JSON.parse(firstMessage);
+  assert.equal(message.recipient, email);
+  assert.match(message.token, /^[a-f0-9]{64}$/);
+  assert(!known.body.includes(message.token));
+  assert.equal((await reset('/request', { email })).statusCode, 202);
+  assert.equal(await readFile(messagePath, 'utf8'), firstMessage);
+  const stored = await query('SELECT token_hash FROM password_reset_tokens WHERE user_id = $1', [userId]);
+  assert.equal(stored.rows[0].token_hash, createHash('sha256').update(message.token).digest('hex'));
+
+  await query("UPDATE password_reset_tokens SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE user_id = $1", [userId]);
+  assert.equal((await reset('/confirm', { token: message.token, newPassword: changedPassword })).json().code, 'INVALID_RESET_TOKEN');
+  assert.equal((await reset('/request', { email })).statusCode, 202);
+  const { token } = JSON.parse(await readFile(messagePath, 'utf8'));
+  assert.notEqual(token, message.token);
+  const crossOrigin = await app.inject({ method: 'POST', url: root + '/confirm',
+    headers: { origin: 'https://unrelated.test' }, payload: { token, newPassword: changedPassword } });
+  assert.equal(crossOrigin.statusCode, 403);
+  const results = await Promise.all([
+    reset('/confirm', { token, newPassword: changedPassword }),
+    reset('/confirm', { token, newPassword: changedPassword })
+  ]);
+  assert.deepEqual(results.map(result => result.statusCode).sort(), [200, 400]);
+  assert.equal(results.find(result => result.statusCode === 400).json().code, 'INVALID_RESET_TOKEN');
+  assert.equal((await app.inject({ url: '/api/me', headers: prior })).statusCode, 401);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } })).statusCode, 401);
+  await login(email, changedPassword);
+  const audit = await query("SELECT metadata FROM audit_logs WHERE entity_id = $1 AND action = 'PASSWORD_RESET'", [userId]);
+  assert.deepEqual(audit.rows.map(row => row.metadata), [{ revokedSessions: 2 }]);
+});
+
+test('live mode leaves password recovery delivery disabled even with a demo mailbox configured', () => {
+  const result = spawnSync(process.execPath, ['-e', `
+    const assert = require('node:assert/strict');
+    const { buildApp } = require('./src/app');
+    const app = buildApp({ logger: false });
+    (async () => {
+      const root = '/api/auth/password-reset';
+      assert.deepEqual((await app.inject(root + '/status')).json(), { enabled: false });
+      const request = await app.inject({ method: 'POST', url: root + '/request', payload: { email: 'dev-admin@eyekart.test' } });
+      assert.equal(request.statusCode, 202);
+      const confirm = await app.inject({ method: 'POST', url: root + '/confirm',
+        payload: { token: '3'.repeat(64), newPassword: 'Testing2026!' } });
+      assert.equal(confirm.json().code, 'INVALID_RESET_TOKEN');
+    })().finally(() => app.close()).catch(error => { console.error(error); process.exitCode = 1; });
+  `], { cwd: require('node:path').resolve(__dirname, '..'), encoding: 'utf8',
+    env: { ...process.env, EYEKART_MODE: 'live' }
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('a staff password reset preserves enrolled MFA and consumes no authenticator recovery code', async () => {
+  const { provisionStaffMfa } = require('../src/services/staffMfaService');
+  const { hashPassword } = require('../src/services/authService');
+  const email = 'staff-recovery@eyekart.test';
+  const password = 'SyntheticBeforeStaffReset!';
+  const newPassword = 'SyntheticAfterStaffReset!';
+  const { rows: [staff] } = await query(
+    "INSERT INTO users (email, full_name, role, password_hash) VALUES ($1, 'Synthetic Staff Recovery', 'ADMIN', $2) RETURNING id",
+    [email, await hashPassword(password)]
+  );
+  const { recoveryCodes } = await provisionStaffMfa(email);
+  const signIn = (password, mfaCode) => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password, mfaCode } });
+  const before = await signIn(password, recoveryCodes[0]);
+  assert.equal(before.statusCode, 200);
+  const reset = (route, payload) => app.inject({ method: 'POST',
+    url: '/api/auth/password-reset/' + route, payload, remoteAddress: '127.0.0.22' });
+  assert.equal((await reset('request', { email })).statusCode, 202);
+  const { token } = JSON.parse(await readFile(join(resetMailbox, createHash('sha256').update(email).digest('hex') + '.json'), 'utf8'));
+  assert.equal((await reset('confirm', { token, newPassword })).statusCode, 200);
+  const session = before.cookies.find(cookie => cookie.name === 'eyekart_session');
+  assert.equal((await app.inject({ url: '/api/me', headers: { cookie: `eyekart_session=${session.value}` } })).statusCode, 401);
+  assert.equal((await signIn(newPassword)).json().code, 'MFA_REQUIRED');
+  assert.equal((await signIn(newPassword, recoveryCodes[1])).statusCode, 200);
+  const codes = await query('SELECT 1 FROM staff_mfa_recovery_codes WHERE user_id = $1', [staff.id]);
+  assert.equal(codes.rowCount, recoveryCodes.length - 2);
 });

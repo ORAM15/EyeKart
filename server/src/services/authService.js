@@ -89,7 +89,7 @@ async function createSession(userId, ipAddress, userAgent, { client = null, staf
   return { rawToken, expiresAt };
 }
 
-async function createStaffSession(user, code, ipAddress, userAgent) {
+async function createLoginSession(user, code, ipAddress, userAgent) {
   return withTransaction(async client => {
     const { rows: [current] } = await client.query(
       'SELECT is_active, role, password_hash FROM users WHERE id = $1 FOR UPDATE',
@@ -98,7 +98,7 @@ async function createStaffSession(user, code, ipAddress, userAgent) {
     if (!current?.is_active || current.role !== user.role || current.password_hash !== user.password_hash) {
       return { status: 'credentials-changed' };
     }
-    const status = await verifyStaffMfa(client, user.id, code);
+    const status = isStaffRole(user.role) ? await verifyStaffMfa(client, user.id, code) : 'optional';
     if (!['verified', 'optional'].includes(status)) return { status };
     const session = await createSession(user.id, ipAddress, userAgent, { client, staffMfaVerified: status === 'verified' });
     return { status, session };
@@ -394,10 +394,18 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
   // the device they are using — the standard "sign out other devices"
   // behaviour. Pass null to revoke all sessions, including the current one.
   const revokedOtherSessions = await withTransaction(async (client) => {
-    await client.query(
-      `UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [newHash, userId]
+    const updated = await client.query(
+      `UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND password_hash = $3 AND is_active`,
+      [newHash, userId, userRes.rows[0].password_hash]
     );
+    if (!updated.rowCount) {
+      const error = new Error('Current password is incorrect.');
+      error.statusCode = 400;
+      error.code = 'INVALID_CURRENT_PASSWORD';
+      throw error;
+    }
+    await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
     return invalidateSessionsForUser(userId, currentSessionId, client);
   });
 
@@ -428,7 +436,7 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
 }
 
 module.exports = {
-  createStaffSession,
+  createLoginSession,
   hashPassword,
   verifyPassword,
   createSession,

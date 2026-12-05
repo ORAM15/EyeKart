@@ -811,7 +811,8 @@ const MIGRATIONS = [
   ` },
   require('./migrations/staffMfa'),
   require('./migrations/fulfillmentDefaults'),
-  require('./migrations/lensPrices')
+  require('./migrations/lensPrices'),
+  require('./migrations/passwordReset')
 ];
 
 async function runMigrations() {
@@ -856,6 +857,7 @@ async function dropAllTables() {
   }
   console.warn('[EyeKart Migration] Dropping all tables (Test/Reset mode)...');
   await query(`
+    DROP TABLE IF EXISTS password_reset_tokens;
     DROP TABLE IF EXISTS staff_mfa_recovery_codes;
     DROP TABLE IF EXISTS staff_mfa_credentials;
     DROP TABLE IF EXISTS eyekart_demo_dataset;
