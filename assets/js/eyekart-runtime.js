@@ -114,6 +114,7 @@
       const badge = link.querySelector('.rounded-full, [class*="rounded-full"], [class*="bg-mpesa-green"], [class*="bg-secondary"]');
       if (badge) {
         badge.textContent = String(count);
+        if (link.dataset.badgeLabel) link.setAttribute('aria-label', `${link.dataset.badgeLabel}, ${count}`);
         badge.style.display = count > 0 ? '' : 'none';
       }
     });
@@ -127,6 +128,7 @@
       const badge = link.querySelector('.rounded-full, [class*="rounded-full"], [class*="bg-mpesa-green"], [class*="bg-secondary"]');
       if (badge) {
         badge.textContent = String(count);
+        if (link.dataset.badgeLabel) link.setAttribute('aria-label', `${link.dataset.badgeLabel}, ${count}`);
       }
     });
   }

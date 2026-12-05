@@ -45,6 +45,19 @@
           <p class="form-error" role="alert"></p>
           <button class="primary" type="submit">Sign in <svg><use href="#arrow-icon"/></svg></button>
         </form>
+        <details data-password-recovery hidden>
+          <summary>Recover a demo account</summary>
+          <form data-reset-request>
+            <label>Email<input name="email" type="email" autocomplete="username" maxlength="255" required></label>
+            <button class="button" type="submit">Request recovery code</button>
+          </form>
+          <form data-reset-confirm>
+            <label>Recovery code<input name="token" type="text" autocomplete="one-time-code" spellcheck="false" maxlength="128" required></label>
+            <label>New password<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+            <button class="button" type="submit">Update password</button>
+          </form>
+          <p role="status"></p>
+        </details>
         <a href="/">Return to storefront</a>
       </div>
     </div>
@@ -76,5 +89,6 @@
   </div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
+  <script defer src="/assets/js/server-password-recovery.js"></script>
 </body>
 </html>

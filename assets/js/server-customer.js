@@ -6,6 +6,7 @@
   const api = new global.EyeKartApiAdapterClass('');
   const status = document.getElementById('customer-status');
   const login = document.getElementById('customer-login');
+  const recovery = document.getElementById('customer-recovery');
   const data = document.getElementById('customer-data');
   const booking = page.dataset.view === 'booking';
   const tracking = page.dataset.view === 'tracking';
@@ -105,6 +106,7 @@
   async function prepare() {
     user = await api.getCurrentUser();
     login.hidden = Boolean(user);
+    if (recovery) recovery.hidden = Boolean(user);
     data.hidden = !user;
     if (!user) {
       status.textContent = 'Sign in with your EyeKart account.';
