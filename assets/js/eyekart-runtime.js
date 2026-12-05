@@ -19,6 +19,25 @@
       console.warn('[EyeKart Runtime] Breadcrumb warning:', bcErr);
     }
 
+    // 0a. QA11: reveal icon glyphs once the icon font is ready. The
+    // design system reserves a 1em box per icon, so the layout never
+    // moves when the font arrives; this hook only controls WHEN the
+    // glyphs become visible, so no partial ligature text flashes in the
+    // reserved box. Backstops: window load + 3s, so icons still appear
+    // if the font is blocked or document.fonts is unavailable.
+    try {
+      var revealIcons = function () {
+        if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('ek-icons-ready');
+      };
+      if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+        document.fonts.load('24px "Material Symbols Outlined"', 'search').then(revealIcons, revealIcons);
+      }
+      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('load', revealIcons);
+      setTimeout(revealIcons, 3000);
+    } catch (iconErr) {
+      console.warn('[EyeKart Runtime] Icon reveal warning:', iconErr);
+    }
+
     // 0b. F02: mega-menu aria-expanded state (hover/focus/Escape).
     try {
       initNavA11y();
