@@ -33,6 +33,10 @@ this lane does not touch them.
 | J03a SEO foundations — unique meta + OG/Twitter on all 23 pages, robots.txt, sitemap.xml (13 indexable pages), real 404 page wired into the router | jsdom 286/0; Playwright 4/4; curl 25/25; screenshots `enterprise-404-*.png` | VERIFIED |
 | F07a PWA foundations — manifest + 3 icons + favicon.ico (now real, 798 B), service worker (public-only cache, versioned, offline banner, online-only checkout, logout purge) | jsdom 118/0; Playwright ALL PASS (offline homepage serves, banner shows, account NOT cached, 0 errors); screenshots `enterprise-pwa-*.png` | VERIFIED |
 | F01 premium design system — one shared Tailwind config (57 colours) + central `eyekart-design-system.css` (tokens + 38 component classes moved verbatim); dark.css now remaps only | jsdom 45/0; Playwright before/after computed-style snapshot 0 differences (8 page/viewport combos); rule-set equivalence proven; all regression suites still pass | VERIFIED |
+| A03r click-audit re-verification — all 77 PR #33/#34 items still fixed after Wave 1 + W2S1/S2; route crawl of 23 pages (1,613 clickables, 0 issues); matrix `docs/enterprise/route-action-matrix-2026-12-03.json`; Playwright 23 pages × 390/768/1440, 0 console errors, 0px overflow; back/forward + deep links pass; one-line catalog page-3 button added | jsdom `test-enterprise-a03r.js` 105/0; Playwright `pw-enterprise-a03r.js` 213/216 full run (3 fails = pre-existing ek902.glb duplicate-load abort, identical on main) + 18/0 product-page re-run; all regression suites still pass (89/0, 36/0, 15/15, 17/17, 286/0, 118/0, 45/0, 38/0) | VERIFIED |
+| W2S1 spatial head clean-up — one valid head (DOCTYPE + charset/viewport/fonts/style/Tailwind moved out of the body, stray fence + duplicate title removed); Wave 1 SEO meta intact | jsdom 38/0; Playwright before/after 390/768/1440, 0px overflow, 0 errors; also fixed visible mojibake the missing charset caused | VERIFIED |
+| W2S2 mobile checkout logo — dead lh3 brand logo replaced with local `/assets/images/eyekart-logo.svg` (h-6 + max-w cap so the wide wordmark fits the tight header); product photo untouched | jsdom 38/0; Playwright 390/768/1440, logo loads (300×64), 0px overflow, 0 errors; header overlap measured + mitigated | VERIFIED |
+| F02 navigation — stock-true menus (dead categories removed, every submenu link filters for real), accessible mega-menus (aria-expanded, keyboard/focus open, Escape), breadcrumbs on 18 inner pages (visible below the fixed header), focus-visible outline; premium editorial elevation (header hairline, cobalt underline, panel accent + ruled headings, small-caps breadcrumbs); pre-existing hover-invisible trigger fixed; provisional mark-only logo (old asset kept as `eyekart-logo-legacy.svg`); mobile checkout subtitle now 1 line at 360/390, no overlap | jsdom `test-enterprise-f02.js` 2398/0; Playwright `pw-enterprise-f02.js` 326/0 (23 pages × 360/390/768/1440, 0 console errors, 0 failed local requests); all regression suites still pass (105/0, 38/0, 286/0, 118/0, 45/0, 89/0, 36/0, 15/15, 17/17); screenshots `enterprise-w2-f02-*` | VERIFIED |
 
 ## Known gaps (verified, not assumed)
 
@@ -41,15 +45,22 @@ this lane does not touch them.
   data + contracts; frontend will build the adapter layer, not invent data.
 - 3D frames render as thin wireframe lines; EK-902 GLB rim is a soft oval, not
   the hexagonal product photo. Model-accuracy gap, open.
-- No logo asset (favicon/icons are rendered from the existing Stitch-derived SVG,
-  not a newly designed logo). No test suite (`npm test` is a placeholder).
+- Product studio requests ek902.glb twice (HEAD existence check + GLTFLoader
+  GET); the second request is aborted (net::ERR_ABORTED) while the first
+  returns 200 and the model mounts. Pre-existing on origin/main, not a
+  Wave 1/Wave 2 regression; harmless but wasteful — single-load follow-up
+  for F04/H01.
+- Provisional logo asset exists (`assets/images/eyekart-logo.svg`, mark-only,
+  F02 2026-12-03; previous asset kept as `eyekart-logo-legacy.svg`) — the
+  final commercial brand identity remains subject to approval. No test suite
+  (`npm test` is a placeholder).
+- Two VTO pages overflow at 360px (pre-existing, found by F02's 360px crawl):
+  split-screen VTO comparison 10px, calibration scanner 25px — toolbar rows
+  that do not wrap. Identical on origin/main; recorded as TASKS.md F02a for
+  the VTO lane.
 - Render Free spins down (50s+ first load). Neon Free: 6-hour point-in-time
   restore + 1 manual snapshot + 10 branches; password rotation owed (old password
   appeared in screenshots — never repeat it).
-- Spatial page head is still malformed (charset/viewport/title in the body, stray
-  ```html fence, duplicated head block) — needs a dedicated clean-up.
-- Mobile checkout page header still uses a dead lh3 logo URL (flagged in J03a,
-  for A03r).
 - No sign-out control exists in the storefront UI (shared demo account), so the
   F07a logout cache purge is implemented + tested but not yet reachable from the UI.
 
