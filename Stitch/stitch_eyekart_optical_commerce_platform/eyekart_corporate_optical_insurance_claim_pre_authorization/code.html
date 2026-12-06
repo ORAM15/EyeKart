@@ -440,14 +440,11 @@
 <span>Submit Direct Electronic Claim (KSh 23,200)</span>
 <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
 </button>
-<!-- Verification Status Output (Dynamic State) -->
-<div class="hidden p-space-md rounded bg-surface-container-low text-primary flex items-start gap-space-sm" id="submissionStatus">
-<span class="material-symbols-outlined text-mpesa-green text-[22px]">check_circle</span>
-<div>
-<p class="font-title-md text-body-md font-bold">Claim Broadcast Transmitted Successfully</p>
-<p class="font-body-sm text-body-sm text-on-surface-variant">CarePay EDI Ref: <span class="font-mono text-primary font-bold">EDI-JUB-9942-881</span>. Adjudication response anticipated within 12 minutes.</p>
-</div>
-</div>
+<!-- DBG-1: removed the hidden #submissionStatus block. It claimed a
+  claim broadcast had transmitted successfully (with a fabricated EDI
+  ref EDI-JUB-9942-881) but was never shown by any code path — a fake
+  success state with no processing behind it. The claim-save flow in
+  eyekart-actions.js is the honest path (draft saved, not filed). -->
 </div>
 <!-- SLA Commitment & Concierge Hotline -->
 <div class="mt-space-lg pt-space-md flex flex-col gap-space-sm">
@@ -481,7 +478,6 @@
 <script>
     (function() {
       const submitBtn = document.getElementById('submitClaimBtn');
-      const statusDiv = document.getElementById('submissionStatus');
       const consentCheck = document.getElementById('patientConsentCheckbox');
       const switchBtn = document.getElementById('switchInsurerBtn');
       const picker = document.getElementById('insurerPicker');
