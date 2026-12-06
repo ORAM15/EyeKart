@@ -114,7 +114,7 @@
 <span class="material-symbols-outlined text-[18px]">print</span>
 <span class="hidden sm:inline">Print Voucher</span>
 </button>
-<button class="p-2 rounded-lg hover:bg-surface-cream text-on-surface-variant hover:text-primary transition-colors" onclick="document.getElementById('claimApprovalModal').closest('.fixed').style.display='none'" type="button">
+<button id="claim-modal-close" class="p-2 rounded-lg hover:bg-surface-cream text-on-surface-variant hover:text-primary transition-colors" onclick="document.getElementById('claimApprovalModal').closest('.fixed').style.display='none'" type="button">
 <span class="material-symbols-outlined text-[22px]">close</span>
 </button>
 </div>
@@ -427,4 +427,17 @@
 <script src="/assets/js/eyekart-runtime.js"></script>
 <script src="/assets/js/eyekart-theme.js"></script>
 <script src="/assets/js/eyekart-actions.js"></script>
+<!-- AUD-1-P2-04: Escape dismisses the claim modal — same action as the close
+     button above (hide the overlay in place). No-op once already dismissed. -->
+<script>
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var modal = document.getElementById('claimApprovalModal');
+    if (!modal) return;
+    var overlay = modal.closest('.fixed');
+    if (!overlay || getComputedStyle(overlay).display === 'none') return;
+    var closeBtn = document.getElementById('claim-modal-close');
+    if (closeBtn) closeBtn.click();
+  });
+</script>
 </body></html>
