@@ -88,6 +88,27 @@
         });
       }
 
+      // B3: bag edit controls (quantity -/+, remove) — delegated from the
+      // item list so re-renders keep working. Bound once; the list only
+      // exists on the desktop checkout page. Minus clamps at 1 in the
+      // store (updateCartQty); Remove is the removal path.
+      const bagList = document.getElementById('desktopBagItems');
+      if (bagList && !bagList.__eyekart_bag_bound) {
+        bagList.__eyekart_bag_bound = true;
+        bagList.addEventListener('click', (e) => {
+          if (!global.EyeKartStore) return;
+          const qtyBtn = e.target.closest('[data-ek-bag-qty]');
+          const rmBtn = e.target.closest('[data-ek-bag-remove]');
+          if (qtyBtn) {
+            e.preventDefault();
+            global.EyeKartStore.updateCartQty(qtyBtn.getAttribute('data-ek-bag-id'), Number(qtyBtn.getAttribute('data-ek-bag-qty')) || 0);
+          } else if (rmBtn) {
+            e.preventDefault();
+            global.EyeKartStore.removeCartItem(rmBtn.getAttribute('data-ek-bag-remove'));
+          }
+        });
+      }
+
       // Sync Order Summary from Cart
       this._syncOrderSummary();
     }
@@ -95,7 +116,194 @@
     _syncOrderSummary() {
       if (!global.EyeKartStore) return;
       const cart = global.EyeKartStore.state.cart;
-      if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) return;
+      const items = cart && Array.isArray(cart.items) ? cart.items : [];
+      // B3/B7: the desktop checkout page owns the bag ledger (its card
+      // carries id="desktopSummaryCard"). Every other M-PESA page keeps
+      // the legacy sync below, untouched.
+      const onDesktopCheckout = !!document.getElementById('desktopSummaryCard');
+      if (items.length === 0) {
+        // Old behaviour everywhere else: nothing to sync from an empty bag.
+        if (!onDesktopCheckout) return;
+        this._syncDesktopEmptyBag();
+        return;
+      }
+      if (onDesktopCheckout) {
+        this._syncDesktopBag(items, cart);
+        return;
+      }
+      this._syncLegacyOrderSummary(cart);
+    }
+
+    // B7: empty bag on the desktop checkout — no phantom order. Hide the
+    // ledger, show the honest empty state, zero every amount the page
+    // displays, and disable "Save pending order": placeOrder() snapshots
+    // the selected SKU when the bag is empty, so an enabled button would
+    // mint a phantom EK-902 order out of an empty bag. (Mirror of
+    // _syncMobileOrderSummary's empty branch.)
+    _syncDesktopEmptyBag() {
+      const fmt = (n) => global.CatalogService ? global.CatalogService.formatPriceKSh(n) : `KSh ${Number(n).toLocaleString('en-KE')}`;
+      const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
+      show(document.getElementById('desktopSummaryCard'), false);
+      show(document.getElementById('desktopEmptyBag'), true);
+      const listEl = document.getElementById('desktopBagItems');
+      if (listEl) listEl.innerHTML = '';
+      const triggerBtn = document.getElementById('trigger-stk-button');
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      }
+      const buttonLabel = document.getElementById('button-label');
+      if (buttonLabel && this.paymentState === 'NOT_STARTED') {
+        buttonLabel.textContent = 'Save pending order — pay at clinic / Till 889211';
+      }
+      const promptEl = document.getElementById('stk-prompt-text');
+      if (promptEl) {
+        promptEl.textContent = 'Demo checkout — no payment is requested. Your bag is empty — add a frame to see the amount here, then pay EyeKart Optical Ltd via M-PESA Till 889211 at the clinic.';
+      }
+      const authAmountEls = document.querySelectorAll('[class*="col-span-7"] .font-data-metric, .auth-amount-val');
+      authAmountEls.forEach(el => { if (!el.matches('input')) el.textContent = fmt(0); });
+      // Zero the ledger totals too (the card is hidden, but
+      // triggerStkPush() falls back to reading the displayed total).
+      const totalEls = document.querySelectorAll('[class*="col-span-5"] .font-display-lg, .checkout-total-amount, [data-checkout-total]');
+      totalEls.forEach(el => { el.textContent = fmt(0); });
+      const subtotalEls = Array.from(document.querySelectorAll('[class*="col-span-5"] span')).filter(el =>
+        el.previousElementSibling && el.previousElementSibling.textContent.includes('Subtotal')
+      );
+      subtotalEls.forEach(el => { el.textContent = fmt(0); });
+      const vatEls = Array.from(document.querySelectorAll('[class*="col-span-5"] span')).filter(el =>
+        el.textContent && (el.textContent.includes('VAT') || el.textContent.includes('KRA ETR Compliant'))
+      );
+      vatEls.forEach(el => { el.textContent = 'Inclusive of 16% VAT (KRA ETR Compliant)'; });
+    }
+
+    // B3/B7: non-empty bag on the desktop checkout — render EVERY bag item
+    // with its real price, quantity -/+ and remove, and the correct cart
+    // totals. (The old code showed only the most recent item, and the
+    // static prices whenever the bag was empty.)
+    _syncDesktopBag(items, cart) {
+      const fmt = (n) => global.CatalogService ? global.CatalogService.formatPriceKSh(n) : `KSh ${Number(n).toLocaleString('en-KE')}`;
+      const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
+      show(document.getElementById('desktopSummaryCard'), true);
+      show(document.getElementById('desktopEmptyBag'), false);
+      const triggerBtn = document.getElementById('trigger-stk-button');
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      }
+
+      const listEl = document.getElementById('desktopBagItems');
+      if (listEl) this._renderDesktopBagItems(listEl, items, fmt);
+
+      const primaryItem = items[items.length - 1]; // Most recent item
+
+      // Lens breakdown row — scoped to the breakdown list so the item
+      // rows above (which also name lenses) are never picked up.
+      const breakdown = document.getElementById('desktopBreakdownList') || document.querySelector('[class*="col-span-5"]');
+      const lensTitleEl = breakdown ? Array.from(breakdown.querySelectorAll('span')).find(el =>
+        el.textContent && (el.textContent.includes('Index') || el.textContent.includes('Vision') || el.textContent.includes('Aspheric') || el.textContent.includes('Lenses'))
+      ) : null;
+      if (primaryItem.lensConfig) {
+        if (lensTitleEl) {
+          lensTitleEl.textContent = `${primaryItem.lensConfig.lensType || 'Precision Lenses'} (Index ${primaryItem.lensConfig.index || '1.67'})`;
+        }
+        const lensRow = lensTitleEl ? (lensTitleEl.closest('.flex.items-start.justify-between') || lensTitleEl.parentElement?.parentElement) : null;
+        const lensPriceEl = lensRow ? lensRow.querySelector('.font-label-md') : null;
+        if (lensPriceEl && primaryItem.lensConfig.lensPrice !== undefined) {
+          lensPriceEl.textContent = fmt(primaryItem.lensConfig.lensPrice);
+        }
+      } else {
+        if (lensTitleEl) {
+          lensTitleEl.textContent = `Standard Demo Lenses (Non-Prescription)`;
+        }
+        const lensRow = lensTitleEl ? (lensTitleEl.closest('.flex.items-start.justify-between') || lensTitleEl.parentElement?.parentElement) : null;
+        const lensPriceEl = lensRow ? lensRow.querySelector('.font-label-md') : null;
+        if (lensPriceEl) {
+          lensPriceEl.textContent = `KSh 0 (Included)`;
+        }
+      }
+
+      // Subtotal & Total — from the cart, never from the page.
+      const subtotalEls = Array.from(document.querySelectorAll('[class*="col-span-5"] span')).filter(el =>
+        el.previousElementSibling && el.previousElementSibling.textContent.includes('Subtotal')
+      );
+      subtotalEls.forEach(el => { el.textContent = fmt(cart.subtotal); });
+
+      const totalEls = document.querySelectorAll('[class*="col-span-5"] .font-display-lg, .checkout-total-amount, [data-checkout-total]');
+      totalEls.forEach(el => { el.textContent = fmt(cart.total); });
+
+      // VAT component display for transparency (VAT-inclusive pricing)
+      const vatFormatted = fmt(cart.vat);
+      const vatEls = Array.from(document.querySelectorAll('[class*="col-span-5"] span')).filter(el =>
+        el.textContent && (el.textContent.includes('VAT') || el.textContent.includes('KRA ETR Compliant'))
+      );
+      vatEls.forEach(el => {
+        el.textContent = `VAT included (16%): ${vatFormatted} (KRA ETR Compliant)`;
+      });
+
+      // Left Column Authorization Amount
+      const authAmountEls = document.querySelectorAll('[class*="col-span-7"] .font-data-metric, .auth-amount-val');
+      authAmountEls.forEach(el => {
+        if (!el.matches('input')) {
+          el.textContent = fmt(cart.total);
+        }
+      });
+
+      // Button Label with dynamic total
+      const buttonLabel = document.getElementById('button-label');
+      if (buttonLabel && this.paymentState === 'NOT_STARTED') {
+        buttonLabel.textContent = `Save pending order — pay at clinic / Till 889211 (${fmt(cart.total)})`;
+      }
+
+      // SIM Toolkit alert text with the real order total
+      const promptEl = document.getElementById('stk-prompt-text');
+      if (promptEl) {
+        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + fmt(cart.total) + '</span> to EyeKart Optical Ltd, use M-PESA Till 889211 at the clinic.';
+      }
+    }
+
+    // B3: one row per bag item — thumb, name (SKU), variant + lens, a
+    // quantity stepper (-/+, 44px targets) and a Remove button. Clicks are
+    // delegated from the container (bound once in _bindDesktopCheckout),
+    // so re-renders never drop the bindings. Prices are the store's real
+    // per-item totals (frame + fitted lenses) times quantity.
+    _renderDesktopBagItems(listEl, items, fmt) {
+      const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const rows = items.map((it) => {
+        const frameData = global.CatalogService ? global.CatalogService.getBySku(it.sku) : null;
+        const img = (it.productSnapshot && it.productSnapshot.image) || (frameData && frameData.gallery && frameData.gallery[0]) || '';
+        const qty = it.qty || 1;
+        const lineTotal = (it.totalPrice || it.framePrice || 0) * qty;
+        const lensShort = it.lensConfig && it.lensConfig.lensType
+          ? esc(it.lensConfig.lensType) + ' lenses'
+          : 'Standard demo lenses';
+        const thumb = img
+          ? '<img class="w-full h-full object-cover" alt="' + esc(it.name) + ' (' + esc(it.sku) + ') frame" src="' + esc(img) + '"/>'
+          : '<span class="material-symbols-outlined text-[28px] text-on-surface-variant">shopping_bag</span>';
+        return '<div class="flex items-center gap-space-md p-space-sm bg-surface-cream rounded" data-ek-bag-item="' + esc(it.id) + '">' +
+          '<div class="w-24 h-20 bg-optical-white rounded overflow-hidden flex items-center justify-center shrink-0 shadow-inner">' + thumb + '</div>' +
+          '<div class="flex flex-col min-w-0 flex-1">' +
+          '<h3 class="font-title-md text-title-md text-primary truncate">' + esc(it.name) + ' (' + esc(it.sku) + ')</h3>' +
+          '<p class="font-body-sm text-[11px] text-on-surface-variant">' + esc(it.variant || 'Standard') + ' &bull; ' + lensShort + '</p>' +
+          '<div class="flex items-center justify-between mt-1 gap-2 flex-wrap">' +
+          '<div class="flex items-center gap-1" role="group" aria-label="Quantity for ' + esc(it.name) + '">' +
+          '<button type="button" class="w-11 h-11 rounded border border-outline-variant bg-optical-white text-primary font-bold flex items-center justify-center shrink-0" data-ek-bag-qty="-1" data-ek-bag-id="' + esc(it.id) + '" aria-label="Decrease quantity of ' + esc(it.name) + '">&minus;</button>' +
+          '<span class="min-w-8 text-center font-label-md text-label-md text-primary" aria-live="polite">' + qty + '</span>' +
+          '<button type="button" class="w-11 h-11 rounded border border-outline-variant bg-optical-white text-primary font-bold flex items-center justify-center shrink-0" data-ek-bag-qty="1" data-ek-bag-id="' + esc(it.id) + '" aria-label="Increase quantity of ' + esc(it.name) + '">+</button>' +
+          '</div>' +
+          '<span class="font-label-md text-label-md text-primary whitespace-nowrap ml-auto">' + fmt(lineTotal) + '</span>' +
+          '</div>' +
+          '<button type="button" class="self-start font-label-sm text-label-sm text-error underline underline-offset-2" data-ek-bag-remove="' + esc(it.id) + '" aria-label="Remove ' + esc(it.name) + ' from bag">Remove</button>' +
+          '</div></div>';
+      }).join('');
+      listEl.innerHTML = rows;
+    }
+
+    // Pre-B3/B7 desktop sync, kept verbatim for the OTHER M-PESA pages
+    // (order confirmation, courier dispatch, KRA invoice, insurance):
+    // their col-span-5 ledgers are synced from the cart the same way they
+    // always were — this method is no longer called on the desktop
+    // checkout page itself.
+    _syncLegacyOrderSummary(cart) {
 
       const primaryItem = cart.items[cart.items.length - 1]; // Most recent item
       const frameData = global.CatalogService?.getBySku(primaryItem.sku);
