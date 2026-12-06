@@ -92,13 +92,23 @@
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm pb-space-md">
 <div>
 <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary">Registered Underwriter Integration</span>
-<h2 class="font-headline-md text-headline-md text-primary mt-0.5">Jubilee Health Insurance</h2>
+<h2 id="underwriterName" class="font-headline-md text-headline-md text-primary mt-0.5">Jubilee Health Insurance</h2>
 </div>
 <div class="relative inline-block">
-<button class="px-space-md py-2 rounded bg-surface-cream hover:bg-surface-subtle text-primary font-label-md text-label-md flex items-center gap-space-xs shadow-sm transition-colors" id="switchInsurerBtn" type="button">
+<button class="px-space-md py-2 rounded bg-surface-cream hover:bg-surface-subtle text-primary font-label-md text-label-md flex items-center gap-space-xs shadow-sm transition-colors" id="switchInsurerBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="insurerPicker">
 <span class="material-symbols-outlined text-[16px]">sync_alt</span>
 <span>Switch Underwriter</span>
 </button>
+<div id="insurerPicker" class="hidden absolute right-0 top-full mt-2 w-64 rounded bg-optical-white shadow-lg z-50 p-space-xs" role="listbox" aria-label="Choose underwriter">
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="Jubilee Health Insurance" role="option" aria-selected="true"><span>Jubilee Health Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="APA Insurance" role="option" aria-selected="false"><span>APA Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="AAR Insurance" role="option" aria-selected="false"><span>AAR Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="Britam" role="option" aria-selected="false"><span>Britam</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="UAP Old Mutual" role="option" aria-selected="false"><span>UAP Old Mutual</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="CIC Insurance" role="option" aria-selected="false"><span>CIC Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="Madison Insurance" role="option" aria-selected="false"><span>Madison Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+<button type="button" class="w-full text-left px-space-sm py-2 rounded font-label-md text-label-md text-primary hover:bg-surface-cream flex items-center justify-between gap-space-xs transition-colors" data-insurer="GA Insurance" role="option" aria-selected="false"><span>GA Insurance</span><span class="insurer-check material-symbols-outlined text-[16px] text-mpesa-green hidden">check</span></button>
+</div>
 </div>
 </div>
 <!-- Instant Live Verification Banner -->
@@ -474,13 +484,57 @@
       const statusDiv = document.getElementById('submissionStatus');
       const consentCheck = document.getElementById('patientConsentCheckbox');
       const switchBtn = document.getElementById('switchInsurerBtn');
+      const picker = document.getElementById('insurerPicker');
+      const heading = document.getElementById('underwriterName') || document.querySelector('h2.font-headline-md');
+      const STORAGE_KEY = 'eyekart-underwriter';
+      // The 7 insurers named in the old prompt, plus the current underwriter.
+      // Display names follow the prompt's own default ('APA Insurance').
+      const INSURERS = ['Jubilee Health Insurance', 'APA Insurance', 'AAR Insurance', 'Britam', 'UAP Old Mutual', 'CIC Insurance', 'Madison Insurance', 'GA Insurance'];
 
-      if (switchBtn) {
-        switchBtn.addEventListener('click', function() {
-          const newInsurer = prompt('Enter insurer name (APA, AAR, Britam, UAP Old Mutual, CIC, Madison, GA):', 'APA Insurance');
-          if (newInsurer) {
-            const h2 = document.querySelector('h2.font-headline-md');
-            if (h2) h2.textContent = newInsurer;
+      function setUnderwriter(name) {
+        if (INSURERS.indexOf(name) === -1) return;
+        if (heading) heading.textContent = name;
+        try { localStorage.setItem(STORAGE_KEY, name); } catch (e) { /* ignore */ }
+        if (picker) {
+          picker.querySelectorAll('[data-insurer]').forEach(function (opt) {
+            const selected = opt.getAttribute('data-insurer') === name;
+            opt.setAttribute('aria-selected', selected ? 'true' : 'false');
+            const check = opt.querySelector('.insurer-check');
+            if (check) check.classList.toggle('hidden', !selected);
+          });
+        }
+      }
+
+      // Restore the saved underwriter on page load (default: Jubilee Health Insurance).
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved && INSURERS.indexOf(saved) !== -1) setUnderwriter(saved);
+      } catch (e) { /* ignore */ }
+
+      if (switchBtn && picker) {
+        switchBtn.addEventListener('click', function (event) {
+          event.stopPropagation();
+          const nowHidden = picker.classList.toggle('hidden');
+          switchBtn.setAttribute('aria-expanded', nowHidden ? 'false' : 'true');
+        });
+        picker.addEventListener('click', function (event) {
+          const opt = event.target.closest('[data-insurer]');
+          if (!opt) return;
+          setUnderwriter(opt.getAttribute('data-insurer'));
+          picker.classList.add('hidden');
+          switchBtn.setAttribute('aria-expanded', 'false');
+        });
+        document.addEventListener('click', function (event) {
+          if (!picker.classList.contains('hidden') && !picker.contains(event.target)) {
+            picker.classList.add('hidden');
+            switchBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape' && !picker.classList.contains('hidden')) {
+            picker.classList.add('hidden');
+            switchBtn.setAttribute('aria-expanded', 'false');
+            switchBtn.focus();
           }
         });
       }
