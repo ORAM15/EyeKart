@@ -40,6 +40,9 @@
         });
         global.EyeKartStore.subscribe('orders', () => {
           this.syncConfirmationOrderDetails();
+          // AUD-1-P0-01: an order landing (e.g. the post-payment navigate
+          // to this page) must re-render the dossier from the real order.
+          this._syncMobileOrderSummary();
         });
       }
     }
@@ -191,27 +194,114 @@
     }
 
     // --- Mobile Checkout Sync ---
-    // The mobile checkout page has no col-span-5 ledger, so the desktop
-    // _syncOrderSummary never touches it. Sync its header total, line
-    // items and SIM Toolkit amount from the same cart instead — the page
-    // used to keep the stale KSh 23,000 (frame 14,800 + lenses 8,200)
-    // even when the cart total was 18,500.
+    // AUD-1-P0-01: the mobile checkout page has no col-span-5 ledger, so
+    // the desktop _syncOrderSummary never touches it. This syncs the WHOLE
+    // order dossier from the same source of truth the desktop uses — the
+    // bag — instead of the static EK-902 text baked into the HTML. The old
+    // version only synced the totals, so with EK-804 in the bag the page
+    // showed the right KSh 13,800 next to the wrong frame ("EK-902 Kibera
+    // Titanium", ref #EK-78420-NB) and, with an empty bag, the full EK-902
+    // dossier at KSh 18,500.
+    //
+    // Source, in order:
+    //   1. The bag (non-empty): primary item = most recent, as desktop.
+    //   2. The latest real order (bag empty because the order was just
+    //      placed — this page is the post-payment landing for narrow
+    //      screens, see _completePaymentDemo): its primary item, total
+    //      and real orderId as the ref.
+    //   3. Neither: an honest empty state — no frame, no price, no ref —
+    //      and the "Save pending order" buttons disabled, because
+    //      placeOrder() snapshots the selected SKU (EK-902) when the bag
+    //      is empty, so an enabled button would mint a phantom EK-902
+    //      order out of an empty bag. The buttons are likewise disabled
+    //      in case 2: the order already exists, re-saving would duplicate
+    //      it. The QA6 backend section is untouched — its own quote flow
+    //      already refuses an empty bag.
+    // The ref is never invented: before any order exists no ref is shown
+    // at all (the desktop checkout shows none either); the manual-paybill
+    // account code follows the same rule.
     _syncMobileOrderSummary() {
       if (!global.EyeKartStore) return;
-      const cart = global.EyeKartStore.state.cart;
-      if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) return;
       const fmt = (n) => global.CatalogService ? global.CatalogService.formatPriceKSh(n) : `KSh ${Number(n).toLocaleString('en-KE')}`;
-      const primaryItem = cart.items[cart.items.length - 1];
-      const totalEl = document.getElementById('mobileCheckoutTotal');
-      if (totalEl) totalEl.textContent = fmt(cart.total);
-      const stkEl = document.getElementById('mobileStkAmount');
-      if (stkEl) stkEl.textContent = 'KES ' + Number(cart.total).toLocaleString('en-KE');
-      const frameEl = document.getElementById('mobileFramePrice');
-      if (frameEl) frameEl.textContent = fmt(primaryItem.framePrice);
-      const lensEl = document.getElementById('mobileLensPrice');
+      const cart = global.EyeKartStore.state.cart;
+      const items = cart && Array.isArray(cart.items) ? cart.items : [];
+      const order = global.EyeKartStore.state.orders && global.EyeKartStore.state.orders[0];
+      // Ids exist only on the mobile checkout page; every lookup is
+      // guarded so this stays a no-op on the desktop/other pages.
+      const $ = (id) => document.getElementById(id);
+      const totalEl = $('mobileCheckoutTotal');
+      const stkEl = $('mobileStkAmount');
+      const refEl = $('mobileOrderRef');
+      const titleEl = $('mobileFrameTitle');
+      const variantEl = $('mobileFrameVariant');
+      const thumbEl = $('mobileFrameThumb');
+      const lineItemEl = $('mobileFrameLineItem');
+      const lensLabelEl = $('mobileLensLabel');
+      const frameEl = $('mobileFramePrice');
+      const lensEl = $('mobileLensPrice');
+      const headerEl = $('mobileDossierHeader');
+      const cardEl = $('mobileSummaryCard');
+      const emptyEl = $('mobileEmptyBag');
+      const accountEl = $('mobilePaybillAccount');
+      const payBtns = Array.from(document.querySelectorAll('[data-ek-action="pay-pending"]'));
+      // The pay buttons exist on the desktop checkout too — only ever
+      // enable/disable them on the mobile page this sync owns, so the
+      // desktop flow is untouched.
+      const onMobileCheckout = !!$('mobileCheckoutTotal');
+      const setPayEnabled = (on) => { if (onMobileCheckout) payBtns.forEach(b => { b.disabled = !on; b.classList.toggle('opacity-50', !on); }); };
+      const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
+
+      var source = null; // { item, total, ref }
+      if (items.length > 0) {
+        source = { item: items[items.length - 1], total: cart.total, ref: null };
+      } else if (order && order.items && order.items[0]) {
+        source = { item: order.items[0], total: order.total, ref: order.orderId };
+      }
+
+      if (!source) {
+        show(headerEl, false);
+        show(cardEl, false);
+        show(emptyEl, true);
+        if (totalEl) totalEl.textContent = fmt(0);
+        if (stkEl) stkEl.textContent = 'KES 0';
+        if (accountEl) accountEl.textContent = '—';
+        setPayEnabled(false);
+        return;
+      }
+
+      show(headerEl, true);
+      show(cardEl, true);
+      show(emptyEl, false);
+      setPayEnabled(!source.ref);
+
+      const item = source.item;
+      const variantSuffix = item.variant && item.variant !== 'Standard' ? ` • ${item.variant}` : '';
+      const lensText = item.lensConfig && item.lensConfig.lensType
+        ? `${item.lensConfig.lensType} (Index ${item.lensConfig.index || '1.67'})`
+        : 'Standard demo lenses';
+      // Title / line item mirror the desktop ledger format: name (SKU).
+      if (titleEl) titleEl.textContent = `${item.name} (${item.sku})${variantSuffix}`;
+      if (variantEl) variantEl.textContent = `${item.variant || 'Standard'} • ${lensText}`;
+      if (lineItemEl) lineItemEl.textContent = `${item.name} (${item.sku})`;
+      if (lensLabelEl) lensLabelEl.textContent = item.lensConfig && item.lensConfig.lensType
+        ? `${item.lensConfig.lensType} (Index ${item.lensConfig.index || '1.67'})`
+        : 'Standard Demo Lenses (Non-Prescription)';
+      const img = item.productSnapshot && item.productSnapshot.image;
+      if (thumbEl && img) {
+        thumbEl.src = img;
+        thumbEl.alt = `${item.name} (${item.sku}) frame`;
+      }
+      if (refEl) {
+        if (source.ref) { refEl.textContent = 'Ref #' + source.ref; refEl.style.display = ''; }
+        else refEl.style.display = 'none';
+      }
+      if (accountEl) accountEl.textContent = source.ref ? source.ref.replace(/-/g, '') : '—';
+      if (totalEl) totalEl.textContent = fmt(source.total);
+      if (stkEl) stkEl.textContent = 'KES ' + Number(source.total).toLocaleString('en-KE');
+      if (frameEl) frameEl.textContent = fmt(item.framePrice);
       if (lensEl) {
-        lensEl.textContent = (primaryItem.lensConfig && primaryItem.lensConfig.lensPrice !== undefined)
-          ? fmt(primaryItem.lensConfig.lensPrice)
+        lensEl.textContent = (item.lensConfig && item.lensConfig.lensPrice !== undefined)
+          ? fmt(item.lensConfig.lensPrice)
           : 'KSh 0 (Included)';
       }
     }

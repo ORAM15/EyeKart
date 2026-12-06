@@ -60,26 +60,39 @@
 </div>
 </div>
 <!-- Order Reference & Total Header -->
-<div class="flex items-center justify-between pt-space-xs">
+<div class="flex items-center justify-between pt-space-xs" id="mobileDossierHeader">
 <div>
 <span class="font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant">Order Dossier</span>
 <h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight">Express Checkout</h1>
 </div>
 <div class="text-right">
-<span class="font-label-sm text-label-sm text-on-surface-variant">Ref #EK-78420-NB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant" id="mobileOrderRef">Ref #EK-78420-NB</span>
 <div class="font-data-metric text-data-metric text-on-surface" id="mobileCheckoutTotal">KSh 18,500</div>
 </div>
 </div>
+<!-- AUD-1-P0-01: honest empty-bag state — shown by _syncMobileOrderSummary
+     (mpesa-service.js) when the bag is empty and no order exists. The static
+     EK-902 dossier below is a pre-JS placeholder only; it is hidden in that
+     state, and the "Save pending order" buttons are disabled so no phantom
+     EK-902 order can be minted from an empty bag. -->
+<div id="mobileEmptyBag" class="w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-xs" style="display:none">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">shopping_bag</span>
+<span class="font-label-lg text-label-lg text-on-surface font-bold">Your bag is empty</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Nothing to pay for yet — add a frame to your bag, then come back to checkout. No order has been created.</p>
+<a class="mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-label-md text-label-md" data-path="eyeglasses" href="#">Browse frames</a>
+</div>
 <!-- Collapsible Order Summary Mini-Card -->
-<div class="w-full bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden transition-all duration-300">
+<div class="w-full bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden transition-all duration-300" id="mobileSummaryCard">
 <button class="w-full p-space-sm flex items-center justify-between text-left active:bg-surface-container-low transition-colors" id="summaryToggleBtn" onclick="const content = document.getElementById('summaryContent'); const icon = document.getElementById('summaryChevron'); content.classList.toggle('hidden'); icon.classList.toggle('rotate-180');" type="button">
 <div class="flex items-center gap-space-sm min-w-0">
 <div class="w-12 h-12 rounded-lg bg-surface-container-low flex items-center justify-center shrink-0 overflow-hidden">
-<img class="w-full h-full object-contain p-1" alt="High luxury studio photography of EyeKart EK-902 Kibera pure Japanese titanium optical spectacles in champagne gold finish resting on a pale travertine pedestal with crisp clinical lighting and subtle amber reflections" data-alt="High luxury studio photography of EyeKart EK-902 Kibera pure Japanese titanium optical spectacles in champagne gold finish resting on a pale travertine pedestal with crisp clinical lighting and subtle amber reflections" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCJe5JrgD7OA_4CvUYwL838NOuT26KTTXh44Z4YgVJXW4m0VzcTrAG8mvAk1tIi1DC9HA1HGk-HAfRZAcmoEqZhiJ8dVzMb9xeGFMfMwpeGqnqDAlCdlKC9ubGK-RvZKQJR2wlX13-mOqctJc-8KQ9mavo7_GrY3BG4EF3Hjmy4C9tIY2bj6Mq2jVSIW90WXMmHRpIke9r3UevzwTRAw1mlXEpYjlaLg7mkWdbE8iVCbzTm1zm1ycreHA"/>
+<img id="mobileFrameThumb" class="w-full h-full object-contain p-1" alt="High luxury studio photography of EyeKart EK-902 Kibera pure Japanese titanium optical spectacles in champagne gold finish resting on a pale travertine pedestal with crisp clinical lighting and subtle amber reflections" data-alt="High luxury studio photography of EyeKart EK-902 Kibera pure Japanese titanium optical spectacles in champagne gold finish resting on a pale travertine pedestal with crisp clinical lighting and subtle amber reflections" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCJe5JrgD7OA_4CvUYwL838NOuT26KTTXh44Z4YgVJXW4m0VzcTrAG8mvAk1tIi1DC9HA1HGk-HAfRZAcmoEqZhiJ8dVzMb9xeGFMfMwpeGqnqDAlCdlKC9ubGK-RvZKQJR2wlX13-mOqctJc-8KQ9mavo7_GrY3BG4EF3Hjmy4C9tIY2bj6Mq2jVSIW90WXMmHRpIke9r3UevzwTRAw1mlXEpYjlaLg7mkWdbE8iVCbzTm1zm1ycreHA"/>
 </div>
 <div class="flex flex-col min-w-0">
-<span class="font-title-md text-title-md text-on-surface truncate">EK-902 Kibera Titanium</span>
-<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Champagne Gold • Standard demo lenses</span>
+<span class="font-title-md text-title-md text-on-surface truncate" id="mobileFrameTitle">EK-902 Kibera Titanium</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate" id="mobileFrameVariant">Champagne Gold • Standard demo lenses</span>
 </div>
 </div>
 <div class="flex items-center gap-1 shrink-0 ml-2">
@@ -108,11 +121,11 @@
 <!-- Line item pricing -->
 <div class="flex flex-col gap-1 pt-1 font-body-sm text-body-sm text-on-surface-variant">
 <div class="flex justify-between">
-<span>EK-902 Kibera Pure Titanium Frame</span>
+<span id="mobileFrameLineItem">EK-902 Kibera Pure Titanium Frame</span>
 <span class="text-on-surface font-medium" id="mobileFramePrice">KSh 18,500</span>
 </div>
 <div class="flex justify-between">
-<span>Standard Demo Lenses (Non-Prescription)</span>
+<span id="mobileLensLabel">Standard Demo Lenses (Non-Prescription)</span>
 <span class="text-on-surface font-medium" id="mobileLensPrice">KSh 0 (Included)</span>
 </div>
 <div class="flex justify-between">
@@ -228,7 +241,7 @@
 </div>
 <div class="bg-surface-container-lowest p-2 rounded text-[11px] text-on-surface-variant flex items-center justify-between">
 <span>Manual: <strong>Paybill 889211</strong></span>
-<span>Account: <strong class="font-mono text-on-surface">EK78420</strong></span>
+<span>Account: <strong class="font-mono text-on-surface" id="mobilePaybillAccount">EK78420</strong></span>
 </div>
 </div>
 </div>
