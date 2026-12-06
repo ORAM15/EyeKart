@@ -489,6 +489,17 @@
         });
       }
 
+      // AUD-1-P2-04: Escape dismisses the quick-view modal — same action as
+      // the close link (navigate to the catalog via its data-path). No-op
+      // once the modal stage is already hidden.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var stage = document.getElementById('quickview-modal-stage');
+        if (!stage || getComputedStyle(stage).display === 'none') return;
+        var closeLink = document.querySelector('a[aria-label="Close modal window"]');
+        if (closeLink) closeLink.click();
+      });
+
       // Buy Frame Only Instant Feedback
       if (frameOnlyBtn) {
         frameOnlyBtn.addEventListener('click', function() {
