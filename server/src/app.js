@@ -289,6 +289,22 @@ function buildApp(opts = {}) {
     return reply.status(204).send();
   });
 
+  // Serve only explicitly approved root resources, never the repository root.
+  // The current deployment is a showcase; keep it out of search indexes
+  // until production activation is implemented by enterprise integration.
+  app.get('/robots.txt', async (request, reply) => {
+    return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
+  });
+
+  app.get('/sitemap.xml', async (request, reply) => {
+    return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
+  });
+
+  app.get('/sw.js', async (request, reply) => {
+    return reply.header('Cache-Control', 'no-cache')
+      .type('application/javascript').sendFile('sw.js', projectRoot);
+  });
+
   return app;
 }
 
