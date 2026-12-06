@@ -805,13 +805,22 @@
         var t = pillTarget(btn.getAttribute('data-ek-pill') || btn.textContent);
         var bridge = global.EyeKartCatalog;
         if (!t) { catalogNav(''); break; }
-        if (bridge) {
-          if (t.type === 'material') bridge.setMaterial(t.value);
-          else if (t.type === 'cat') bridge.setCategory(t.value);
-          else bridge.setGender(t.value);
+        var q = t.type === 'material' ? 'material=' + t.value : t.type === 'cat' ? 'cat=' + t.value : 'gender=' + t.value;
+        // AUD-1-P1-02: on the catalog page EyeKartCatalog is the runtime
+        // bridge (eyekart-runtime.js) with setGender/setMaterial/setCategory,
+        // so the pill filters in place. On every other page it is the raw
+        // catalog-data ARRAY of SKUs, which has none of those methods — the
+        // old truthy check called bridge.setGender() on the array and threw
+        // a TypeError, so the pill did nothing. Only call the bridge when
+        // the method the pill needs actually exists; otherwise navigate to
+        // the catalog with the same filter in the URL, which the runtime
+        // applies on load (?gender= / ?material= / ?cat=).
+        var method = t.type === 'material' ? 'setMaterial' : t.type === 'cat' ? 'setCategory' : 'setGender';
+        if (bridge && typeof bridge[method] === 'function') {
+          bridge[method](t.value);
           toast('Showing ' + t.value + ' frames.', 'filter_alt');
         } else {
-          catalogNav(t.type === 'material' ? 'material=' + t.value : t.type === 'cat' ? 'cat=' + t.value : 'gender=' + t.value);
+          catalogNav(q);
         }
         break;
       }
