@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). MediaPipe (~16 MB) is precached
  * best-effort: a failed fetch must not block activation of the rest.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];

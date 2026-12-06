@@ -1929,29 +1929,33 @@
     }
   }
 
-  // --- F02: Mega-menu keyboard + aria state ---
-  // The two dropdown parents (Eyeglasses, Sunglasses) are links with
-  // aria-haspopup in the markup; their panels open on hover via CSS
-  // (group-hover + group-focus-within). This keeps aria-expanded honest
-  // for mouse, keyboard and Escape, without changing navigation behaviour:
-  // activating the parent link still goes to the collection.
+  // --- F02: Desktop mega-menu keyboard and pointer behavior ---
   function initNavA11y() {
-    if (typeof document === 'undefined') return;
-    document.querySelectorAll('header .group > a[aria-haspopup="true"]').forEach(function (trigger) {
-      if (trigger.__eyekart_nav_bound) return;
+    document.querySelectorAll('header .group > a[aria-haspopup="true"]').forEach(trigger => {
+      const panel = trigger.nextElementSibling;
+      if (!panel || trigger.__eyekart_nav_bound) return;
       trigger.__eyekart_nav_bound = true;
       const group = trigger.parentElement;
-      const setExpanded = function (v) { trigger.setAttribute('aria-expanded', v ? 'true' : 'false'); };
-      group.addEventListener('mouseenter', function () { setExpanded(true); });
-      group.addEventListener('mouseleave', function () { setExpanded(false); });
-      trigger.addEventListener('focus', function () { setExpanded(true); });
-      group.addEventListener('focusout', function (e) {
-        if (!group.contains(e.relatedTarget)) setExpanded(false);
+      panel.classList.add('ek-mega-panel');
+      const expand = open => trigger.setAttribute('aria-expanded', String(open));
+      group.addEventListener('mouseenter', () => expand(true));
+      group.addEventListener('mouseleave', () => {
+        if (!group.contains(document.activeElement)) expand(false);
       });
-      group.addEventListener('keydown', function (e) {
-        // Focus first (its focus handler re-expands), then collapse, so
-        // the final state after Escape is collapsed with focus on the trigger.
-        if (e.key === 'Escape') { trigger.focus(); setExpanded(false); }
+      trigger.addEventListener('focus', () => expand(true));
+      group.addEventListener('focusout', event => {
+        if (!group.contains(event.relatedTarget)) expand(false);
+      });
+      group.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' && event.target === trigger) {
+          event.preventDefault();
+          expand(true);
+          panel.querySelector('a[href]')?.focus();
+        } else if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+          event.preventDefault();
+          trigger.focus({ preventScroll: true });
+          expand(false);
+        }
       });
     });
   }
@@ -2256,12 +2260,12 @@
       window.addEventListener('resize', function () {
         if (drawerOpen && window.innerWidth >= 1024) closeDrawer();
       });
+      window.addEventListener('pagehide', closeDrawer);
     }
 
     function lockScroll(on) {
       try {
-        document.documentElement.style.overflow = on ? 'hidden' : '';
-        document.body.style.overflow = on ? 'hidden' : '';
+        document.documentElement.classList.toggle('ek-mobile-nav-scroll-lock', on);
       } catch (e) { /* non-fatal */ }
     }
     function openDrawer() {
