@@ -30,23 +30,51 @@
       latOffset: 0,
       activeTab: 'telemetry'
     };
+    /* AUD-1-P2-01: honest copy — the old version called writeText() with
+     * no .catch and showed the success toast even when the copy failed.
+     * Mirrors the copyText() helper in assets/js/eyekart-actions.js:
+     * clipboard write with rejection caught, textarea+execCommand
+     * fallback, and the toast only claims success on a real success. */
     function copyReceipt(text) {
-      navigator.clipboard.writeText(text);
-      const toast = document.getElementById('toast-feedback');
-      if (toast) {
+      function attemptCopy(t) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return false; });
+        }
+        var ta = document.createElement('textarea');
+        ta.value = t;
+        ta.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        if (ta.parentNode) ta.parentNode.removeChild(ta);
+        return Promise.resolve(ok);
+      }
+      attemptCopy(text).then(function (ok) {
+        var toast = document.getElementById('toast-feedback');
+        if (!toast) return;
+        var icon = document.getElementById('toast-feedback-icon');
+        var label = document.getElementById('toast-feedback-text');
+        if (ok) {
+          if (icon) icon.textContent = 'check_circle';
+          if (label) label.textContent = 'Receipt code copied to clipboard & synced with Patient Portal.';
+        } else {
+          if (icon) icon.textContent = 'error';
+          if (label) label.textContent = 'Copy failed — the reference is ' + text;
+        }
         toast.classList.remove('opacity-0', 'translate-y-4');
         toast.classList.add('opacity-100', 'translate-y-0');
-        setTimeout(() => {
+        setTimeout(function () {
           toast.classList.add('opacity-0', 'translate-y-4');
           toast.classList.remove('opacity-100', 'translate-y-0');
         }, 2800);
-      }
+      });
     }
   </script>
 <!-- Notification Toast -->
 <div class="fixed bottom-6 right-6 z-50 transform translate-y-4 opacity-0 transition-all duration-300 pointer-events-none bg-primary text-optical-white px-space-md py-space-sm rounded-xl shadow-xl flex items-center gap-space-sm font-label-md text-label-md" id="toast-feedback">
-<span class="material-symbols-outlined text-mpesa-green text-[20px]">check_circle</span>
-<span>Receipt code copied to clipboard &amp; synced with Patient Portal.</span>
+<span class="material-symbols-outlined text-mpesa-green text-[20px]" id="toast-feedback-icon">check_circle</span>
+<span id="toast-feedback-text">Receipt code copied to clipboard &amp; synced with Patient Portal.</span>
 </div>
 <!-- Primary Canvas Container -->
 <div class="max-w-[1440px] mx-auto w-full px-margin-mobile lg:px-margin py-space-lg lg:py-space-xl flex flex-col gap-space-lg lg:gap-space-xl">
