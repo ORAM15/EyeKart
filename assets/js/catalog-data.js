@@ -20,8 +20,8 @@
       finish: "Matte Anodized",
       price: 18500,
       compareAtPrice: null, // UNVERIFIED / BUSINESS INPUT REQUIRED (No KSh 21,200 in Stitch source)
-      sourceConflict: "EK-902 SOURCE CONFLICT — BUSINESS CONFIRMATION REQUIRED",
-      sourceConflictDetails: "3D Studio displays KSh 14,800 (compare-at KSh 17,500, 51x19x145mm, 12.8g, Hexagonal). Checkout Ledger & Homepage Hero display KSh 18,500 (52x18x140mm, 12g). Pre-Auth Insurance Modal displays KSh 11,400 copay/tariff.",
+      sourceConflict: "EK-902 SOURCE CONFLICT — RESOLVED (QA B2, 2026-12-06)",
+      sourceConflictDetails: "Resolved: catalog KSh 18,500 is the single source of truth (Oram decision via QA B2). The 3D Studio page formerly displayed KSh 14,800 (compare-at KSh 17,500, 51x19x145mm, 12.8g, Hexagonal); checkout ledger & homepage hero display KSh 18,500 (52x18x140mm, 12g). Pre-Auth Insurance Modal displays KSh 11,400 copay/tariff (a copay, not the frame price).",
       dimensions: "50 □ 19 - 140",
       weight: "14.2g",
       bridge: 19,

@@ -743,9 +743,11 @@
     _bindSkuData(frame) {
       if (!frame) return;
 
-      // EK-902 SOURCE CONFLICT SAFEGUARD:
-      // If activeSku is EK-902 and the page is the native Stitch 3D studio, preserve the
-      // approved frozen Stitch HTML (which natively displays promotional KSh 14,800 and compare-at KSh 17,500).
+      // EK-902 SAFEGUARD (QA B2): if activeSku is EK-902 and the page
+      // is the native Stitch 3D studio, preserve the static HTML —
+      // it now shows the catalog price (KSh 18,500, no compare-at),
+      // and product-detail.js syncPriceTruth() owns the price
+      // surfaces, so there is nothing for this step to rewrite.
       if (frame.sku === 'EK-902') {
         const nativeH1 = document.querySelector('h1');
         if (nativeH1 && nativeH1.textContent.includes('Hexagonal')) {

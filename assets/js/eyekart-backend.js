@@ -31,11 +31,11 @@
  *   "backend-404") so tests can assert which source rendered.
  *   Prices are NEVER changed by this module: it only writes the
  *   backend's own price into the price surfaces that already show
- *   the catalog price. The product page's frozen hero price
- *   (KSh 14,800 vs the catalog KSh 18,500 — the known conflict
- *   Oram chose to leave) is deliberately NOT overwritten; only the
- *   sticky-bar price (which already shows the catalog price) is
- *   updated from the backend.
+ *   the catalog price. The product page's hero price is the catalog
+ *   price (QA B2 resolved the old 14,800 vs 18,500 conflict in
+ *   favour of the catalog) and is owned by product-detail.js
+ *   syncPriceTruth(); only the sticky-bar price is updated from
+ *   the backend here, so there is a single writer per surface.
  *
  * All CMS/review text is rendered with textContent (text nodes only,
  * CONTRACTS.md). No M-PESA PIN entry exists anywhere in this module:
@@ -368,9 +368,9 @@
       av.setAttribute('data-ek-stock', String(p.stock));
     }
     // Sticky-bar price — the catalog-price surface. The hero price
-    // span (.font-display-lg, KSh 14,800) is deliberately NOT touched
-    // here: it is the known EK-902 price conflict Oram chose to
-    // leave, and overwriting it would silently resolve that conflict.
+    // span (.font-display-lg) is deliberately NOT touched here: it
+    // is owned by product-detail.js syncPriceTruth() (QA B2 — the
+    // catalog price, no conflict left to resolve).
     var sp = $('ek-sticky-price');
     if (sp) setText(sp, formatKSh(p.price));
     // Colourways: re-point the static buttons at the backend variants
@@ -397,9 +397,9 @@
   // so this never moves a price in mock flows; it is exercised with a
   // stubbed adapter response in the jsdom suite.) A surface is
   // re-priced only if it already shows this frame's base price or was
-  // synced by an earlier pick: the frozen EK-902 labels (lens CTA
-  // 14,800, buy 11,500, M-PESA 14,800) are the known price conflict
-  // Oram chose to leave and must never be overwritten here.
+  // synced by an earlier pick. Since QA B2 the EK-902 labels show the
+  // catalog price, so the guard lets a variant pick move them like
+  // any other surface (the old frozen 14,800 / 11,500 labels are gone).
   function bindVariantPrice() {
     var d = doc();
     if (!d || d.__ekQa7VariantBound) return;
