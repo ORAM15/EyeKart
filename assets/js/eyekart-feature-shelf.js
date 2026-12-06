@@ -199,6 +199,12 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: card bg shows through
+      // FRM-1: sRGB output + ACES tone mapping + shadow map (guarded for
+      // the jsdom stub renderer in the ghosting suite). Theme changes
+      // reload the page, so build-time gating is sufficient.
+      var isDarkAtBuild = false;
+      try { isDarkAtBuild = document.documentElement.classList.contains('dark'); } catch (e) { isDarkAtBuild = false; }
+      if (shared.configureRenderer) shared.configureRenderer(renderer, isDarkAtBuild);
       threeCtx = { THREE: THREE, renderer: renderer };
 
       cards.forEach(function (card) {
@@ -312,16 +318,30 @@
       var rim = new THREE.DirectionalLight(isDark ? 0xc7d2fe : 0xffd9a0, isDark ? 0.5 : 0.9);
       rim.position.set(0, 4, -7);
       scene.add(rim);
+      // FRM-1: top light + warm bounce (same recipe as the section-3d
+      // stages) so the frame reads from above and below, not just front.
+      var topLight = new THREE.DirectionalLight(0xffffff, isDark ? 0.45 : 0.6);
+      topLight.position.set(0, 8, 3);
+      scene.add(topLight);
+      var bounce = new THREE.DirectionalLight(0xffe9c4, isDark ? 0.2 : 0.3);
+      bounce.position.set(0, -4, 5);
+      scene.add(bounce);
       shared.applyEnvironment(renderer, scene);
 
       var camera = new THREE.PerspectiveCamera(FOV, card.w / Math.max(card.h, 1), 0.1, 100);
-      var framed = shared.frameObject(model, camera, FOV, 1.12);
+      // FRM-1: framing tightened 1.12 -> 1.08 (sphere still fits with 8%
+      // headroom at every yaw; the frame projects larger on the card).
+      var framed = shared.frameObject(model, camera, FOV, 1.08);
       if (!framed) {
         showFallback(card);
         return;
       }
       camera.position.set(0, 0, framed.distance);
       camera.lookAt(0, 0, 0);
+      // FRM-1: per-material treatment (metal/acetate/lens read).
+      if (shared.enhanceFrameMaterials) {
+        try { shared.enhanceFrameMaterials(model, isDark); } catch (e) { /* keep the baked materials */ }
+      }
 
       // Starting three-quarter pose on an inner group, inside a neutral
       // turntable pivot that carries the pointer/drift yaw.
@@ -331,6 +351,14 @@
       inner.add(model);
       pivot.add(inner);
       scene.add(pivot);
+      // FRM-1: soft contact shadow under the frame (depth cue). Fully
+      // guarded — no shadow when the renderer has no shadow map.
+      if (shared.prepareShadows && shared.addContactShadow) {
+        try {
+          shared.prepareShadows(key, model, framed.radius);
+          shared.addContactShadow(THREE, scene, framed.size, isDark);
+        } catch (e) { /* depth cue is optional */ }
+      }
 
       card.scene = scene;
       card.camera = camera;
