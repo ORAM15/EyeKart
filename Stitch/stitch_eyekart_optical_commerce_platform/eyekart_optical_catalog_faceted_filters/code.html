@@ -64,6 +64,18 @@
 <button class="font-label-sm text-label-sm text-secondary hover:text-cyan-accent underline uppercase tracking-wider" id="resetAllFilters">Reset (0)</button>
 <button id="catalogFilterDrawerClose" type="button" class="lg:hidden p-1.5 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container-low" aria-label="Close filters"><span class="material-symbols-outlined text-[20px] block">close</span></button>
 </div>
+<!-- B5 (QA 2026-12-06): mobile search. The header search is hidden below lg,
+     so phone users had no way to search. This field lives in the filter drawer
+     (the mobile entry point for filtering) and is lg:hidden, so the desktop
+     sidebar is unchanged. Its placeholder contains "Search", so the existing
+     catalog + global bindings (eyekart-runtime.js, input[placeholder*="Search" i])
+     wire it up with no JS change: typing filters live, Enter goes to catalog?q=. -->
+<div class="lg:hidden">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-3.5 text-outline text-[20px] pointer-events-none">search</span>
+<input id="catalogMobileSearch" type="text" enterkeyhint="search" autocomplete="off" aria-label="Search frames, shapes, lenses or clinics" class="w-full min-w-0 pl-10 pr-3 py-2.5 bg-surface rounded-full text-on-surface font-body-sm text-body-sm placeholder:text-outline focus:outline-none focus:bg-optical-white shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_4px_16px_rgba(0,0,0,0.08)] transition-all" placeholder="Search 120+ designer frames, shapes, or optical power..."/>
+</div>
+</div>
 <!-- Category Filter -->
 <div class="space-y-3">
 <span class="font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant font-bold block">Optical Purpose</span>
