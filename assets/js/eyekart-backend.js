@@ -18,6 +18,10 @@
  *   (2) site content (GET /api/site-content, text nodes only),
  *   (3) product reviews (GET/POST /api/products/:sku/reviews),
  *   (4) backend checkout (quote -> order -> Simulate payment).
+ *       B6: the backend chain is login-gated (requireAuth), so the
+ *       panel asks a signed-out shopper to sign in through the real
+ *       backend auth (POST /api/auth/login, register via
+ *       /api/auth/register) before any backend call is fired.
  *   (5) QA7 authoritative backend catalog (GET /api/products +
  *   GET /api/products/:sku): when the backend is reachable the
  *   catalog cards and the product page take prices, stock and
@@ -55,6 +59,16 @@
     order: null,
     idempotencyKey: null,
     lastReceipt: null,
+    // B6 sign-in gate: the backend checkout chain is login-gated
+    // (requireAuth on /api/checkout/quote, /api/orders and
+    // /api/payments/demo/*), so the panel must know the real login
+    // state (GET /api/me via the adapter) before it enables anything.
+    // This is the backend session — NEVER the account page's
+    // localStorage 'eyekart-demo-session' flag, which is a local demo
+    // toggle and proves nothing about the backend.
+    signedIn: false,
+    user: null,
+    signinMode: 'login', // 'login' | 'register' (the panel form's mode)
     // QA7 — which catalog source rendered on this page:
     // 'backend' (GET /api/products* answered), 'local'
     // (catalog-data.js fallback — the default), or 'backend-404'
@@ -511,6 +525,123 @@
     // runs only when the backend is reachable in demo mode.
     return state.ready && state.mode === 'demo';
   }
+  // B6 — read the REAL login state (GET /api/me via the adapter; the
+  // session travels in the HttpOnly eyekart_session cookie). Returns
+  // true when a backend session exists. Called at boot before the
+  // buttons are enabled, and again after a panel sign-in, so the gate
+  // never trusts a stale value.
+  async function checkSignIn() {
+    var a = adapter();
+    if (!a) { state.signedIn = false; state.user = null; return false; }
+    try {
+      var user = await a.getCurrentUser();
+      state.signedIn = !!user;
+      state.user = user || null;
+    } catch (e) {
+      state.signedIn = false;
+      state.user = null;
+    }
+    return state.signedIn;
+  }
+  // B6 — the gate itself. A signed-out shopper must never fire a
+  // backend call from this panel: the buttons are disabled AND every
+  // entry point (quote / order / simulate) re-checks, so a
+  // programmatic call is stopped the same way a tap is.
+  function requireSignedIn() {
+    if (state.signedIn) return true;
+    checkoutStatus('Sign in to check out — online checkout needs your EyeKart account.');
+    showEl($('ek-backend-signin'), true);
+    return false;
+  }
+  // B6 — the session can expire (or the cookie be cleared) between
+  // the gate check and the call: a 401 means "signed out again", so
+  // close the gate and say so instead of showing a generic failure.
+  function authExpired(res) {
+    if (!res || res.status !== 401) return false;
+    state.signedIn = false;
+    state.user = null;
+    state.quote = null;
+    state.order = null;
+    updateCheckoutAvailability();
+    checkoutStatus('Your sign-in expired — sign in again to check out.');
+    return true;
+  }
+  function signinError(msg) {
+    var el = $('ek-signin-error');
+    if (!el) return;
+    setText(el, msg || '');
+    showEl(el, !!msg);
+  }
+  function setSigninMode(mode) {
+    state.signinMode = mode === 'register' ? 'register' : 'login';
+    showEl($('ek-signin-name-row'), state.signinMode === 'register');
+    var submit = $('ek-signin-submit');
+    if (submit) setText(submit, state.signinMode === 'register' ? 'Create account & sign in' : 'Sign in');
+    var toggle = $('ek-signin-mode');
+    if (toggle) setText(toggle, state.signinMode === 'register' ? 'Back to sign in' : 'Create an account');
+    var pw = $('ek-signin-password');
+    if (pw) pw.setAttribute('autocomplete', state.signinMode === 'register' ? 'new-password' : 'current-password');
+    signinError('');
+  }
+  // B6 — the panel sign-in form. Goes through the REAL backend auth
+  // (POST /api/auth/login, or POST /api/auth/register in register
+  // mode) via the adapter — the session is the HttpOnly cookie the
+  // server sets, nothing is stored client-side, and the bag (local
+  // store / localStorage) is never touched, so it survives sign-in.
+  async function submitSignin(ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    var a = adapter();
+    if (!a) { signinError('Backend unavailable — sign-in needs a connection.'); return; }
+    var emailEl = $('ek-signin-email');
+    var pwEl = $('ek-signin-password');
+    var nameEl = $('ek-signin-name');
+    var email = emailEl ? emailEl.value.trim() : '';
+    var password = pwEl ? pwEl.value : '';
+    if (!email || !password) { signinError('Enter your email and password.'); return; }
+    var btn = $('ek-signin-submit');
+    if (btn) btn.disabled = true;
+    signinError('');
+    try {
+      var res;
+      if (state.signinMode === 'register') {
+        var name = nameEl ? nameEl.value.trim() : '';
+        if (name.length < 2) { signinError('Enter your full name (at least 2 characters).'); return; }
+        res = await a.register(email, password, name, null);
+      } else {
+        res = await a.login(email, password);
+      }
+      if (res.ok && res.data && res.data.user) {
+        state.signedIn = true;
+        state.user = res.data.user;
+        if (pwEl) pwEl.value = '';
+        showEl($('ek-backend-signin'), false);
+        updateCheckoutAvailability();
+        checkoutStatus('Signed in as ' + (res.data.user.email || email) + ' — get a quote to start.');
+        return;
+      }
+      var code = res.data && res.data.code;
+      if (res.status === 401) signinError('Invalid email or password — check them and try again.');
+      else if (code === 'EMAIL_ALREADY_EXISTS') signinError('An account with this email already exists — use Sign in instead.');
+      else if (code === 'PHONE_ALREADY_EXISTS') signinError('An account with this phone number already exists — use Sign in instead.');
+      else if (code === 'WEAK_PASSWORD') signinError('Password must be at least 8 characters.');
+      else if (code === 'INVALID_EMAIL') signinError('Enter a valid email address.');
+      else if (code === 'INVALID_NAME') signinError('Enter your full name (at least 2 characters).');
+      else if (res.error === 'OFFLINE' || res.error === 'BACKEND_UNAVAILABLE') signinError('Backend unavailable — sign-in needs a connection. Nothing was changed.');
+      else signinError((res.data && res.data.error) || 'Sign-in did not work — try again.');
+    } catch (e) {
+      signinError('Sign-in did not work — try again.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  function bindSignin() {
+    var form = $('ek-signin-form');
+    if (!form || form.__ekBackendBound) return;
+    form.__ekBackendBound = true;
+    form.addEventListener('submit', submitSignin);
+    var toggle = $('ek-signin-mode');
+    if (toggle) toggle.addEventListener('click', function () { setSigninMode(state.signinMode === 'register' ? 'login' : 'register'); });
+  }
   function updateCheckoutAvailability() {
     if (!$('ek-backend-checkout')) return;
     if (!state.ready) {
@@ -527,6 +658,15 @@
       setDisabled('ek-simulate-payment', true);
       return;
     }
+    if (!state.signedIn) {
+      checkoutStatus('Sign in to check out — online checkout needs your EyeKart account.');
+      setDisabled('ek-get-quote', true);
+      setDisabled('ek-place-order', true);
+      setDisabled('ek-simulate-payment', true);
+      showEl($('ek-backend-signin'), true);
+      return;
+    }
+    showEl($('ek-backend-signin'), false);
     checkoutStatus('Backend connected (demo). Get a quote to start — the quote is priced by the backend, not by this page.');
     setDisabled('ek-get-quote', false);
     setDisabled('ek-place-order', !state.quote);
@@ -535,6 +675,7 @@
   async function refreshQuote() {
     var a = adapter();
     if (!a) { checkoutStatus('Backend unavailable — the quote could not be loaded.'); return null; }
+    if (!requireSignedIn()) return null;
     var items = cartItems();
     if (items.length === 0) {
       checkoutStatus('Your bag is empty — add a frame before getting a quote.');
@@ -546,6 +687,7 @@
     if (code) params.promotionCode = code;
     checkoutStatus('Getting your backend quote…');
     var res = await a.getCheckoutQuote(params);
+    if (authExpired(res)) return null;
     if (res.ok && res.data && res.data.quote) {
       state.quote = res.data.quote;
       renderQuote(state.quote);
@@ -569,12 +711,20 @@
       checkoutStatus("You're offline — checkout needs a connection. No order was created.");
       return null;
     }
+    if (res.status === 400 && res.data && res.data.code === 'INVALID_CHECKOUT_ITEMS') {
+      // B1: the backend catalog is empty (or does not list this frame),
+      // so no quote can be priced. Honest and specific — retrying
+      // cannot fix an unseeded catalog, so say what is actually wrong.
+      checkoutStatus('The backend catalog does not list this frame yet, so no quote can be priced — the catalog still needs its demo data. No order was placed.');
+      return null;
+    }
     checkoutStatus('The backend quote could not be loaded — try again. No order was placed.');
     return null;
   }
   async function placeOrder() {
     var a = adapter();
     if (!a) { checkoutStatus('Backend unavailable — no order was placed.'); return; }
+    if (!requireSignedIn()) return;
     if (!state.quote) {
       checkoutStatus('Get a backend quote first — the order is created from the quote.');
       return;
@@ -588,6 +738,7 @@
     setDisabled('ek-place-order', true);
     checkoutStatus('Placing your backend order…');
     var res = await a.createOrder({ quoteId: state.quote.id, deliveryAddress: address });
+    if (authExpired(res)) return;
     if (res.ok && res.data && res.data.order) {
       state.order = res.data.order;
       state.idempotencyKey = res.idempotencyKey || null;
@@ -628,6 +779,7 @@
   async function simulatePayment() {
     var a = adapter();
     if (!a) { checkoutStatus('Backend unavailable — the payment was not simulated.'); return; }
+    if (!requireSignedIn()) return;
     if (!state.order) {
       checkoutStatus('Place a backend order first — the simulation confirms that order.');
       return;
@@ -636,6 +788,7 @@
     checkoutStatus('Simulating the payment… (demo only — no real prompt is sent to any phone.)');
     var orderId = state.order.id || state.order.orderId;
     var init = await a.initiateDemoPayment({ orderId: orderId });
+    if (authExpired(init)) return;
     if (!init.ok || !init.data) {
       checkoutStatus(init.error === 'OFFLINE'
         ? "You're offline — checkout needs a connection. No payment was simulated."
@@ -646,6 +799,7 @@
     var attempt = init.data.attempt || {};
     var attemptId = attempt.id || attempt.attemptId || init.data.checkoutRequestId || null;
     var confirm = await a.confirmDemoPayment({ attemptId: attemptId, checkoutRequestId: init.data.checkoutRequestId || undefined, outcome: 'SUCCESS' });
+    if (authExpired(confirm)) return;
     if (confirm.ok && confirm.data) {
       state.lastReceipt = confirm.data.receiptNumber || null;
       var stageLabel = null;
@@ -687,6 +841,7 @@
     if (placeBtn) placeBtn.addEventListener('click', function () { placeOrder(); });
     var simBtn = $('ek-simulate-payment');
     if (simBtn) simBtn.addEventListener('click', function () { simulatePayment(); });
+    bindSignin();
     renderQuote(null);
   }
 
@@ -715,6 +870,12 @@
     }
     if ($('ek-backend-checkout')) {
       bindCheckout();
+      // B6: the gate needs the real login state (GET /api/me) before
+      // the buttons are enabled — a guest must never see an enabled
+      // quote button, even briefly. (The guards in refreshQuote /
+      // placeOrder / simulatePayment still stop a call fired before
+      // this check lands.)
+      await checkSignIn();
       updateCheckoutAvailability();
     }
     // QA7 — catalog + product pages take prices/stock/variants from
@@ -743,6 +904,7 @@
   global.EyeKartBackend = {
     init: init,
     state: state,
+    checkSignIn: checkSignIn,
     refreshQuote: refreshQuote,
     placeOrder: placeOrder,
     simulatePayment: simulatePayment,
