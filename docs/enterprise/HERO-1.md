@@ -135,7 +135,9 @@ is dark navy, so the semi-transparent dark lenses vanish into it.
 Fixes: hero fit 1.0 → 0.9 (canvas ink back to 10.2–11.0%), and a
 soft warm-white lightbox core behind the hero frame in dark theme
 only (dark local ink 2.787% → 5.101%, just above the 5% floor —
-thin margin, see below).
+thin margin, see below — and the watch fired: the coordinator's
+independent re-run read 4.98% (139/1, the only failure), so the core
+alpha was bumped 0.88 → 0.92 and the suite re-read 140/0).
 
 Environmental evidence (part (b) of the investigation): the same
 main code, same VM, same browser, only `deviceScaleFactor` 1 → 2,
@@ -150,8 +152,11 @@ shortfall was therefore partly environmental AND partly real
 (pale-rim contrast vs the disc), and HERO-1's presentation changes
 close it in this environment with margin on every surface except
 dark hero (5.101% vs 5.0% — the thinnest margin in the suite;
-pose noise could flip it on a re-run, and it is the one number to
-watch). No suite file or floor was touched.
+pose noise flipped it on the coordinator's re-run (4.98%, 139/1) —
+fixed by the core alpha 0.88 → 0.92, re-run 140/0 — and it remains
+the one number to watch. No visibility-suite file or floor was
+touched (the HERO-1 suite's spotlight guard was updated to the new
+0.92 alpha, since it asserts the exact value).
 
 ## What was deliberately NOT changed
 

@@ -394,7 +394,7 @@ body {
  * comfortably). The 0.16 rule above is untouched; this more specific
  * rule layers over it for the hero stage only. */
 .dark [data-ek-3d-hero] {
-  background-image: radial-gradient(ellipse at 50% 55%, rgba(253, 251, 246, 0.88), rgba(253, 251, 246, 0) 72%);
+  background-image: radial-gradient(ellipse at 50% 55%, rgba(253, 251, 246, 0.92), rgba(253, 251, 246, 0) 72%);
 }
 /* Light theme: mid-tone radial stage disc behind every 3D frame (RC1).
  * The disc is deliberately MID-tone warm grey (#A89B7E, luminance 0.333),
