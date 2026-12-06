@@ -13,7 +13,7 @@ is not a live integration.
 
 ## Phase 0 baseline — verified 2026-12-06
 
-- Main HEAD `b7e1380` (PR #61 merge, 2026-12-06). Local main == origin/main. CI on main:
+- Main HEAD `4a9b1bc` (PR #79 merge, 2026-12-06). Local main == origin/main. CI on main:
   latest runs all success.
 - All 17 Wave 2 + visibility PRs merged (#42–#60 + #57). Open PRs: only
   #39 (enterprise/core, DRAFT, CONFLICTING), #40 (enterprise/integration,
@@ -88,12 +88,12 @@ deployment. Do not claim live backend integration works.
 | QA12a | Home-offline GLB race (QA12 deferral vs offline flip; QA2 164/8, QA7 168/4 — same race, pre-existing on base) | P2 | Muse | TODO. Needs harness or deferral-timing decision. |
 | QA6a | Local 10-stage order-tracking copy vs backend STAGE_METADATA labels | P2 | Muse | TODO. Align after live integration. |
 | QA6b | Fixed mode-indicator pill can cover bottom page content at scroll end | P3 | Muse | TODO. Cosmetic; same class as theme-FAB overlap. |
-| QA7a | Variant priceDelta applied to sticky-bar price only, not lens CTA / buy button | P2 | Muse | TODO. Propagate after live integration. |
+| QA7a | Variant priceDelta applied to sticky-bar price only, not lens CTA / buy button | P2 | Muse | VERIFIED 2026-12-06 (PR #79 merged as `4a9b1bc`): variant price now reaches sticky bar, lens CTA, buy button, M-PESA button, cart total and configurator total; frozen EK-902 labels (14,800/11,500/14,800) never overwritten (guarded). Coordinator re-verified: gal1 jsdom 39/0, F02 2428/0, F04 119/0, A03r 105/0, QA6 168/0, QA7 69/0; Playwright functional 21/21 (colourway price agreement, configurator 22,000→30,500→35,300, VTO double-tap = 1 stream, fake-camera ACTIVE→IDLE). |
 | QA7b | Catalog refresh always fetches full list; page search/category not wired to backend search/category params | P3 | Muse | TODO. |
 | QA7c | Mock `category` = catalog-data.js string; real backend category_id values unconfirmed | P3 | Muse | TODO. Confirm against live catalog when PR #40 lands. |
 | QA3a | Offline 360° viewer (OrbitControls + cinematic-3d not precached) | P3 | Muse | TODO. Needs product call: precache or honest offline message on Start. |
 | QA3b | Offline product photos + fonts (lh3/CDN, SW is same-origin) | P2 | Muse | TODO. Localize or cache opaque responses; needs real photos from Oram. |
-| F02a | VTO pages overflow at 360px (split-screen 10px, calibration 25px) | P2 | Muse | TODO. Toolbar rows must wrap. Remove F02 tolerance after fix. |
+| F02a | VTO pages overflow at 360px (split-screen 10px, calibration 25px) | P2 | Muse | VERIFIED 2026-12-06 (PR #78 merged as `9c274c3`, +3/−3, 2 Stitch VTO pages): toolbar rows wrap (flex-wrap, max-w-full, min-w-0). Coordinator re-verified on clean worktrees: BEFORE on main 10px (split) + 25px (calibration) at 360, AFTER 0px at 360/390/768/1440 — Playwright overflow probe 32/32. F02 tolerance (`KNOWN_360_OVERFLOW` / `isKnown360Overflow`) REMOVED from `pw-enterprise-f02.js` — any 360px overflow now fails outright. |
 | F02b | Nav follow-ups: no skip link; header search desktop-only; touch mega-menus; "Search 120+" placeholder (Oram copy call); Teens pill (Oram call) | P3 | Muse | TODO. Placeholder/Teens need Oram's call. |
 | F03a | "Nairobi Low-Bridge Fit" has no fit filter (no fit data in catalog) | P3 | Owner | BLOCKED on owner/uncle fit data. Do not invent. |
 | F04a | Dark-mode secondary-button contrast (text-primary on bg-surface-container-high) elsewhere on product page / site-wide | P2 | Muse | TODO. J02 sweep. |
@@ -121,7 +121,7 @@ deployment. Do not claim live backend integration works.
 | HERO-1 | Homepage hero + large eyewear presentation (§9) | P1 | Muse | TODO | Hero + large presentation premium, frames distinguishable from background at every angle; 360° rotation smooth; ghosting suite still 29/0; static fallback when WebGL unsupported. |
 | FRM-1 | Frame visibility, geometry, materials, contrast, lighting (§9) | P1 | Muse | TODO | Builds on VIS-57 (140/0 must hold); materials read as metal/acetate/transparent; no wireframe look; model-accuracy limits documented (H04). |
 | MOT-1 | Refined scroll reveals, premium transitions, subtle 3D-inspired effects (§10) | P2 | Muse | TODO | No card tilting, page wobbling, jiggling, unstable layouts; reduced-motion respected; no layout shift; no blocked interactions; essential content visible without JS/animation. |
-| GAL-1 | Product galleries, catalog, lens selection, virtual try-on (§11–13) | P1 | Muse | TODO | Galleries + zoom, variant/stock truth, lens workflows with price consistency, VTO camera-gated + stable + honest failure states; F02a overflow fixed as part of VTO work. |
+| GAL-1 | Product galleries, catalog, lens selection, virtual try-on (§11–13) | P1 | Muse | VERIFIED 2026-12-06 — F02a (PR #78 merged as `9c274c3`: VTO toolbar rows wrap; overflow probe 32/32, 0px at 360/390/768/1440) + price consistency + VTO starting state (PR #79 merged as `4a9b1bc`, +138/−19, 5 files: variant price reaches all four price surfaces, cart total and configurator total; VTO second tap while STARTING ignored, "Camera: starting…" status, Start disabled while pending; frozen EK-902 labels never overwritten). Coordinator independently re-verified both PRs on clean worktrees: gal1 jsdom 39/0; F02 2428/0, F04 119/0, A03r 105/0, QA6 168/0, QA7 69/0; Playwright functional 21/21; fake-camera ACTIVE→IDLE clean. No prices changed (all variants base-priced on live data); no backend endpoints invented; backend priceDelta-into-cart remains INT-1 follow-up (live backend, PR #40). Real-phone 360px check still owed. | Galleries + zoom, variant/stock truth, lens workflows with price consistency, VTO camera-gated + stable + honest failure states; F02a overflow fixed as part of VTO work. |
 | INT-1 | Storefront integration with authoritative backend data (§15, via adapter/CONTRACTS.md) | P1 | Muse | TODO (blocked on §D) | No invented endpoints; mock-verified consumers only until live backend verified; pw-lib.js apiProbe tolerance REMOVED after PR #40 lands. |
 | PERF-1 | Rendering, asset loading, responsiveness (320/360/390/768/1024/1440), accessibility WCAG 2.2 AA (§21–22) | P1 | Muse | TODO | LCP ≤2.5s, INP ≤200ms, CLS ≤0.1 (lab, documented conditions); 0px overflow at all widths; axe critical/serious 0 (moderate via J02). |
 | LEDGER | This ledger kept current after each slice/PR | P1 | Muse | ACTIVE | Updated on every merge; backend deps in §D updated from relay mail. |
@@ -212,3 +212,14 @@ Do not fake them on the storefront side.
   (robots.txt / sitemap.xml / sw.js all 200, correct MIME; /api/health
   200). Main HEAD `b7e1380`, CI green. Open PRs now only #39/#40/#41
   (drafts, Codex lane).
+- 2026-12-06 — GAL-1 VERIFIED: F02a fixed (PR #78, `9c274c3`, VTO
+  toolbar rows wrap — coordinator re-verified BEFORE 10px/25px at 360
+  on main, AFTER 0px at 360/390/768/1440, overflow probe 32/32; F02
+  tolerance removed from `pw-enterprise-f02.js`) and price
+  consistency + VTO starting state (PR #79, `4a9b1bc`, variant price
+  reaches all four surfaces, cart and configurator; VTO double-tap =
+  1 stream; frozen EK-902 labels untouched). Coordinator re-verified
+  on clean worktrees: gal1 jsdom 39/0; F02 2428/0, F04 119/0, A03r
+  105/0, QA6 168/0, QA7 69/0; Playwright functional 21/21;
+  fake-camera ACTIVE→IDLE. QA7a + F02a closed. Main HEAD `4a9b1bc`,
+  CI green.
