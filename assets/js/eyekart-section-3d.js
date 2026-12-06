@@ -247,6 +247,13 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: stage bg shows through
+      // FRM-1: sRGB output + ACES tone mapping + shadow map (guarded for
+      // the jsdom stub renderer in the ghosting suite, which has none of
+      // these properties). Theme changes reload the page, so build-time
+      // gating is sufficient.
+      var isDarkAtBuild = false;
+      try { isDarkAtBuild = document.documentElement.classList.contains('dark'); } catch (e) { isDarkAtBuild = false; }
+      if (shared.configureRenderer) shared.configureRenderer(renderer, isDarkAtBuild);
       threeCtx = { THREE: THREE, renderer: renderer };
 
       stages.forEach(function (stage) {
@@ -406,15 +413,27 @@
       var rim = new THREE.DirectionalLight(isDark ? 0xc7d2fe : 0xffd9a0, isDark ? 0.5 : 0.9);
       rim.position.set(0, 4, -7);
       scene.add(rim);
+      // FRM-1: two more lights so the frame reads from above and below,
+      // not just from the front — a top light for the brow line / top
+      // rim, and a warm bounce from below-front so the lower rim and
+      // temples never fall to black at steep yaw.
+      var topLight = new THREE.DirectionalLight(0xffffff, isDark ? 0.45 : 0.6);
+      topLight.position.set(0, 8, 3);
+      scene.add(topLight);
+      var bounce = new THREE.DirectionalLight(0xffe9c4, isDark ? 0.2 : 0.3);
+      bounce.position.set(0, -4, 5);
+      scene.add(bounce);
       shared.applyEnvironment(renderer, scene);
 
       var camera = new THREE.PerspectiveCamera(FOV, stage.w / Math.max(stage.h, 1), 0.1, 100);
       // Closer framing for the small tile stages only (RC4): the 120 px
       // tiles fit the whole bounding sphere (temples included), so the
       // front rim projects to ~2-4 px. Margin 1.12 -> 1.0 when the stage
-      // is a tile (height <= 130 px); hero / shelf / Try @ Home keep 1.12
+      // is a tile (height <= 130 px); hero / shelf / Try @ Home keep
+      // 1.06 (FRM-1: tightened from 1.12 — the sphere still fits with
+      // 6% headroom at every yaw, and the frame projects ~6% larger)
       // so their temples never clip at extreme yaw.
-      var fitMargin = (stage.h && stage.h <= 130) ? 1.0 : 1.12;
+      var fitMargin = (stage.h && stage.h <= 130) ? 1.0 : 1.06;
       var framed = shared.frameObject(model, camera, FOV, fitMargin);
       if (!framed) {
         showFallback(stage);
@@ -422,6 +441,11 @@
       }
       camera.position.set(0, 0, framed.distance);
       camera.lookAt(0, 0, 0);
+      // FRM-1: per-material treatment (metal/acetate/lens read) on the
+      // loaded model, before it is posed.
+      if (shared.enhanceFrameMaterials) {
+        try { shared.enhanceFrameMaterials(model, isDark); } catch (e) { /* keep the baked materials */ }
+      }
 
       // Starting three-quarter pose on an inner group, inside a neutral
       // turntable pivot that carries the pointer/drag yaw.
@@ -431,6 +455,16 @@
       inner.add(model);
       pivot.add(inner);
       scene.add(pivot);
+      // FRM-1: soft contact shadow under the frame (depth cue). Fully
+      // guarded — prepareShadows/addContactShadow return false/null
+      // when the renderer has no shadow map (jsdom stub), so the stage
+      // simply renders without a shadow there.
+      if (shared.prepareShadows && shared.addContactShadow) {
+        try {
+          shared.prepareShadows(key, model, framed.radius);
+          shared.addContactShadow(THREE, scene, framed.size, isDark);
+        } catch (e) { /* depth cue is optional */ }
+      }
 
       stage.scene = scene;
       stage.camera = camera;

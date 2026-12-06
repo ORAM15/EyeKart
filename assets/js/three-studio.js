@@ -301,6 +301,21 @@
       });
       this.renderer.setSize(width, height);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      // FRM-1: sRGB output + ACES tone mapping so metal/acetate/lens
+      // materials read photographically, not flat; shadow map on so the
+      // contact shadow added on model load has a map to render into.
+      // All guarded (vendored r128 has these; a stub renderer does not).
+      try {
+        if (typeof THREE.sRGBEncoding !== 'undefined') this.renderer.outputEncoding = THREE.sRGBEncoding;
+        if (typeof THREE.ACESFilmicToneMapping !== 'undefined') {
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.1;
+        }
+        if (this.renderer.shadowMap) {
+          this.renderer.shadowMap.enabled = true;
+          if (typeof THREE.PCFSoftShadowMap !== 'undefined') this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        }
+      } catch (e) { /* plain lights only */ }
       if (global.EyeKartEnvMap) global.EyeKartEnvMap.applyTo(this.renderer, this.scene);
 
       // WebGL context-loss recovery (previously: none — a lost context left
@@ -336,6 +351,16 @@
       this.scene.add(this.fillLight);
 
       this.setLightingPreset(this.currentLighting);
+
+      // FRM-1: rim + top lights (same recipe as the shelf/section
+      // engines) so the frame reads from above and behind, not just
+      // from the front key light.
+      this.rimLight = new THREE.DirectionalLight(0xc7d2fe, 0.6);
+      this.rimLight.position.set(0, 4, -7);
+      this.scene.add(this.rimLight);
+      this.topLight = new THREE.DirectionalLight(0xffffff, 0.5);
+      this.topLight.position.set(0, 8, 3);
+      this.scene.add(this.topLight);
 
       // 5. OrbitControls
       if (typeof THREE.OrbitControls !== 'undefined') {
@@ -435,7 +460,22 @@
             });
             if (frameMats.length) {
               this.currentModel.updateFinishColor = (hex) => {
-                frameMats.forEach((m) => { if (m.color) m.color.setHex(hex); });
+                frameMats.forEach((m) => {
+                  if (!m.color) return;
+                  m.color.setHex(hex);
+                  // FRM-1: pale finishes (same 0.45 luminance cut as the
+                  // shared helper) get the RC2 treatment — lower env
+                  // reflection, higher roughness — so champagne/platinum
+                  // does not turn into a white mirror.
+                  try {
+                    const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
+                    const lin = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                    if ((0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)) > 0.45) {
+                      if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.6;
+                      if (typeof m.roughness === 'number') m.roughness = 0.4;
+                    }
+                  } catch (e) { /* keep the colour */ }
+                });
               };
               const activeVariantName = global.EyeKartStore ? global.EyeKartStore.getActiveVariant() : null;
               if (activeVariantName) this.currentModel.updateFinishColor(this._resolveVariantHex(activeVariantName));
@@ -445,6 +485,13 @@
             const center = box.getCenter(new window.THREE.Vector3());
             this.currentModel.position.sub(center);
             this.scene.add(this.currentModel);
+
+            // FRM-1: per-material treatment (metal/acetate/lens read),
+            // per-model camera fit (was a fixed 4.5 for every SKU), and
+            // a soft contact shadow under the frame.
+            this._enhanceMaterials(this.currentModel);
+            this._fitCameraToModel(size);
+            this._addContactShadow(size);
 
             this.hasLoaded3DModel = true;
             this.classification = 'REAL WEBGL 3D PRODUCT VIEWER';
@@ -469,6 +516,108 @@
       });
     }
 
+    // FRM-1: per-material presentation treatment for a loaded model —
+    // the same recipe as EyeKartThree.enhanceFrameMaterials (the studio
+    // does not load the shared helper, so the ~30 lines live here too).
+    // Metal frames get a strong env reflection, acetate a moderate one,
+    // lenses become genuinely glassy, accents pick up env light. Pale
+    // frames are left alone (a bright env reflection would turn them
+    // into a white mirror). Colours are never changed here.
+    _enhanceMaterials(model) {
+      if (!model || !model.traverse) return;
+      try {
+        model.traverse((child) => {
+          if (!child.isMesh || !child.material) return;
+          const m = child.material;
+          const pale = (() => {
+            try {
+              if (!m.color) return false;
+              const lin = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+              return (0.2126 * lin(m.color.r) + 0.7152 * lin(m.color.g) + 0.0722 * lin(m.color.b)) > 0.45;
+            } catch (e) { return false; }
+          })();
+          if (m.name === 'FrameMaterial') {
+            if (!pale) {
+              if (typeof m.metalness === 'number' && m.metalness >= 0.5) {
+                if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.15;
+                if (typeof m.roughness === 'number' && m.roughness > 0.3) m.roughness = 0.3;
+              } else if (typeof m.envMapIntensity === 'number') {
+                m.envMapIntensity = 0.75;
+              }
+            }
+          } else if (m.name === 'LensMaterial') {
+            m.transparent = true;
+            if (typeof m.opacity === 'number') m.opacity = 0.32;
+            if (typeof m.roughness === 'number') m.roughness = 0.05;
+            if (typeof m.metalness === 'number') m.metalness = 0;
+            if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.6;
+            m.depthWrite = false;
+            m.needsUpdate = true;
+          } else if (m.name === 'AccentMaterial') {
+            if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.2;
+          } else if (m.name === 'PadMaterial') {
+            if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.8;
+          }
+          // Opaque meshes cast the contact shadow; lenses and nose pads
+          // do not (a transparent lens shadow reads as a grey blob).
+          if (m.name !== 'LensMaterial' && m.name !== 'PadMaterial') child.castShadow = true;
+        });
+      } catch (e) { /* keep the baked materials */ }
+    }
+
+    // FRM-1: fit the camera to THIS model instead of a fixed 4.5 for
+    // every SKU — the bounding sphere sets the distance (8% headroom),
+    // and the orbit limits scale with it. Falls back to 4.5 when the
+    // size is unusable.
+    _fitCameraToModel(size) {
+      if (!size || !this.camera) return;
+      try {
+        const radius = size.length() / 2;
+        if (!(radius > 0)) return;
+        const dist = (radius / Math.tan((45 / 2) * Math.PI / 180)) * 1.08;
+        this._fitDistance = dist;
+        this.camera.position.set(0, 0, dist);
+        this.camera.lookAt(0, 0, 0);
+        if (this.controls) {
+          this.controls.minDistance = dist * 0.5;
+          this.controls.maxDistance = dist * 2.5;
+          this.controls.update();
+        }
+      } catch (e) { /* keep the default camera */ }
+    }
+
+    // FRM-1: soft contact shadow under the frame (ShadowMaterial plane
+    // — transparent except where the shadow falls). Fully guarded.
+    _addContactShadow(size) {
+      try {
+        const THREE = window.THREE;
+        if (!THREE || !THREE.ShadowMaterial || !THREE.PlaneGeometry || !this.scene || !size) return;
+        if (this._shadowPlane) { this.scene.remove(this._shadowPlane); this._shadowPlane = null; }
+        const w = Math.max(size.x, size.z) * 1.6;
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, w),
+          new THREE.ShadowMaterial({ opacity: 0.18 })
+        );
+        plane.rotation.x = -Math.PI / 2;
+        plane.position.y = -size.y * 0.55;
+        plane.receiveShadow = true;
+        this.scene.add(plane);
+        this._shadowPlane = plane;
+        if (this.keyLight && this.keyLight.shadow) {
+          this.keyLight.castShadow = true;
+          if (this.keyLight.shadow.mapSize && this.keyLight.shadow.mapSize.set) {
+            this.keyLight.shadow.mapSize.set(512, 512);
+          }
+          const r = size.length() / 2, c = this.keyLight.shadow.camera;
+          if (c) {
+            c.left = -r * 1.3; c.right = r * 1.3; c.top = r * 1.3; c.bottom = -r * 1.3;
+            c.near = 0.5; c.far = 30;
+            if (c.updateProjectionMatrix) c.updateProjectionMatrix();
+          }
+        }
+      } catch (e) { /* depth cue is optional */ }
+    }
+
     _activateAssetRequiredFallback(frame, reason) {
       const canvas = document.getElementById('three-viewer-canvas');
       const mainImg = document.getElementById('mainFrameImage');
@@ -483,6 +632,9 @@
         this.currentModel = global.ProceduralEyewearModel.create(THREE, initialColor);
         this.currentModel.scale.set(1.4, 1.4, 1.4);
         this.scene.add(this.currentModel);
+        // FRM-1: same material treatment (no-op on the procedural
+        // model's unnamed materials except shadow casting).
+        this._enhanceMaterials(this.currentModel);
 
         this.hasLoaded3DModel = true;
         this.classification = 'INTERACTIVE PROCEDURAL 3D DEMO — GLB PIPELINE READY';
@@ -568,7 +720,7 @@
       // 1. If real 3D model is active in scene, orbit camera around model
       if (this.hasLoaded3DModel && this.camera) {
         const rad = (angle * Math.PI) / 180;
-        const radius = 4.5;
+        const radius = this._fitDistance || 4.5;
         this.camera.position.x = radius * Math.sin(rad);
         this.camera.position.z = radius * Math.cos(rad);
         this.camera.lookAt(0, 0, 0);
@@ -623,14 +775,21 @@
         }
       });
 
-      // 4. Compare At Price
+      // 4. Compare At Price — FRM-1 / ledger LINE-THROUGH: the old code
+      // rewrote EVERY span/p/del on the page whose text contained "KSh"
+      // (catalog compare prices included) to this frame's compareAtPrice
+      // — inert only while the default SKU is EK-902 (compareAtPrice
+      // null). Scoped to the viewer stage: only the studio's own
+      // struck-through compare price is updated, and only when the
+      // stage exists. No other page content is touched.
       if (frame.compareAtPrice) {
-        const compareEls = Array.from(document.querySelectorAll('span, p, del')).filter(el => 
-          el.textContent.includes('KSh') && (el.textContent.includes('17,') || el.classList.contains('line-through') || el.closest('.line-through'))
-        );
-        compareEls.forEach(el => {
-          el.textContent = `KSh ${Number(frame.compareAtPrice).toLocaleString('en-KE')}`;
-        });
+        const stage = document.getElementById('viewerStage') || document.getElementById('frameDisplayContainer');
+        if (stage) {
+          const compareEls = stage.querySelectorAll('.line-through');
+          compareEls.forEach(el => {
+            el.textContent = `KSh ${Number(frame.compareAtPrice).toLocaleString('en-KE')}`;
+          });
+        }
       }
 
       // 5. Material / Finish Badges

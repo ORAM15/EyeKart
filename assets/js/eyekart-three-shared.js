@@ -182,12 +182,162 @@
     return '/' + url;
   }
 
+  // FRM-1: per-material presentation treatment for a loaded GLB.
+  // The five baked materials (see docs/enterprise/FRM-1-MODEL-ACCURACY.md)
+  // need different handling to read as real materials instead of flat
+  // wireframe-thin lines:
+  //  - FrameMaterial: metal frames (metalness >= 0.5) get a strong env
+  //    reflection (envMapIntensity 1.15, roughness capped at 0.3) so the
+  //    metal reads as metal, not near-black; acetate frames (metalness
+  //    < 0.5) get a moderate env reflection (0.75) so the solid colour
+  //    shows. A PALE frame (relative luminance above 0.45, same cut as
+  //    tintFrameMaterials) is left alone — raising its env reflection
+  //    would turn it into a white mirror on a light stage (RC2).
+  //  - LensMaterial: genuinely glassy — transparent, low roughness,
+  //    strong env reflection, no depth write (so the far rim does not
+  //    get occluded by the near lens).
+  //  - AccentMaterial / PadMaterial: modest env reflections.
+  // Colours are never changed here; tinting stays in tintFrameMaterials.
+  // Returns counts per material class. Safe on the jsdom stubs used by
+  // the ghosting suite (every property access is type-guarded).
+  function _paleColour(color) {
+    try {
+      var lin = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      return (0.2126 * lin(color.r) + 0.7152 * lin(color.g) + 0.0722 * lin(color.b)) > 0.45;
+    } catch (e) {
+      return false;
+    }
+  }
+  function enhanceFrameMaterials(object, isDark) {
+    var counts = { frame: 0, lens: 0, accent: 0, pad: 0 };
+    if (!object || !object.traverse) return counts;
+    object.traverse(function (child) {
+      if (!child.isMesh || !child.material) return;
+      var m = child.material;
+      try {
+        if (m.name === 'FrameMaterial') {
+          if (m.color && !_paleColour(m.color)) {
+            if (typeof m.metalness === 'number' && m.metalness >= 0.5) {
+              if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.15;
+              if (typeof m.roughness === 'number' && m.roughness > 0.3) m.roughness = 0.3;
+            } else if (typeof m.envMapIntensity === 'number') {
+              m.envMapIntensity = 0.75;
+            }
+          }
+          counts.frame++;
+        } else if (m.name === 'LensMaterial') {
+          m.transparent = true;
+          if (typeof m.opacity === 'number') m.opacity = isDark ? 0.30 : 0.34;
+          if (typeof m.roughness === 'number') m.roughness = 0.05;
+          if (typeof m.metalness === 'number') m.metalness = 0;
+          if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.6;
+          m.depthWrite = false;
+          m.needsUpdate = true;
+          counts.lens++;
+        } else if (m.name === 'AccentMaterial') {
+          if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 1.2;
+          counts.accent++;
+        } else if (m.name === 'PadMaterial') {
+          if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.8;
+          counts.pad++;
+        }
+      } catch (e) {
+        /* keep the other meshes */
+      }
+    });
+    return counts;
+  }
+
+  // FRM-1: renderer output setup shared by the section/shelf engines.
+  // sRGB output + ACES filmic tone mapping give the metal/acetate/lens
+  // materials a photographic read instead of a flat shaded one; the
+  // shadow map is enabled here so the contact shadow (below) has a map
+  // to render into. All guarded — the jsdom stub renderer in the
+  // ghosting suite has none of these properties and must keep working.
+  function configureRenderer(renderer, isDark) {
+    if (!renderer) return false;
+    try {
+      var THREE = global.THREE;
+      if (THREE && typeof THREE.sRGBEncoding !== 'undefined') renderer.outputEncoding = THREE.sRGBEncoding;
+      if (THREE && typeof THREE.ACESFilmicToneMapping !== 'undefined') {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = isDark ? 1.05 : 1.1;
+      }
+      if (renderer.shadowMap) {
+        renderer.shadowMap.enabled = true;
+        if (THREE && typeof THREE.PCFSoftShadowMap !== 'undefined') renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // FRM-1: depth cue — a soft contact shadow under the frame, on a
+  // ShadowMaterial plane (transparent except where the frame's shadow
+  // falls). Gives the floating frame a ground to sit on in both themes.
+  // Returns the plane, or null when shadows are unavailable.
+  function addContactShadow(THREE, scene, size, isDark) {
+    try {
+      if (!THREE || !THREE.ShadowMaterial || !THREE.PlaneGeometry || !scene || !size) return null;
+      var w = Math.max(size.x, size.z) * 1.6;
+      var plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, w),
+        new THREE.ShadowMaterial({ opacity: isDark ? 0.22 : 0.16 })
+      );
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.y = -size.y * 0.55;
+      plane.receiveShadow = true;
+      scene.add(plane);
+      return plane;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // FRM-1: wire the key light + model meshes for the contact shadow.
+  // Opaque frame/accent/temple meshes cast; lenses and nose pads do not
+  // (a transparent lens shadow reads as a grey blob). Returns false
+  // when the light has no shadow camera (jsdom stub) — the caller then
+  // simply has no shadow, never an exception.
+  function prepareShadows(keyLight, model, radius) {
+    try {
+      if (!keyLight || !keyLight.shadow) return false;
+      keyLight.castShadow = true;
+      if (keyLight.shadow.mapSize && keyLight.shadow.mapSize.set) keyLight.shadow.mapSize.set(512, 512);
+      var c = keyLight.shadow.camera;
+      if (c) {
+        c.left = -radius * 1.3;
+        c.right = radius * 1.3;
+        c.top = radius * 1.3;
+        c.bottom = -radius * 1.3;
+        c.near = 0.5;
+        c.far = 30;
+        if (c.updateProjectionMatrix) c.updateProjectionMatrix();
+      }
+      if (model && model.traverse) {
+        model.traverse(function (child) {
+          if (child.isMesh && child.material && child.material.name !== 'LensMaterial' && child.material.name !== 'PadMaterial') {
+            child.castShadow = true;
+          }
+        });
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   global.EyeKartThree = {
     load: load,
     loadGlb: loadGlb,
     applyEnvironment: applyEnvironment,
     frameObject: frameObject,
     tintFrameMaterials: tintFrameMaterials,
+    enhanceFrameMaterials: enhanceFrameMaterials,
+    configureRenderer: configureRenderer,
+    addContactShadow: addContactShadow,
+    prepareShadows: prepareShadows,
     resolveAssetUrl: resolveAssetUrl
   };
 })(typeof window !== 'undefined' ? window : this);
