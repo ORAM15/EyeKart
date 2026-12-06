@@ -229,6 +229,7 @@ function buildApp(opts = {}) {
   const projectRoot = path.resolve(__dirname, '../../');
   const assetsDir = path.join(projectRoot, 'assets');
   const stitchDir = path.join(projectRoot, 'Stitch');
+  const adminDir = path.join(projectRoot, 'admin');
 
   if (fs.existsSync(assetsDir)) {
     app.register(fastifyStatic, {
@@ -242,6 +243,14 @@ function buildApp(opts = {}) {
     app.register(fastifyStatic, {
       root: stitchDir,
       prefix: '/Stitch/',
+      decorateReply: false
+    });
+  }
+
+  if (fs.existsSync(adminDir)) {
+    app.register(fastifyStatic, {
+      root: adminDir,
+      prefix: '/admin/',
       decorateReply: false
     });
   }
