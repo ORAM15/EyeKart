@@ -18,7 +18,22 @@
 <link rel="manifest" href="/assets/manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/assets/icons/icon-192.png"><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script src="/assets/js/eyekart-tailwind-config.js"></script><link rel="stylesheet" href="/assets/css/eyekart-design-system.css">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><!-- PERF-1B: account CLS reservations. The webfont renders wider than the fallback font, so blocks grow / re-wrap when fonts swap and push visible content around (account CLS 0.137 @360 / 0.127 @1440). Each rule makes the FALLBACK (pre-font) layout match the SERVED (webfont) layout from first paint — either by forcing the served wrap (QA11/QA12 pattern) or by reserving the served height; measured with perf1b-probe.js (served vs fonts-blocked geometry). The served render is unchanged. --><style>
+/* Demo note: 1 line fallback -> 2 lines served @1280/1440 (48px -> 72px incl. padding); served height is >=72px at every width, so a blanket floor is safe. */
+#ek-f05-demo-note{min-height:72px;}
+/* Breadcrumb row: the served trail (350px) is wider than the container below 390px, so the last crumb wraps to line 2 served (row 18px -> 44px) and jumps 163px sideways on swap. Force that wrap from first paint (QA11 pattern). */
+@media (max-width:389px){#ek-perf1b-crumb-row>span:last-child{flex-basis:100%;}}
+/* Profile meta row (location / phone / optometrist): wraps to more lines served than fallback; served heights measured per width band. align-content:flex-start keeps the fallback lines packed at the top like the served lines (the default stretch spreads them across the reserved box and moves them on swap). */
+@media (max-width:335px){#ek-perf1b-meta-row{min-height:160px;align-content:flex-start;}}
+@media (min-width:336px) and (max-width:364px){#ek-perf1b-meta-row{min-height:142px;align-content:flex-start;}}
+@media (min-width:365px) and (max-width:370px){#ek-perf1b-meta-row{min-height:120px;align-content:flex-start;}}
+@media (min-width:371px) and (max-width:372px){#ek-perf1b-meta-row{min-height:102px;align-content:flex-start;}}
+@media (min-width:373px) and (max-width:391px){#ek-perf1b-meta-row{min-height:84px;align-content:flex-start;}}
+/* Stats ribbon: 3 rows served (145px) but 2 rows fallback (98px) at 376-420px, so the second/third stats jump a row on swap. Force the served 1-per-row stack from first paint (QA11 pattern); the min-height is belt-and-braces. align-content as above. */
+@media (min-width:376px) and (max-width:420px){#ek-perf1b-stats-row{min-height:145px;align-content:flex-start;}#ek-perf1b-stats-row>div:not([class]){flex-basis:100%;}}
+/* Dossier quick-actions column: its buttons render wider served (494px -> 538px at lg), so the column grows and shoves the profile info column narrower, which reflows the meta row (the 1440 shift's biggest single move). Reserve the served 538px from first paint at lg; the buttons are the same width at every lg viewport, so the served render is unchanged. */
+@media (min-width:1024px){#ek-perf1b-actions{min-width:538px;}}
+</style><script src="https://cdn.tailwindcss.com"></script><script src="/assets/js/eyekart-tailwind-config.js"></script><link rel="stylesheet" href="/assets/css/eyekart-design-system.css">
     <link rel="stylesheet" href="/assets/css/eyekart-dark.css">
 </head><body class="bg-surface font-body-md text-on-surface antialiased"><header class="fixed top-0 w-full z-50 bg-optical-white/95 backdrop-blur-md shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="w-full bg-graphite text-optical-white px-margin-mobile lg:px-margin py-space-xs"><div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-space-xs font-label-sm text-label-sm"><div class="flex items-center gap-space-md flex-wrap justify-center sm:justify-start"><span class="flex items-center gap-space-xs text-primary-fixed"><span class="material-symbols-outlined text-[14px] text-cyan-accent">call</span>Concierge: +254 700 393 527</span><span class="hidden md:inline text-primary-fixed">|</span><span class="flex items-center gap-space-xs text-primary-fixed"><span class="material-symbols-outlined text-[14px] text-secondary-fixed-dim">verified</span>MOH &amp; Optometry Council of Kenya Regulated</span></div><div class="flex items-center gap-space-md font-label-sm text-label-sm"><span class="text-primary-fixed">Complimentary Delivery across Nairobi &amp; East Africa</span><div class="flex items-center gap-space-xs cursor-pointer px-space-xs py-0.5 rounded bg-primary-container text-optical-white"><span class="font-data-metric text-[10px]">KES (KSh)</span><span class="material-symbols-outlined text-[12px]">expand_more</span></div></div></div></div><div class="h-28 max-w-[1440px] mx-auto px-margin-mobile lg:px-margin flex flex-col justify-center"><div class="flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-lg"><a class="flex items-center gap-space-sm" data-path="home" href="#"><img alt="Brand logo. - Primary color: #111418
 - Font: playfairDisplay
@@ -28,7 +43,7 @@
 <!-- Sub-Header Regulatory Bar & Breadcrumb Navigation -->
 <div class="w-full bg-surface-cream/80 backdrop-blur-sm px-margin-mobile lg:px-margin py-3">
 <div class="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3 text-body-sm">
-<div class="flex items-center gap-2 flex-wrap text-on-surface-variant font-body-sm">
+<div id="ek-perf1b-crumb-row" class="flex items-center gap-2 flex-wrap text-on-surface-variant font-body-sm">
 <a class="hover:text-primary transition-colors" href="#">Home</a>
 <span class="text-outline-variant">/</span>
 <a class="hover:text-primary transition-colors" href="#">My Optical Dossier</a>
@@ -74,7 +89,7 @@
                 Client #EK-NRB-1904
               </span>
 </div>
-<div class="flex flex-wrap items-center gap-y-1 gap-x-4 text-on-surface-variant font-body-sm text-body-sm">
+<div id="ek-perf1b-meta-row" class="flex flex-wrap items-center gap-y-1 gap-x-4 text-on-surface-variant font-body-sm text-body-sm">
 <span class="flex items-center gap-1">
 <span class="material-symbols-outlined text-[16px] text-secondary">location_on</span>
                 Riverside Green Suites, Riverside Drive, Nairobi
@@ -95,7 +110,7 @@
      wide in a ~310px container at phone width, so the 3rd stat ("Oct 2025
      (In 8 Mos)") was cut off at the right edge. The row now wraps and the
      divider rules hide on phones so they never sit at a line break. -->
-<div class="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 pt-3">
+<div id="ek-perf1b-stats-row" class="flex flex-wrap items-center gap-x-6 gap-y-2 mt-3 pt-3">
 <div>
 <p class="font-label-sm text-[10px] uppercase text-on-surface-variant tracking-wider">Frames Curated</p>
 <p class="font-data-metric text-data-metric text-primary">2 Bespoke Titanium</p>
@@ -114,7 +129,7 @@
 </div>
 </div>
 <!-- Dossier Quick Actions -->
-<div class="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto z-10 shrink-0">
+<div id="ek-perf1b-actions" class="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto z-10 shrink-0">
 <button class="px-4 py-2.5 rounded bg-primary text-optical-white font-label-md text-label-md hover:bg-graphite transition-all flex items-center justify-center gap-2 shadow-sm" type="button">
 <span class="material-symbols-outlined text-[18px]">upload_file</span>
 <span>Upload New Prescription (PDF / Scan)</span>
