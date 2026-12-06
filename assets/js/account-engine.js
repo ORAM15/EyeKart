@@ -848,6 +848,7 @@
               <form id="ek-recovery-form" class="mt-3 space-y-3" novalidate>
                 <label class="block font-label-md text-label-md text-primary font-bold" for="ek-recovery-email">Email address</label>
                 <input id="ek-recovery-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" class="w-full px-4 py-2.5 rounded border border-outline-variant/40 bg-surface-ivory font-body-sm text-body-sm text-on-surface" />
+                <p id="ek-recovery-error" class="font-body-sm text-body-sm text-error" hidden></p>
                 <button type="submit" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors">Send reset link</button>
               </form>
               <p id="ek-recovery-note" class="font-body-sm text-body-sm text-on-surface-variant mt-3" hidden>This is a demonstration account, so no reset email is sent. To recover access, message the concierge on WhatsApp (${F05_PHONE_DISPLAY}) or visit any EyeKart clinic.</p>
@@ -886,7 +887,18 @@
       if (recForm) {
         recForm.addEventListener('submit', (e) => {
           e.preventDefault();
+          // WKF-1: the recovery form showed the "no reset email is sent"
+          // note for an empty or invalid address. Validate like sign-in
+          // does, and show the note only for a valid address.
+          const email = (view.querySelector('#ek-recovery-email').value || '').trim();
+          const recErrorEl = view.querySelector('#ek-recovery-error');
           const note = view.querySelector('#ek-recovery-note');
+          if (email.indexOf('@') === -1 || email.indexOf('.', email.indexOf('@')) === -1) {
+            if (recErrorEl) { recErrorEl.textContent = 'Enter a valid email address, for example you@example.com.'; recErrorEl.hidden = false; }
+            if (note) note.hidden = true;
+            return;
+          }
+          if (recErrorEl) recErrorEl.hidden = true;
           if (note) note.hidden = false;
         });
       }

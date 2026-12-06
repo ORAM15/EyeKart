@@ -85,8 +85,18 @@
 
   function fmtKSh(n) { return 'KSh ' + Number(n).toLocaleString('en-KE'); }
 
+  // WKF-1 — the JS-built action modal had no keyboard escape and no
+  // focus management (the audit-log modal stayed open on Escape and
+  // focus stayed on the button behind it). Escape closes it, focus
+  // moves to the close button on open and returns to the opener on
+  // close. (P2-04 fixed Escape for the two modal *pages*; this is the
+  // separate JS-built modal surface.)
+  var modalLastFocused = null;
+  var modalEscHandler = null;
+
   function modal(title, bodyHtml) {
     closeModal();
+    modalLastFocused = doc.activeElement;
     var overlay = doc.createElement('div');
     overlay.id = 'ek-action-modal';
     overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center p-4';
@@ -98,12 +108,23 @@
     overlay.addEventListener('click', function (e) {
       if (e.target === overlay || e.target.classList.contains('ek-modal-close')) closeModal();
     });
+    modalEscHandler = function (e) {
+      if (e.key === 'Escape') closeModal();
+    };
+    doc.addEventListener('keydown', modalEscHandler);
     doc.body.appendChild(overlay);
+    var closeBtn = overlay.querySelector('.ek-modal-close');
+    if (closeBtn) closeBtn.focus();
   }
 
   function closeModal() {
     var m = doc.getElementById('ek-action-modal');
     if (m && m.parentNode) m.parentNode.removeChild(m);
+    if (modalEscHandler) { doc.removeEventListener('keydown', modalEscHandler); modalEscHandler = null; }
+    if (modalLastFocused && typeof modalLastFocused.focus === 'function') {
+      try { modalLastFocused.focus(); } catch (e) {}
+    }
+    modalLastFocused = null;
   }
 
   function esc(s) {
@@ -1334,7 +1355,13 @@
           if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
         }
         var oid = (order && (order.orderId || order.id)) || ('EK-PENDING-' + Date.now());
+        // WKF-1: replace the previous pending notice in place instead of
+        // stacking a new one per click (two clicks used to stack two
+        // notices with different order refs).
+        var prevPending = doc.getElementById('ek-pay-pending-notice');
+        if (prevPending && prevPending.parentNode) prevPending.parentNode.removeChild(prevPending);
         var div = doc.createElement('div');
+        div.id = 'ek-pay-pending-notice';
         div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
         div.innerHTML = '<p><strong>Payment pending — no M-PESA push was sent.</strong></p>' +
           '<p>Order ' + esc(oid) + ' is saved on this device. Pay at the clinic or via M-PESA Till 889211, then show this reference.</p>';
@@ -1384,7 +1411,13 @@
         var result = null;
         if (store && store.submitPreAuth) { try { result = store.submitPreAuth({}); } catch (e) { result = null; } }
         var code = (result && result.preAuthCode) || ('JUB-OPT-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000) + 'X');
+        // WKF-1: replace the previous draft notice in place instead of
+        // stacking a new one per click (two clicks used to stack two
+        // drafts with different refs).
+        var prevDraft = doc.getElementById('ek-claim-draft-notice');
+        if (prevDraft && prevDraft.parentNode) prevDraft.parentNode.removeChild(prevDraft);
         var div2 = doc.createElement('div');
+        div2.id = 'ek-claim-draft-notice';
         div2.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
         div2.innerHTML = '<p><strong>Draft saved — ref ' + esc(code) + '</strong></p>' +
           '<p class="text-on-surface-variant">Not yet filed with the insurer. File it from the clinic or send it via WhatsApp.</p>';
