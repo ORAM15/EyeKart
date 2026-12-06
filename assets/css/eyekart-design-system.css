@@ -560,6 +560,27 @@ header input:focus-visible {
   outline-offset: 2px;
 }
 
+/* ---- DBG-1 NAV-TOUCH: header icon targets reach 44px ---- */
+/* AUD-1 found three header icon targets under the 44px touch minimum:
+   wishlist + bag 40x46 (mega header family) / 36x36 (flat header
+   family), account avatar 32x32. The links are p-2 inline anchors, so
+   min-width/min-height alone would not apply — inline-flex makes them
+   respect the minimum and centres the icon. As flex items inside the
+   header rows the outer layout is unchanged (rows have slack: the mega
+   row is 80px tall, the flat header clears 112px). Text links are
+   untouched — inline text is not a touch target. */
+header a[data-path="wishlist"],
+header a[data-path="cart"],
+header a[data-path="cart-bag"],
+header a[data-path="my-account"],
+header a[data-path="user-profile"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* ---- F02: premium editorial elevation of navigation ---- */
 /* Oram's visual mandate (2026-12-03): the Wave 1 design system is only the
    foundation — navigation must VISIBLY read as premium editorial / luxury
