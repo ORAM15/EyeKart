@@ -503,6 +503,16 @@ html:not(.dark) .ek-mode-indicator {
   box-shadow: 0 4px 24px rgba(11, 28, 48, 0.15);
 }
 
+/* ---- DBG-1 QA6b: keep the fixed mode-indicator pill off content ---- */
+/* The pill is fixed at bottom-left (12px, 35px tall) and pointer-events:
+   none, so at scroll end it sits ON TOP of the page's bottom content —
+   footer badges, the copyright line, the last card row. Give the page
+   4rem of bottom breathing room so the final content scrolls clear of
+   it. (The checkout page already carries its own 4rem rule.) */
+body {
+  padding-bottom: 4rem;
+}
+
 /* ---- QA6: site-content slots (storefront-notice / appointment-note /
    footer-note) — plain published text from GET /api/site-content.
    The slot stays hidden until the backend publishes that key. ---- */
