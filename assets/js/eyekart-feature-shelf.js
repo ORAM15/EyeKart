@@ -331,7 +331,10 @@
       var camera = new THREE.PerspectiveCamera(FOV, card.w / Math.max(card.h, 1), 0.1, 100);
       // FRM-1: framing tightened 1.12 -> 1.08 (sphere still fits with 8%
       // headroom at every yaw; the frame projects larger on the card).
-      var framed = shared.frameObject(model, camera, FOV, 1.08);
+      // HERO-1: 1.08 -> 1.02, with the stage taller (h-44 -> h-56) —
+      // the sphere fit is rotation-invariant, so the frame still fits
+      // at every yaw; it projects ~6% larger on a ~27% taller stage.
+      var framed = shared.frameObject(model, camera, FOV, 1.02);
       if (!framed) {
         showFallback(card);
         return;
