@@ -254,7 +254,7 @@
       const activeSku = item.sku || this.getSelectedSku();
       const frameData = global.CatalogService ? global.CatalogService.getBySku(activeSku) : null;
       const frameName = item.name || (frameData ? frameData.name : "Optical Atelier Frame");
-      const framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : 14800);
+      let framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : 14800);
       const activeVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
 
       // Strongly-typed lens configuration & prescription metadata
@@ -276,7 +276,27 @@
       }
 
       const lensPrice = lensConfig ? (lensConfig.lensPrice || 0) : 0;
-      const totalPrice = item.totalPrice !== undefined ? item.totalPrice : (framePrice + lensPrice);
+      let totalPrice = item.totalPrice !== undefined ? item.totalPrice : (framePrice + lensPrice);
+
+      // GAL-1 (QA7a): the catalog variant price is authoritative for the
+      // frame. Callers (product-page buy button, lens configurator) pass
+      // the base frame price; when the chosen variant carries its own
+      // price in catalog-data.js, the bag must charge the variant price,
+      // not the base — otherwise the displayed price and the charged
+      // price silently disagree. All 13 SKUs price every variant at the
+      // base price today, so this is a no-op on live data; it is
+      // exercised with a stubbed variant price in the jsdom suite.
+      // Backend priceDelta world: the backend consumer re-prices the
+      // displayed surfaces, but the cart still resolves from the local
+      // catalog here — carrying a backend delta into the cart is INT-1
+      // follow-up (live backend, DRAFT PR #40), not this change.
+      const variantRec = frameData && Array.isArray(frameData.variants)
+        ? frameData.variants.find(function (v) { return v.name === activeVariant; }) : null;
+      const variantPrice = variantRec && typeof variantRec.price === 'number' ? variantRec.price : null;
+      if (variantPrice !== null && variantPrice !== framePrice) {
+        framePrice = variantPrice;
+        totalPrice = variantPrice + lensPrice;
+      }
 
       const productSnapshot = {
         category: frameData?.category || "eyeglasses",

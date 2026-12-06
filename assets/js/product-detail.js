@@ -109,7 +109,7 @@
   // this listener keeps the label + store in sync even if that inline
   // handler is unavailable. It sets the same values, so it is idempotent
   // when both run.
-  function bindColorways() {
+  function bindColorways(frame) {
     $all('.color-btn').forEach(function (btn) {
       if (btn.__ek_f04_colorway_bound) return;
       btn.__ek_f04_colorway_bound = true;
@@ -120,8 +120,57 @@
         var nameEl = document.getElementById('selectedColorName');
         if (nameEl) nameEl.textContent = name;
         if (global.EyeKartStore) global.EyeKartStore.setActiveVariant(name);
+        // GAL-1 (QA7a): a colourway pick re-prices every price surface,
+        // not just the sticky bar. The name is read from the clicked
+        // button (not the store) because the inline setColorway handler
+        // may not have run yet when this listener fires.
+        syncVariantPrices(frame || currentFrame(), name);
       });
     });
+  }
+
+  // ---- Variant price consistency (GAL-1, QA7a) ------------------------
+  // The price of the active variant: an explicit per-variant price in
+  // catalog-data.js wins, else base + priceDelta (backend shape), else
+  // the frame base price. All 13 SKUs price every variant at the base
+  // price today, so this is a no-op on live data — it is exercised with
+  // a stubbed variant price in the jsdom suite.
+  function variantPrice(frame, variantName) {
+    if (!frame) return null;
+    var v = null;
+    (frame.variants || []).forEach(function (x) { if (x.name === variantName) v = x; });
+    if (v && typeof v.price === 'number') return v.price;
+    if (v && typeof v.priceDelta === 'number') return frame.price + v.priceDelta;
+    return frame.price;
+  }
+  // Re-price every price-bearing surface on the product page to the
+  // active variant's price. A surface is re-priced ONLY if it already
+  // shows this frame's base price or was synced by an earlier call
+  // (data-ek-price-synced): the frozen EK-902 labels — lens CTA
+  // KSh 14,800, buy button KSh 11,500, M-PESA KSh 14,800 — are the
+  // known price conflict Oram chose to leave, and must never be
+  // overwritten here. The sticky bar (KSh 18,500) is the one EK-902
+  // surface that already shows the catalog price, so it syncs.
+  function syncVariantPrices(frame, variantName) {
+    if (!frame) return;
+    var name = variantName || activeVariant(frame);
+    var price = variantPrice(frame, name);
+    if (typeof price !== 'number') return;
+    var label = fmt(price);
+    var baseLabel = fmt(frame.price);
+    function setPrice(el, text) {
+      if (!el) return;
+      var cur = el.textContent || '';
+      if (el.getAttribute('data-ek-price-synced') === '1' || cur.indexOf(baseLabel) !== -1) {
+        el.textContent = text;
+        el.setAttribute('data-ek-price-synced', '1');
+      }
+    }
+    setPrice(document.getElementById('ek-sticky-price'), label);
+    setPrice(document.querySelector('main a[data-path="lens-customizer"] .font-label-md'), label + ' →');
+    setPrice(document.querySelector('button[onclick="buyFrameOnly()"] .font-bold'), label);
+    setPrice(document.querySelector('button[data-ek-action="pay-pending"] span:last-child'),
+      'Express M-PESA Checkout (' + label + ')');
   }
 
   // ---- Fit guide ------------------------------------------------------
@@ -217,12 +266,16 @@
     if (!frame || frame.sku === 'EK-902') return;
     var variant = activeVariant(frame);
     // Price-bearing CTAs (three-studio only rewrites the main price span).
+    // First point them at this frame's base price — the static page is
+    // the EK-902 page, so they still show EK-902's frozen labels — then
+    // sync them to the active variant's price (GAL-1, QA7a).
     var lensCta = document.querySelector('main a[data-path="lens-customizer"] .font-label-md');
     if (lensCta) lensCta.textContent = fmt(frame.price) + ' →';
     var buyBtn = document.querySelector('button[onclick="buyFrameOnly()"] .font-bold');
     if (buyBtn) buyBtn.textContent = fmt(frame.price);
     var mpesaBtn = document.querySelector('button[data-ek-action="pay-pending"] span:last-child');
     if (mpesaBtn) mpesaBtn.textContent = 'Express M-PESA Checkout (' + fmt(frame.price) + ')';
+    syncVariantPrices(frame, variant);
     // Sticky buy bar.
     var sn = document.getElementById('ek-sticky-name');
     if (sn) sn.textContent = frame.name;
@@ -264,12 +317,16 @@
     var frame = currentFrame();
     if (!frame) return;
     bindGallery();
-    bindColorways();
+    bindColorways(frame);
     bindFitModal();
     bindAvailability(frame);
     bindHandoffs(frame);
     renderRelated(frame);
     applySku(frame);
+    // GAL-1 (QA7a): sync the price surfaces to the active variant on
+    // load too — for EK-902 this only touches the sticky bar (the
+    // frozen 14,800 / 11,500 labels are never overwritten).
+    syncVariantPrices(frame);
   }
 
   global.EyeKartProductDetail = {
@@ -277,6 +334,8 @@
     relatedFrames: relatedFrames,
     currentFrame: currentFrame,
     activeVariant: activeVariant,
+    variantPrice: variantPrice,
+    syncVariantPrices: syncVariantPrices,
     setZoom: setZoom,
     isZoomed: isZoomed,
     LENS_LABELS: LENS_LABELS
