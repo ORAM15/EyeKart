@@ -390,6 +390,27 @@
       apply(next);
     });
     doc.body.appendChild(btn);
+    // DBG-1 NAV-FAB: hide the fixed button while scrolling down (it
+    // covers prices and headings as cards pass under it), show it again
+    // on scroll up or at the top. Same 120px / 8px thresholds as the
+    // navbar; never hide while the button has keyboard focus.
+    try {
+      var fabLastY = 0;
+      var fabTicking = false;
+      var fabOnScroll = function () {
+        var y = global.scrollY || global.pageYOffset || 0;
+        var hide = y > 120 && y > fabLastY + 8 && doc.activeElement !== btn;
+        btn.classList.toggle('ek-theme-toggle--hidden', hide);
+        fabLastY = y;
+        fabTicking = false;
+      };
+      global.addEventListener('scroll', function () {
+        if (fabTicking) return;
+        fabTicking = true;
+        if (global.requestAnimationFrame) global.requestAnimationFrame(fabOnScroll);
+        else fabOnScroll();
+      }, { passive: true });
+    } catch (e) { /* scroll hiding is progressive enhancement only */ }
     apply(resolve());
   }
 

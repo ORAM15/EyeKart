@@ -324,6 +324,26 @@ body {
   background: #e8edf5;
   color: #0b1220;
 }
+/* ---- DBG-1 NAV-FAB: hide while scrolling down ---- */
+/* The fixed button covers page glyphs as content passes under it —
+   reproduced at glyph level (catalog @390: "KSh 12,000" / "KSh 9,800"
+   prices covered at 8 of 17 scroll stops; home @360/@390: headings,
+   wishlist hearts, testimonial text). Same hide-on-scroll-down pattern
+   as the navbar: it disappears while scrolling down past 120px and
+   returns on scroll up or at the top, and never hides while focused. */
+.ek-theme-toggle {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.ek-theme-toggle--hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ek-theme-toggle { transition: none; }
+}
 /* Clear the mobile sticky buy bar (below-lg only) on small screens. */
 @media (max-width: 1023px) {
   .ek-theme-toggle {
