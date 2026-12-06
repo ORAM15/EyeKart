@@ -49,7 +49,16 @@
 
       const frame = global.CatalogService ? global.CatalogService.getBySku(this.activeSku) : null;
       if (frame) {
+        // GAL-1 (QA7a): the frame price is the ACTIVE VARIANT's price,
+        // not the base — a variant with its own price must flow into the
+        // frame line and the total. All variants are base-priced today,
+        // so this is a no-op on live data. (Falls back to the first
+        // variant when no variant was specified anywhere yet.)
         this.framePrice = frame.price;
+        const vName = activeVariant || (frame.variants && frame.variants[0] && frame.variants[0].name);
+        const activeV = (frame.variants || []).find(v => v.name === vName);
+        if (activeV && typeof activeV.price === 'number') this.framePrice = activeV.price;
+        else if (activeV && typeof activeV.priceDelta === 'number') this.framePrice = frame.price + activeV.priceDelta;
         if (!activeVariant && frame.variants && frame.variants.length > 0) {
           activeVariant = frame.variants[0].name;
         }
@@ -109,7 +118,7 @@
         s.parentElement?.textContent?.includes('Frame:') || s.textContent.includes('14,800') || s.textContent.includes('13,800')
       );
       if (framePriceSpan) {
-        framePriceSpan.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(frame.price) : `KSh ${Number(frame.price).toLocaleString('en-KE')}`;
+        framePriceSpan.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(this.framePrice) : `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
       }
 
       // Update Base Frame display price on the Silhouette card
@@ -117,7 +126,7 @@
         el.textContent.trim() === 'Base Frame' || el.textContent.includes('Frame Silhouette')
       );
       if (baseFrameLabel && baseFrameLabel.nextElementSibling) {
-        baseFrameLabel.nextElementSibling.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(frame.price) : `KSh ${Number(frame.price).toLocaleString('en-KE')}`;
+        baseFrameLabel.nextElementSibling.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(this.framePrice) : `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
       }
 
       // Update thumbnail image

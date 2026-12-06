@@ -349,8 +349,15 @@
         this.cameraStatus = 'ACTIVE';
         return;
       }
+      // GAL-1: a second tap while the first request is still pending
+      // must not open a second camera stream (the first stream would
+      // be overwritten and leaked). The status line below now says
+      // "starting" while the browser permission prompt is pending, so
+      // the shopper is not left staring at "Camera: off".
+      if (this.cameraStatus === 'STARTING') return;
       const arModelFace = document.getElementById('arModelFace');
       this.cameraStatus = 'STARTING';
+      this._updateStatusUI();
 
       // QA11: the model loads on this tap, not on page entry (see init()
       // step 5) — but it loads IN PARALLEL with the camera, never ahead
@@ -563,11 +570,12 @@
     _updateStatusUI() {
       const live = !!this.isCameraActive;
       const photo = !live && !!this.photoMode;
+      const starting = this.cameraStatus === 'STARTING';
       const face = this._faceDetected();
       const pdText = 'PD: ' + Number(this.calibratedPd || 63.5).toFixed(1) + ' mm (' + (this.pdSource || 'sample') + ')';
 
       const camStatus = document.getElementById('vtoCameraStatus');
-      if (camStatus) camStatus.textContent = live ? 'Camera: live' : (photo ? 'Photo preview' : 'Camera: off');
+      if (camStatus) camStatus.textContent = live ? 'Camera: live' : (starting ? 'Camera: starting…' : (photo ? 'Photo preview' : 'Camera: off'));
       const camDot = document.getElementById('vtoCameraStatusDot');
       if (camDot) camDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(11, 28, 48, 0.3)');
       const trkStatus = document.getElementById('vtoTrackingStatus');
@@ -576,7 +584,8 @@
       if (liveStatus) {
         liveStatus.textContent = live ? 'Camera: live'
           : (photo ? 'Photo preview'
-          : (this.cameraUnavailable ? 'Camera unavailable — upload a photo to try on' : 'Camera off — start the camera or upload a photo'));
+          : (starting ? 'Camera: starting — allow camera access when your browser asks.'
+          : (this.cameraUnavailable ? 'Camera unavailable — upload a photo to try on' : 'Camera off — start the camera or upload a photo')));
       }
       const liveDot = document.getElementById('vtoLiveDot');
       if (liveDot) liveDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(255,255,255,0.4)');
@@ -610,6 +619,11 @@
       if (startDock) startDock.classList.toggle('hidden', live);
       const stopDock = document.getElementById('vtoStopCameraDock');
       if (stopDock) stopDock.classList.toggle('hidden', !live);
+      // GAL-1: while the camera request is pending, the Start controls
+      // are disabled — a second tap cannot open a second stream.
+      const startBtn = document.getElementById('vtoStartCamera');
+      if (startBtn) startBtn.disabled = starting;
+      if (startDock) startDock.disabled = starting;
     }
 
     _startRenderLoop() {

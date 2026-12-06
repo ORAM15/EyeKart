@@ -388,14 +388,18 @@
     });
     bindVariantPrice();
   }
-  // Variant price deltas: when the shopper picks a colourway whose
-  // backend variant carries a priceDelta, the sticky-bar price shows
-  // base + delta; picking a zero-delta variant restores the base
-  // price. (In the mock every delta is 0 — catalog-data.js prices
-  // every variant at the base price — so this never moves a price in
-  // mock flows; it is exercised with a stubbed adapter response in
-  // the jsdom suite.) The lens CTA / buy button keep the base price:
-  // propagating deltas there is a follow-up, recorded in TASKS.md.
+  // Variant price deltas (GAL-1, QA7a): when the shopper picks a
+  // colourway whose backend variant carries a priceDelta, EVERY
+  // price-bearing surface shows base + delta — sticky bar, lens CTA,
+  // buy button and M-PESA button — and picking a zero-delta variant
+  // restores the base price on all of them. (In the mock every delta
+  // is 0 — catalog-data.js prices every variant at the base price —
+  // so this never moves a price in mock flows; it is exercised with a
+  // stubbed adapter response in the jsdom suite.) A surface is
+  // re-priced only if it already shows this frame's base price or was
+  // synced by an earlier pick: the frozen EK-902 labels (lens CTA
+  // 14,800, buy 11,500, M-PESA 14,800) are the known price conflict
+  // Oram chose to leave and must never be overwritten here.
   function bindVariantPrice() {
     var d = doc();
     if (!d || d.__ekQa7VariantBound) return;
@@ -405,9 +409,22 @@
       btn.addEventListener('click', function () {
         var name = btn.getAttribute('data-color');
         var v = name && state.productVariants[name];
-        var sp = $('ek-sticky-price');
-        if (!v || !sp || !state.product) return;
-        setText(sp, formatKSh(Number(state.product.price) + (v.priceDelta || 0)));
+        if (!v || !state.product) return;
+        var price = formatKSh(Number(state.product.price) + (v.priceDelta || 0));
+        var base = formatKSh(state.product.price);
+        function setPrice(el, text) {
+          if (!el) return;
+          var cur = el.textContent || '';
+          if (el.getAttribute('data-ek-price-synced') === '1' || cur.indexOf(base) !== -1) {
+            setText(el, text);
+            el.setAttribute('data-ek-price-synced', '1');
+          }
+        }
+        setPrice($('ek-sticky-price'), price);
+        setPrice(d.querySelector('main a[data-path="lens-customizer"] .font-label-md'), price + ' →');
+        setPrice(d.querySelector('button[onclick="buyFrameOnly()"] .font-bold'), price);
+        setPrice(d.querySelector('button[data-ek-action="pay-pending"] span:last-child'),
+          'Express M-PESA Checkout (' + price + ')');
       });
     });
   }
