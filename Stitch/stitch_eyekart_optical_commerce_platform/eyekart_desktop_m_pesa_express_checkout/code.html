@@ -164,6 +164,30 @@
 <section id="ek-backend-checkout" class="w-full bg-surface-container-low rounded-xl p-4 mt-4" aria-label="Online checkout (demo)">
   <h1 class="font-label-lg text-label-lg font-bold text-primary">Online checkout (demo)</h1>
   <p id="ek-backend-checkout-status" class="text-[13px] text-on-surface-variant pt-1" role="status">Checking backend…</p>
+  <!-- B6: sign-in gate. Online checkout is login-gated on the backend
+       (POST /api/checkout/quote, /api/orders and /api/payments/demo/*
+       all requireAuth), so a signed-out shopper is asked to sign in
+       HERE, through the real backend auth — never the account page's
+       localStorage demo flag. Hidden until the gate needs it. -->
+  <div id="ek-backend-signin" class="pt-3" hidden>
+    <p class="text-[13px] text-on-surface font-medium">Sign in to check out — online checkout needs your EyeKart account.</p>
+    <form id="ek-signin-form" class="flex flex-col gap-2 pt-2" novalidate>
+      <div id="ek-signin-name-row" hidden>
+        <label for="ek-signin-name" class="font-label-sm text-label-sm text-on-surface">Full name</label>
+        <input id="ek-signin-name" type="text" autocomplete="name" placeholder="Your full name" class="w-full px-3 py-2 rounded border border-border-hairline bg-surface text-on-surface" />
+      </div>
+      <label for="ek-signin-email" class="font-label-sm text-label-sm text-on-surface">Email</label>
+      <input id="ek-signin-email" type="email" autocomplete="email" placeholder="you@example.com" class="w-full px-3 py-2 rounded border border-border-hairline bg-surface text-on-surface" />
+      <label for="ek-signin-password" class="font-label-sm text-label-sm text-on-surface">Password</label>
+      <input id="ek-signin-password" type="password" autocomplete="current-password" placeholder="Your password" class="w-full px-3 py-2 rounded border border-border-hairline bg-surface text-on-surface" />
+      <p id="ek-signin-error" class="text-[13px] text-alert-clinical" role="alert" hidden></p>
+      <div class="flex gap-2 pt-1">
+        <button id="ek-signin-submit" type="submit" class="flex-1 px-4 py-2 rounded bg-primary text-on-primary font-label-md text-label-md">Sign in</button>
+        <button id="ek-signin-mode" type="button" class="px-4 py-2 rounded border border-border-hairline bg-surface text-on-surface font-label-md text-label-md">Create an account</button>
+      </div>
+    </form>
+    <p class="text-[12px] text-on-surface-variant pt-2">Your bag stays on this device — signing in does not empty it.</p>
+  </div>
   <div class="flex flex-col gap-2 pt-3">
     <label for="ek-promo-code" class="font-label-sm text-label-sm text-on-surface">Promotion code (optional)</label>
     <div class="flex gap-2">
