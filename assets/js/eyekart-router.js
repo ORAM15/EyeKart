@@ -30,10 +30,22 @@
     'shape-cat-eye': 'eyekart_optical_catalog_faceted_filters?shape=cat-eye',
     'shape-round': 'eyekart_optical_catalog_faceted_filters?shape=round',
     'shape-rectangle': 'eyekart_optical_catalog_faceted_filters?shape=rectangle',
+    // B4: the home shape tiles cover every shape in the catalog, so the
+    // map needs the four shapes the mega-menu never listed.
+    'shape-square': 'eyekart_optical_catalog_faceted_filters?shape=square',
+    'shape-rimless': 'eyekart_optical_catalog_faceted_filters?shape=rimless',
+    'shape-semi-rimless': 'eyekart_optical_catalog_faceted_filters?shape=semi-rimless',
+    'shape-browline': 'eyekart_optical_catalog_faceted_filters?shape=browline',
     // Material (substring match on the catalog material text).
     'material-acetate': 'eyekart_optical_catalog_faceted_filters?material=acetate',
     'material-tr90': 'eyekart_optical_catalog_faceted_filters?material=tr90',
     'material-horn': 'eyekart_optical_catalog_faceted_filters?material=horn',
+    // B4: the home material tiles cover every family in the catalog:
+    // Titanium (6 frames) and Atelier Blends (?material=atelier — the
+    // runtime matches it as the familyOf() fallthrough, see
+    // eyekart-runtime.js).
+    'material-titanium': 'eyekart_optical_catalog_faceted_filters?material=titanium',
+    'material-atelier': 'eyekart_optical_catalog_faceted_filters?material=atelier',
     // Sunglasses are all aviators (EK-915, EK-522), so the Safari Aviator
     // menu item filters to exactly those two.
     'sunglasses-aviator': 'eyekart_optical_catalog_faceted_filters?cat=sunglasses&shape=aviator',

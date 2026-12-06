@@ -38,6 +38,18 @@
     return 'Atelier Blends';
   }
 
+  // B4: home-tile route keys (eyekart-router.js RouteMap). Each tile
+  // navigates to the catalog with its own filter applied — the old
+  // data-path="eyeglasses-collection" on every tile meant ?cat=eyeglasses
+  // with no shape/material at all.
+  var MATERIAL_ROUTES = {
+    'Titanium': 'material-titanium',
+    'Acetate': 'material-acetate',
+    'Horn': 'material-horn',
+    'Memory Polymer': 'material-tr90',
+    'Atelier Blends': 'material-atelier'
+  };
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   }
@@ -127,7 +139,7 @@
           if (products[k].sku === SQUARE_REP_SKU) { rep = products[k]; break; }
         }
       }
-      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
+      return '<a class="ek-tile" data-path="shape-' + esc(shape) + '" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
         stageHtml(rep, 120) +
         '<span class="ek-tile-title" style="font-family:Georgia,serif;font-size:22px;font-weight:700;">' + esc(label) + '</span>' +
         '<span class="ek-tile-sub" style="display:block;color:#666;margin-top:4px;">' + shapes[shape] + ' frame' + (shapes[shape] === 1 ? '' : 's') + ' · Explore →</span></a>';
@@ -143,7 +155,7 @@
       mats[fam].count += 1;
     });
     var matTiles = Object.keys(mats).sort().map(function (fam) {
-      return '<a class="ek-tile" data-path="eyeglasses-collection" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
+      return '<a class="ek-tile" data-path="' + (MATERIAL_ROUTES[fam] || 'catalog') + '" href="#" style="background:#FDFBF6;border:1px solid #C9BFA6;border-radius:12px;padding:18px 16px;display:block;">' +
         stageHtml(famFirst[fam], 120) +
         '<span class="ek-tile-title" style="font-family:Georgia,serif;font-size:22px;font-weight:700;">' + esc(fam) + '</span>' +
         '<span class="ek-tile-sub" style="display:block;color:#666;margin-top:4px;">' + mats[fam].count + ' frame' + (mats[fam].count === 1 ? '' : 's') + '</span>' +
@@ -164,6 +176,13 @@
         if (row) row.scrollBy({ left: parseInt(btn.getAttribute('data-dir'), 10) * 320, behavior: 'smooth' });
       });
     });
+    // B4: these tiles are injected after the runtime's bindLinks() ran on
+    // DOMContentLoaded (this script loads after eyekart-runtime.js, and
+    // both listen for the same event), so the router never bound them —
+    // a tap fell through to the bare href="#" and only added "#" to the
+    // URL. Re-bind now that the tiles exist; bindLinks() is idempotent
+    // (already-bound elements carry __eyekart_bound).
+    if (global.EyeKartRouter && global.EyeKartRouter.bindLinks) global.EyeKartRouter.bindLinks();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
