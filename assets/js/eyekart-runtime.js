@@ -586,7 +586,7 @@
       // F02: collection chip (only the Nairobi Edit link sets this today).
       const collLabel = { nairobi: 'Nairobi Edit' };
       activeFilters.collections.forEach(c => chips.push({ key: 'collection:' + c, label: collLabel[c] || c }));
-      const matLabel = { titanium: 'Titanium', acetate: 'Acetate', tr90: 'TR90 / Polymer', polymer: 'TR90 / Polymer', wire: 'Wire / Alloy', stainless: 'Wire / Alloy', alloy: 'Wire / Alloy', horn: 'Horn' };
+      const matLabel = { titanium: 'Titanium', acetate: 'Acetate', tr90: 'TR90 / Polymer', polymer: 'TR90 / Polymer', wire: 'Wire / Alloy', stainless: 'Wire / Alloy', alloy: 'Wire / Alloy', horn: 'Horn', atelier: 'Atelier Blends' };
       const seenMat = {};
       activeFilters.materials.forEach(m => {
         const l = matLabel[m] || m;
@@ -758,6 +758,14 @@
             if (ml.includes(m)) return true;
             if (m === 'acetate' && ml.includes('mazzucchelli')) return true;
             if (m === 'tr90' && ml.includes('polymer')) return true;
+            // B4: "Atelier Blends" is the familyOf() fallthrough in
+            // eyekart-lenskart-sections.js — frames whose material text
+            // names no known family (titanium / acetate / Mazzucchelli /
+            // horn / nylon / polymer / TR90 / steel). Mirror that
+            // fallthrough here so ?material=atelier shows exactly the
+            // Atelier Blends tiles' frames (EK-612, EK-522) and nothing
+            // else.
+            if (m === 'atelier') return !/titanium|acetate|mazzucchelli|horn|nylon|polymer|tr90|steel|stainless/.test(ml);
             return false;
           });
           if (!matchMat) visible = false;

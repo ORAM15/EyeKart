@@ -905,6 +905,10 @@
         else if (chip.indexOf('tr90') !== -1 || chip.indexOf('polymer') !== -1) { done = uncheckByKeyword('tr90') || uncheckByKeyword('polymer'); }
         else if (chip.indexOf('wire') !== -1 || chip.indexOf('alloy') !== -1) { done = uncheckByKeyword('stainless') || uncheckByKeyword('alloy') || uncheckByKeyword('wire'); }
         else if (chip.indexOf('horn') !== -1) { done = uncheckByKeyword('horn'); }
+        // B4: Atelier Blends has no sidebar checkbox (it is the material
+        // family fallthrough), so closing its chip clears the material
+        // filter through the bridge.
+        else if (chip.indexOf('atelier') !== -1) { if (bridge2) { bridge2.setMaterial(''); done = true; } }
         else if (chip.indexOf('nairobi edit') !== -1) {
           if (bridge2) { bridge2.setCollection([]); done = true; }
         }
