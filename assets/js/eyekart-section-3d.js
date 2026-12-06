@@ -387,11 +387,26 @@
     }
 
     var rendererRef = { current: null }; // the shared renderer, once created
+    // PERF-1A: size currently applied to the SHARED renderer. One
+    // renderer draws every stage, and stages differ in size (hero
+    // 536x260, tiles ~120px), so the gate must compare against the
+    // renderer's last-applied size — NOT per-stage last values, which
+    // would miss a switch back to a differently-sized stage. Sizing
+    // itself still lives in resizeStage (ResizeObserver / init);
+    // renderStage only pushes it to the renderer when it changed.
+    var appliedSize = { w: 0, h: 0, dpr: 0 };
     function renderStage(stage) {
       var renderer = rendererRef.current;
       if (!renderer || !stage.ctx2d) return;
       try {
-        renderer.setSize(stage.w, stage.h, false);
+        var dpr = Math.min(global.devicePixelRatio || 1, MAX_DPR);
+        if (stage.w !== appliedSize.w || stage.h !== appliedSize.h || dpr !== appliedSize.dpr) {
+          if (dpr !== appliedSize.dpr && renderer.setPixelRatio) renderer.setPixelRatio(dpr);
+          renderer.setSize(stage.w, stage.h, false);
+          appliedSize.w = stage.w;
+          appliedSize.h = stage.h;
+          appliedSize.dpr = dpr;
+        }
         renderer.render(stage.scene, stage.camera);
         // Transparent WebGL pixels must replace, not blend over, the previous pose.
         // Clear the full backing buffer (including high-DPR pixels) before copying.

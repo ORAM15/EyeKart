@@ -276,11 +276,26 @@
     }
 
     var rendererRef = { current: null }; // the shared renderer, once created
+    // PERF-1A: size currently applied to the SHARED renderer. One
+    // renderer draws every card, and cards differ in size, so the gate
+    // must compare against the renderer's last-applied size — NOT
+    // per-card last values, which would miss a switch back to a
+    // differently-sized card. Sizing itself still lives in resizeCard
+    // (ResizeObserver / init); renderCard only pushes it to the
+    // renderer when it changed.
+    var appliedSize = { w: 0, h: 0, dpr: 0 };
     function renderCard(card) {
       var renderer = rendererRef.current;
       if (!renderer || !card.ctx2d) return;
       try {
-        renderer.setSize(card.w, card.h, false);
+        var dpr = Math.min(global.devicePixelRatio || 1, MAX_DPR);
+        if (card.w !== appliedSize.w || card.h !== appliedSize.h || dpr !== appliedSize.dpr) {
+          if (dpr !== appliedSize.dpr && renderer.setPixelRatio) renderer.setPixelRatio(dpr);
+          renderer.setSize(card.w, card.h, false);
+          appliedSize.w = card.w;
+          appliedSize.h = card.h;
+          appliedSize.dpr = dpr;
+        }
         renderer.render(card.scene, card.camera);
         // Transparent WebGL pixels must replace, not blend over, the previous pose.
         // Clear the full backing buffer (including high-DPR pixels) before copying.
