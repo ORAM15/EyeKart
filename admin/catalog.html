@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>EyeKart Catalog Admin — local only</title>
+  <!-- Repo convention (see Stitch pages): Tailwind Play CDN + shared config + design system. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/eyekart-tailwind-config.js"></script>
+  <link rel="stylesheet" href="../assets/css/eyekart-design-system.css">
+  <style>
+    /* Catalog admin: standalone dark page. Layout-critical CSS lives here so
+       the page stays usable even if the Tailwind CDN is unreachable. */
+    :root { --ek-dark-section: #0b1220; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--ek-dark-section);
+      color: #e8eef7;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    a { color: #9cc3ff; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px 48px; }
+    .banner {
+      background: #3a2b00;
+      border: 1px solid #d9a400;
+      color: #ffe9a8;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 16px 0;
+      font-size: 15px;
+    }
+    .banner strong { color: #ffd94d; }
+    header.page-head { padding: 8px 0 4px; }
+    header.page-head h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+    header.page-head p { margin: 0; color: #aebdd2; font-size: 15px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: end;
+      margin: 16px 0; padding: 14px;
+      background: #131e33; border: 1px solid #263650; border-radius: 10px;
+    }
+    .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .toolbar .field.grow { flex: 1 1 180px; }
+    label { font-size: 13px; color: #c3d0e4; font-weight: 600; }
+    input, select, textarea {
+      background: #0b1220; color: #e8eef7;
+      border: 1px solid #3a4c6b; border-radius: 6px;
+      padding: 9px 10px; font-size: 15px; width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid #6ea8ff; outline-offset: 1px; border-color: #6ea8ff;
+    }
+    input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+      border-color: #ff6b6b; outline-color: #ff6b6b;
+    }
+    select { max-width: 100%; }
+    .btn {
+      display: inline-block; border: 1px solid #3a4c6b; border-radius: 6px;
+      background: #1b2a45; color: #e8eef7; font-size: 15px; font-weight: 600;
+      padding: 9px 14px; cursor: pointer; text-decoration: none; white-space: nowrap;
+    }
+    .btn:hover { background: #24365a; }
+    .btn.primary { background: #d9a400; border-color: #d9a400; color: #1a1400; }
+    .btn.primary:hover { background: #f0b90b; }
+    .btn.danger { background: #4a1620; border-color: #7a2432; color: #ffd7d7; }
+    .btn.ghost { background: transparent; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .count-line { color: #aebdd2; font-size: 14px; margin: 4px 0 12px; }
+    .cards { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 720px) { .cards { grid-template-columns: 1fr 1fr; } }
+    .card {
+      background: #131e33; border: 1px solid #263650; border-radius: 10px;
+      padding: 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .card.inactive { opacity: 0.62; }
+    .card .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .card .sku { font-weight: 700; font-size: 15px; color: #ffd94d; }
+    .card .name { font-size: 17px; font-weight: 700; margin: 0; }
+    .card .meta { color: #aebdd2; font-size: 14px; margin: 0; }
+    .card .price { font-size: 17px; font-weight: 700; }
+    .card .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .pill {
+      display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+      padding: 2px 8px; border-radius: 999px; border: 1px solid #3a4c6b; color: #c3d0e4;
+    }
+    .pill.active { color: #8be3b0; border-color: #2c6b46; }
+    .pill.inactive { color: #ffb3b3; border-color: #7a2432; }
+    .empty { color: #aebdd2; padding: 24px 8px; text-align: center; }
+    .panel {
+      background: #131e33; border: 1px solid #263650; border-radius: 10px;
+      padding: 16px; margin: 16px 0;
+    }
+    .panel h2 { margin: 0 0 4px; font-size: 19px; }
+    .panel .hint { color: #aebdd2; font-size: 14px; margin: 0 0 12px; }
+    .form-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 720px) { .form-grid { grid-template-columns: 1fr 1fr; } .span2 { grid-column: span 2; } }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field .req { color: #ffb3b3; }
+    .error { color: #ff9d9d; font-size: 13px; min-height: 0; }
+    .error:empty { display: none; }
+    .form-errors {
+      background: #4a1620; border: 1px solid #7a2432; color: #ffd7d7;
+      border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px;
+    }
+    .form-errors:empty { display: none; }
+    .form-errors ul { margin: 4px 0 0; padding-left: 18px; }
+    .check-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .check-row label { display: flex; align-items: center; gap: 6px; font-weight: 400; color: #e8eef7; font-size: 15px; }
+    .check-row input { width: auto; }
+    .variant-row {
+      display: grid; grid-template-columns: 1fr; gap: 8px;
+      border: 1px solid #263650; border-radius: 8px; padding: 10px; margin-bottom: 8px;
+    }
+    @media (min-width: 720px) { .variant-row { grid-template-columns: 2fr 1fr 1fr 1fr auto; align-items: end; } }
+    .notice {
+      border-radius: 8px; padding: 10px 12px; margin: 12px 0; font-size: 15px;
+    }
+    .notice:empty { display: none; }
+    .notice.ok { background: #123524; border: 1px solid #2c6b46; color: #b9f2cf; }
+    .notice.err { background: #4a1620; border: 1px solid #7a2432; color: #ffd7d7; }
+    .import-box textarea { min-height: 140px; font-family: ui-monospace, monospace; font-size: 13px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .muted { color: #8fa1ba; font-size: 13px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="banner" id="db-banner" role="note">
+      <strong>Live database: Not connected</strong> — connecting the live shop database is a separate step the owner must approve.
+      This page only edits a copy saved in this browser (localStorage). Nothing here changes the live shop.
+    </div>
+
+    <header class="page-head">
+      <h1>EyeKart Catalog Admin</h1>
+      <p>Internal catalog tool for the EyeKart team. Add, edit and deactivate frames, then export JSON for the shop database. The shop itself is untouched by this page.</p>
+    </header>
+
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+    <section class="toolbar" aria-label="Catalog tools">
+      <div class="field grow">
+        <label for="search-input">Search</label>
+        <input type="search" id="search-input" placeholder="Search SKU, name, shape, material…" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="filter-category">Category</label>
+        <select id="filter-category">
+          <option value="all">All categories</option>
+          <option value="eyeglasses">Eyeglasses</option>
+          <option value="sunglasses">Sunglasses</option>
+          <option value="screen">Screen &amp; blue light</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-gender">Gender</label>
+        <select id="filter-gender">
+          <option value="all">All genders</option>
+          <option value="men">Men</option>
+          <option value="women">Women</option>
+          <option value="unisex">Unisex</option>
+          <option value="kids">Kids</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-shape">Shape</label>
+        <select id="filter-shape">
+          <option value="all">All shapes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="filter-material">Material</label>
+        <select id="filter-material">
+          <option value="all">All materials</option>
+        </select>
+      </div>
+      <div class="field">
+        <label aria-hidden="true">&nbsp;</label>
+        <button class="btn primary" id="btn-add" type="button">Add product</button>
+      </div>
+    </section>
+
+    <section aria-label="Catalog actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px;">
+      <button class="btn" id="btn-export" type="button">Export catalog JSON</button>
+      <button class="btn" id="btn-import-toggle" type="button" aria-expanded="false" aria-controls="import-panel">Import JSON</button>
+      <button class="btn danger" id="btn-reset" type="button">Reset to shop catalog</button>
+    </section>
+    <p class="muted">Export downloads the catalog in the shop database format (products + product_variants, as in server/src/db/seed.js). Import pastes that same JSON back in. “Reset to shop catalog” throws away local edits and reloads the 13 frames from the shop catalog file.</p>
+
+    <section class="panel import-box" id="import-panel" hidden>
+      <h2>Import catalog JSON</h2>
+      <p class="hint">Paste JSON exported from this page (an object with <code>products</code> and <code>product_variants</code> arrays), or a JSON array in the shop catalog format. Import replaces everything in this browser copy — export first if you want a backup.</p>
+      <label for="import-text">Catalog JSON</label>
+      <textarea id="import-text" placeholder='{"products": […], "product_variants": […]}'></textarea>
+      <div class="error" id="import-error" role="alert"></div>
+      <div class="actions">
+        <button class="btn primary" id="btn-import-apply" type="button">Import (replace local copy)</button>
+        <button class="btn ghost" id="btn-import-cancel" type="button">Cancel</button>
+      </div>
+    </section>
+
+    <p class="count-line" id="product-count" role="status">Loading catalog…</p>
+
+    <main>
+      <div class="cards" id="product-list"></div>
+      <p class="empty" id="empty-state" hidden>No products match these filters. Clear the search or filters to see the catalog again.</p>
+    </main>
+
+    <section class="panel" id="product-form-panel" hidden aria-labelledby="form-title">
+      <h2 id="form-title">Add product</h2>
+      <p class="hint">Fields marked <span class="req">*</span> are required. Prices are in Kenyan shillings (KSh). Nothing is saved until you press “Save product” and every error below is fixed.</p>
+      <div class="form-errors" id="form-errors" role="alert"></div>
+      <form id="product-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="f-sku">SKU <span class="req">*</span></label>
+            <input id="f-sku" name="sku" autocomplete="off" placeholder="e.g. EK-902">
+            <span class="error" id="err-sku"></span>
+          </div>
+          <div class="field">
+            <label for="f-name">Name <span class="req">*</span></label>
+            <input id="f-name" name="name" autocomplete="off" placeholder="e.g. Kibera Minimalist Titanium">
+            <span class="error" id="err-name"></span>
+          </div>
+          <div class="field">
+            <label for="f-brand">Brand</label>
+            <input id="f-brand" name="brand" autocomplete="off" value="EyeKart Nairobi Atelier">
+            <span class="error" id="err-brand"></span>
+          </div>
+          <div class="field">
+            <label for="f-category">Category <span class="req">*</span></label>
+            <select id="f-category" name="category">
+              <option value="eyeglasses">Eyeglasses</option>
+              <option value="sunglasses">Sunglasses</option>
+              <option value="screen">Screen &amp; blue light</option>
+            </select>
+            <span class="error" id="err-category"></span>
+          </div>
+          <div class="field">
+            <label for="f-gender">Gender <span class="req">*</span></label>
+            <select id="f-gender" name="gender">
+              <option value="unisex">Unisex</option>
+              <option value="men">Men</option>
+              <option value="women">Women</option>
+              <option value="kids">Kids</option>
+            </select>
+            <span class="error" id="err-gender"></span>
+          </div>
+          <div class="field">
+            <label for="f-shape">Shape <span class="req">*</span></label>
+            <input id="f-shape" name="shape" autocomplete="off" placeholder="e.g. round" list="shape-options">
+            <datalist id="shape-options"></datalist>
+            <span class="error" id="err-shape"></span>
+          </div>
+          <div class="field span2">
+            <label for="f-material">Material <span class="req">*</span></label>
+            <input id="f-material" name="material" autocomplete="off" placeholder="e.g. Japanese Beta-Titanium">
+            <span class="error" id="err-material"></span>
+          </div>
+          <div class="field">
+            <label for="f-price">Base price (KSh) <span class="req">*</span></label>
+            <input id="f-price" name="price" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 18500">
+            <span class="error" id="err-price"></span>
+          </div>
+          <div class="field">
+            <label for="f-compare-at">Compare-at price (KSh, optional)</label>
+            <input id="f-compare-at" name="compareAtPrice" type="number" min="1" step="1" inputmode="numeric" placeholder="Leave empty if none">
+            <span class="error" id="err-compare-at"></span>
+          </div>
+          <div class="field">
+            <label for="f-dimensions">Dimensions</label>
+            <input id="f-dimensions" name="dimensions" autocomplete="off" placeholder='e.g. 50 □ 19 - 140'>
+            <span class="error" id="err-dimensions"></span>
+          </div>
+          <div class="field">
+            <label for="f-weight">Weight</label>
+            <input id="f-weight" name="weight" autocomplete="off" placeholder="e.g. 14.2g">
+            <span class="error" id="err-weight"></span>
+          </div>
+          <div class="field">
+            <label for="f-bridge">Bridge (mm)</label>
+            <input id="f-bridge" name="bridge" type="number" min="0" step="1" inputmode="numeric">
+            <span class="error" id="err-bridge"></span>
+          </div>
+          <div class="field">
+            <label for="f-temple">Temple (mm)</label>
+            <input id="f-temple" name="temple" type="number" min="0" step="1" inputmode="numeric">
+            <span class="error" id="err-temple"></span>
+          </div>
+          <div class="field">
+            <label for="f-lens-width">Lens width (mm)</label>
+            <input id="f-lens-width" name="lensWidth" type="number" min="0" step="1" inputmode="numeric">
+            <span class="error" id="err-lens-width"></span>
+          </div>
+          <div class="field">
+            <label for="f-lens-height">Lens height (mm)</label>
+            <input id="f-lens-height" name="lensHeight" type="number" min="0" step="1" inputmode="numeric">
+            <span class="error" id="err-lens-height"></span>
+          </div>
+          <div class="field">
+            <label for="f-pantoscopic">Pantoscopic angle</label>
+            <input id="f-pantoscopic" name="pantoscopicAngle" autocomplete="off" placeholder='e.g. 8.5°'>
+            <span class="error" id="err-pantoscopic"></span>
+          </div>
+          <div class="field">
+            <label for="f-base-curve">Base curve</label>
+            <input id="f-base-curve" name="baseCurve" autocomplete="off" placeholder="e.g. 4.0">
+            <span class="error" id="err-base-curve"></span>
+          </div>
+          <div class="field">
+            <label for="f-frame-width">Frame total width (mm)</label>
+            <input id="f-frame-width" name="frameTotalWidth" type="number" min="0" step="1" inputmode="numeric">
+            <span class="error" id="err-frame-width"></span>
+          </div>
+          <div class="field">
+            <label for="f-stock">Stock <span class="req">*</span></label>
+            <input id="f-stock" name="stock" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 14">
+            <span class="error" id="err-stock"></span>
+          </div>
+          <div class="field">
+            <label for="f-collection">Collection</label>
+            <input id="f-collection" name="collection" autocomplete="off" placeholder="e.g. The Nairobi Precision Series">
+            <span class="error" id="err-collection"></span>
+          </div>
+          <div class="field">
+            <label for="f-color">Colour</label>
+            <input id="f-color" name="color" autocomplete="off" placeholder="e.g. Obsidian Black">
+            <span class="error" id="err-color"></span>
+          </div>
+          <div class="field">
+            <label for="f-finish">Finish</label>
+            <input id="f-finish" name="finish" autocomplete="off" placeholder="e.g. Matte Anodized">
+            <span class="error" id="err-finish"></span>
+          </div>
+          <div class="field span2">
+            <label for="f-gallery">Gallery image URLs (one per line)</label>
+            <textarea id="f-gallery" name="gallery" rows="3" placeholder="https://…"></textarea>
+            <span class="error" id="err-gallery"></span>
+          </div>
+          <fieldset class="span2" style="border:1px solid #263650;border-radius:8px;padding:10px 12px;margin:0;">
+            <legend style="font-size:13px;font-weight:600;color:#c3d0e4;padding:0 4px;">Lens compatibility</legend>
+            <div class="check-row">
+              <label><input type="checkbox" name="lens" value="single_vision" checked> Single vision</label>
+              <label><input type="checkbox" name="lens" value="progressive" checked> Progressive</label>
+              <label><input type="checkbox" name="lens" value="office"> Office</label>
+              <label><input type="checkbox" name="lens" value="polarized"> Polarized</label>
+            </div>
+          </fieldset>
+          <div class="field span2">
+            <label>Variants <span class="req">*</span> <span class="muted">(at least one — each variant needs a name and a SKU suffix)</span></label>
+            <div id="variants-list"></div>
+            <div class="error" id="err-variants"></div>
+            <div><button class="btn" id="btn-add-variant" type="button">Add variant</button></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btn-save" type="submit">Save product</button>
+          <button class="btn ghost" id="btn-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Real shop catalog is the starting data (single source of truth). -->
+  <script src="../assets/js/catalog-data.js"></script>
+  <script src="../assets/js/catalog-admin.js"></script>
+</body>
+</html>
