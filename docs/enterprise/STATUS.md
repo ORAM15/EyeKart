@@ -1,5 +1,7 @@
 # EyeKart engineering ledger
 
+Start with the [shared release ledger](MASTER-LEDGER.md) for assignments, priorities and acceptance criteria.
+
 Core checkpoint `0eb3b46` is published on [`enterprise/core` (PR #39)](https://github.com/ORAM15/EyeKart/pull/39). The owner demo and storefront reconciliation are on [`enterprise/integration` (PR #40)](https://github.com/ORAM15/EyeKart/pull/40), reconciled with main `3ced417` including PRs #38 and #46. The latest PR checks are the source for current remote CI status.
 
 | Tasks | Owner | State | Scope and evidence |

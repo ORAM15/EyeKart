@@ -30,10 +30,11 @@
       const params = new URLSearchParams(global.location.search);
       this.activeSku = (params.get('sku') ?? store?.getSelectedSku() ?? 'EK-902').trim().toUpperCase();
       const requestedVariant = params.get('variant')?.trim() || store?.getActiveVariant();
-      const [{ frame, status }, lensPrices] = await Promise.all([
-        global.CatalogService.getExactBySku(this.activeSku), this._getLensPrices()
+      const [{ frame, status }, lensPrices, clinical] = await Promise.all([
+        global.CatalogService.getExactBySku(this.activeSku), this._getLensPrices(), this._getClinicalAvailability()
       ]);
       this.lensPrices = lensPrices;
+      this.clinical = clinical;
       const verified = status === 'verified';
       const variant = frame?.variants.find(option => option.name === requestedVariant) || frame?.variants[0];
       this.activeVariant = variant?.name || 'Standard';
@@ -47,6 +48,7 @@
 
       this._bindFrameSummary(frame, status);
       this._bindPurchaseAvailability(frame, status);
+      this._setClinicalAvailability();
       this._bindPrescriptionTabs(DOM);
       this._bindPrescriptionGrid(DOM);
       this._bindLensOptions(DOM);
@@ -70,6 +72,34 @@
         return pricesMinor?.type && pricesMinor?.index && pricesMinor?.coating ? pricesMinor : null;
       } catch {
         return null;
+      }
+    }
+
+    async _getClinicalAvailability() {
+      try {
+        const response = await global.fetch('/api/prescriptions/intake-status', {
+          signal: global.AbortSignal.timeout(3500), cache: 'no-store'
+        });
+        if (response.ok) return await response.json();
+      } catch {
+        // Keep clinical controls unavailable until the server confirms intake.
+      }
+      return { enabled: false, uploadsEnabled: false };
+    }
+
+    _setClinicalAvailability() {
+      const section = document.querySelector('[data-prescription-input]');
+      const notice = document.getElementById('lens-clinical-status');
+      section.hidden = this.clinical.enabled !== true;
+      notice.hidden = this.clinical.enabled === true;
+      if (this.clinical.enabled) return;
+      this.prescriptionMode = 'no_rx';
+      this.verificationStatus = 'PLANO_NO_RX';
+      for (const input of document.querySelectorAll('input[name="vision_type"]')) {
+        const plano = input.value === 'screen_zeropower';
+        input.disabled = !plano;
+        input.checked = plano;
+        if (plano) input.dispatchEvent(new Event('change', { bubbles: true }));
       }
     }
 
@@ -189,6 +219,12 @@
       const submit = async () => {
         const file = input.files?.[0];
         if (!file) return;
+        if (!this.clinical.uploadsEnabled) {
+          status.textContent = 'Prescription uploads are currently unavailable.';
+          input.value = '';
+          if (list) list.textContent = '';
+          return;
+        }
         input.disabled = true;
         retry.disabled = true;
         status.textContent = 'Saving prescription and requesting review…';
@@ -651,9 +687,11 @@
     }
 
     _bindSubmitCta(frame) {
-      document.getElementById('lens-checkout').addEventListener('click', event => {
+      const checkout = document.getElementById('lens-checkout');
+      checkout.addEventListener('click', async event => {
         event.preventDefault();
-        if (!this.purchasable || !navigator.onLine) return;
+        if (!this.purchasable || this.savingCart || !navigator.onLine) return;
+        if (!this.clinical.enabled && this.selectedLensKey !== 'Blue Defense Plano') return;
 
         if (this.prescriptionMode === 'upload' && !this.uploadedPrescriptionId) {
           global.EyeKartStore?.showToast('Submit the prescription for review before adding these lenses.', 'warning');
@@ -699,7 +737,7 @@
         const numInputs = document.querySelectorAll('input[type="number"]');
         numInputs.forEach(i => i.classList.remove('border-alert-clinical', 'ring-2', 'ring-alert-clinical'));
 
-        this._saveInputsToStore();
+        if (this.clinical.enabled && this.selectedLensKey !== 'Blue Defense Plano') this._saveInputsToStore();
         const total = this.updateTotal();
 
         if (global.EyeKartStore) {
@@ -724,10 +762,14 @@
             qty: 1
           };
 
-          global.EyeKartStore.addCartItem(cartItem);
-
-          if (global.EyeKartRouter) {
-            global.EyeKartRouter.navigate('cart');
+          this.savingCart = true;
+          checkout.disabled = true;
+          try {
+            const saved = await global.EyeKartStore.addCartItem(cartItem);
+            if (saved) global.EyeKartRouter?.navigate('cart');
+          } finally {
+            this.savingCart = false;
+            checkout.disabled = !this.purchasable;
           }
         }
       });

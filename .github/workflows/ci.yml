@@ -48,6 +48,16 @@ jobs:
           TEST_DB_PORT: "5432"
           TEST_DB_PASSWORD: eyekart-ci-only
 
+      - name: Verify owner-scoped staff invitations
+        env:
+          POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+          TEST_DB_NAME: eyekart_test_invitation
+          TEST_DB_PORT: "5432"
+          TEST_DB_PASSWORD: eyekart-ci-only
+        run: |
+          docker exec "$POSTGRES_SERVICE_ID" createdb -U postgres "$TEST_DB_NAME"
+          node --test server/qa/staff-invitations.test.cjs
+
       - name: Audit server runtime dependencies
         run: npm audit --prefix server --omit=dev --audit-level=moderate
 

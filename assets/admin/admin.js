@@ -538,9 +538,24 @@ async function clinical(state) {
     ]), 'No matching prescriptions.', filters(state, null, statuses), pages(state, data.total))];
 }
 
+function staffInvitationEditor(roles) {
+  const role = select(roles.map(value => [value, titleCase(value)]), roles[0], 'Staff role');
+  role.name = 'role';
+  openEditor('Invite demo staff', el('div', { class: 'form-grid' },
+    el('p', { class: 'wide' }, 'Use a synthetic .test address. The invitation code appears in the private demo mailbox.'),
+    inputField('fullName', 'Full name', '', { required: '', minlength: '2', maxlength: '128', autocomplete: 'off' }),
+    inputField('email', 'Email', '', { required: '', maxlength: '255', type: 'email', autocomplete: 'off' }),
+    el('label', {}, 'Role', role)),
+  fields => api('/api/admin/staff/invitations', 'POST', Object.fromEntries(fields)), 'Create invitation');
+}
+
 async function staff(state) {
-  const data = await api('/api/admin/staff?' + listQuery(state));
-  return [heading('Staff', 'Manage staff access to EyeKart operations.'),
+  const [data, invitations] = await Promise.all([
+    api('/api/admin/staff?' + listQuery(state)), api('/api/admin/staff/invitations/status')
+  ]);
+  const invite = invitations.enabled && invitations.roles.length
+    ? button('Invite demo staff', () => staffInvitationEditor(invitations.roles), true) : null;
+  return [heading('Staff', 'Manage staff access to EyeKart operations.', invite),
     rowsTable(['Staff member', 'Role', 'Access', 'Actions'], data.data.map(row => [
       nameWithNote(row.full_name, row.email), titleCase(row.role), badge(row.is_active ? 'ACTIVE' : 'INACTIVE'),
       row.role === 'ADMIN' ? '—' : button(row.is_active ? 'Deactivate' : 'Reactivate', () =>

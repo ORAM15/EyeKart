@@ -46,3 +46,9 @@ Administrators can change a rate in **Products → Lens prices** or use `PATCH /
 `GET /api/auth/password-reset/status` returns `{enabled}`. The recovery forms appear only when the isolated demo has a private local mailbox configured. `POST /api/auth/password-reset/request` accepts `{email}` and returns the same HTTP 202 message for known and unknown accounts. Only synthetic `.test` accounts receive a code. `POST /api/auth/password-reset/confirm` accepts `{token, newPassword}`. A successful request changes the password, consumes the code and revokes all sessions. Enrolled staff keep their existing MFA requirement.
 
 Migration 012 stores the hash and expiry of the random one-time code. The private demo mailbox receives the raw code, which expires after 30 minutes. No reset code is returned over HTTP. Live recovery needs an approved delivery provider and remains disabled.
+
+## Clinical intake availability and staff invitations
+
+`GET /api/prescriptions/intake-status` returns `{enabled, uploadsEnabled}`. The lens configurator hides clinical input and offers non-prescription lenses when intake is unavailable. Demo storage can be local or disabled. Live intake defaults off. `LIVE_CLINICAL_INTAKE_ENABLED=true` requires configured private S3-compatible storage and owner-approved clinical and privacy controls. A disabled write returns HTTP 503 with `CLINICAL_INTAKE_DISABLED`; unavailable document storage returns `STORAGE_PROVIDER_DISABLED`.
+
+The owner can check `GET /api/admin/staff/invitations/status` for `{enabled, roles}` and create an invitation with `POST /api/admin/staff/invitations` and `{email, fullName, role}`. The demo permits `STAFF`, `STORE_STAFF`, `LAB_TECH`, and `OPTOMETRIST` for synthetic `.test` addresses. The private demo mailbox is the delivery channel. The invitee sets a password through the reset confirmation flow, and any enrolled MFA requirement remains in effect. Public and live invitations are disabled.
