@@ -20,6 +20,7 @@
   var ENVMAP_URL = '/assets/js/eyekart-envmap.js';
 
   var pending = null;
+  var corePending = null;
 
   function loadScript(src) {
     return new Promise(function (resolve) {
@@ -50,12 +51,28 @@
     });
   }
 
+  function loadCore() {
+    if (global.THREE) return Promise.resolve(global.THREE);
+    if (!corePending) corePending = loadScript(THREE_URL).then(function () { return global.THREE || null; });
+    return corePending;
+  }
+
   // Load THREE, then GLTFLoader, then the env-map helper. Resolves to
   // window.THREE, or null when anything required failed to load. The
   // promise is cached, so the shelf and the film share one load.
   function load() {
     if (pending) return pending;
-    pending = new Promise(function (resolve) {
+    var filmState = document.documentElement.dataset.ekFilm;
+    var opening = filmState === 'loading' || filmState === 'playing';
+    var ready = opening ? new Promise(function (resolve) {
+      global.addEventListener('eyekart:opening-finished', resolve, { once: true });
+    }) : Promise.resolve();
+    pending = ready.then(loadSceneScripts);
+    return pending;
+  }
+
+  function loadSceneScripts() {
+    return new Promise(function (resolve) {
       function finish() {
         var T = global.THREE;
         resolve(T && T.GLTFLoader ? T : null);
@@ -71,15 +88,14 @@
         loadEnv();
         return;
       }
-      loadScript(THREE_URL).then(function (ok) {
-        if (!ok || !global.THREE) {
+      loadCore().then(function (THREE) {
+        if (!THREE) {
           finish();
           return;
         }
         loadScript(LOADER_URL).then(loadEnv);
       });
     });
-    return pending;
   }
 
   // Load one GLB. Resolves to the loaded scene, or null on any failure
@@ -330,6 +346,7 @@
 
   global.EyeKartThree = {
     load: load,
+    loadCore: loadCore,
     loadGlb: loadGlb,
     applyEnvironment: applyEnvironment,
     frameObject: frameObject,

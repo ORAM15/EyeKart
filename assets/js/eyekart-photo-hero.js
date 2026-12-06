@@ -28,15 +28,17 @@
     var dots = document.getElementById('hero-finish-dots');
     if (!dots) return;
     var btns = dots.querySelectorAll('.swatch-btn');
+    var productLinks = document.querySelectorAll('[data-hero-product]');
     // Rebuild dots from catalog variants when available, so names, colours
     // and prices can never drift from catalog-data.js again.
     if (prod && Array.isArray(prod.variants) && prod.variants.length) {
       dots.innerHTML = '';
+      var selectedIndex = Math.max(0, prod.variants.findIndex(function (v) { return v.name === nameEl?.textContent.trim(); }));
       prod.variants.forEach(function (v, i) {
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'swatch-btn w-7 h-7 rounded-full transition-transform hover:scale-110' +
-          (i === 1 ? ' ring-2 ring-primary ring-offset-2' : ' ring-1 ring-outline-variant');
+          (i === selectedIndex ? ' ring-2 ring-primary ring-offset-2' : ' ring-1 ring-outline-variant');
         b.style.background = v.colorHex || '#202224';
         b.title = v.name;
         b.setAttribute('data-finish', v.name);
@@ -44,18 +46,25 @@
         dots.appendChild(b);
       });
       btns = dots.querySelectorAll('.swatch-btn');
+      var initial = prod.variants[selectedIndex];
+      if (nameEl) nameEl.textContent = initial.name;
+      if (priceEl) priceEl.textContent = fmt(initial.price ?? prod.price);
+      productLinks.forEach(function (link) { link.dataset.variant = initial.name; });
     }
     function select(btn) {
       btns.forEach(function (x) {
         x.classList.remove('ring-2', 'ring-primary', 'ring-offset-2');
         x.classList.add('ring-1', 'ring-outline-variant');
+        x.setAttribute('aria-pressed', 'false');
       });
       btn.classList.add('ring-2', 'ring-primary', 'ring-offset-2');
       btn.classList.remove('ring-1', 'ring-outline-variant');
+      btn.setAttribute('aria-pressed', 'true');
       var finish = btn.getAttribute('data-finish');
       var price = btn.getAttribute('data-price');
       if (nameEl && finish) nameEl.textContent = finish;
       if (priceEl && price) priceEl.textContent = price;
+      if (finish) productLinks.forEach(function (link) { link.dataset.variant = finish; });
       // Instant feedback: the featured card crossfades on every swap so
       // the selection feels alive (the photo itself is not faked — there
       // is one portrait, and the finish is a selection, not a recolour).
@@ -71,6 +80,7 @@
       }
     }
     btns.forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.classList.contains('ring-2')));
       btn.addEventListener('click', function () { select(btn); });
     });
   }

@@ -1130,3 +1130,8 @@ header.ek-nav-scrollable.ek-nav-hidden {
   margin: 12px 4px;
   background: rgba(143, 163, 255, 0.22);
 }
+
+header a[aria-expanded="false"] + .ek-mega-panel { display: none !important; }
+header a[aria-expanded="true"] + .ek-mega-panel { display: block !important; }
+html.ek-mobile-nav-scroll-lock,
+html.ek-mobile-nav-scroll-lock body { overflow: hidden; }
