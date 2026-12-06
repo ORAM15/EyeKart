@@ -155,8 +155,13 @@
       ];
 
       // Inject Wishlist Tab button if not present in tab bar
-      const tabContainer = document.querySelector('.overflow-x-auto .flex');
-      if (tabContainer && !document.getElementById('tab-btn-wishlist')) {
+      // DBG-1 F05b: the account tab bar is the overflow-x-auto row inside
+      // <main>. The old '.overflow-x-auto .flex' selector resolved to the
+      // header nav row (first in DOM, hidden below md), so the wishlist +
+      // legal tabs were invisible on phones. All account tabs inject
+      // into the account tab bar now.
+      const acctTabBar = document.querySelector('main .overflow-x-auto');
+      if (acctTabBar && !document.getElementById('tab-btn-wishlist')) {
         const wishlistCount = global.EyeKartStore ? global.EyeKartStore.getWishlistCount() : 0;
         const wishlistTabBtn = document.createElement('button');
         wishlistTabBtn.id = 'tab-btn-wishlist';
@@ -167,7 +172,7 @@
           <span>Saved Frames (Wishlist)</span>
           <span class="px-1.5 py-0.5 rounded-full bg-surface-cream text-primary text-[11px] font-bold" id="account-wishlist-badge">${wishlistCount}</span>
         `;
-        tabContainer.appendChild(wishlistTabBtn);
+        acctTabBar.appendChild(wishlistTabBtn);
       }
 
       // Inject Privacy / Terms / Warranty tab buttons (footer legal links land
@@ -178,26 +183,21 @@
         { label: 'Warranty Protocol', key: 'warranty', icon: 'verified_user' }
       ];
       legalTabs.forEach(legal => {
-        if (tabContainer && !document.getElementById('tab-btn-' + legal.key)) {
+        if (acctTabBar && !document.getElementById('tab-btn-' + legal.key)) {
           const legalTabBtn = document.createElement('button');
           legalTabBtn.id = 'tab-btn-' + legal.key;
           legalTabBtn.type = 'button';
           legalTabBtn.className = 'px-5 py-3 rounded-lg bg-optical-white text-on-surface-variant hover:text-primary hover:bg-surface-cream font-label-md text-label-md flex items-center gap-2 shrink-0 transition-all shadow-sm';
           legalTabBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] text-secondary">' + legal.icon + '</span><span>' + legal.label + '</span>';
-          tabContainer.appendChild(legalTabBtn);
+          acctTabBar.appendChild(legalTabBtn);
         }
       });
 
       // F05: inject Addresses / Appointments / FAQ / Help & Contact tab
-      // buttons. These go in the ACCOUNT tab bar itself (the
-      // overflow-x-auto row inside <main>), NOT the shared
-      // '.overflow-x-auto .flex' container the wishlist/legal tabs use —
-      // that selector resolves to the header nav row, which is hidden
-      // below md, so F05 tabs would be unreachable on phones. The
-      // Appointments button carries the count badge that
+      // buttons into the same account tab bar (acctTabBar, defined
+      // above). The Appointments button carries the count badge that
       // _renderDynamicContent() already updates via
       // #account-appointments-count.
-      const acctTabBar = document.querySelector('main .overflow-x-auto') || tabContainer;
       const supportTabs = [
         { label: 'Delivery Addresses', key: 'addresses', icon: 'home' },
         { label: 'Appointments', key: 'appointments', icon: 'calendar_month', badge: 'account-appointments-count' },
@@ -219,11 +219,6 @@
           acctTabBar.appendChild(btn);
         }
       });
-
-      // F05 note (pre-existing, not changed here): the wishlist + legal
-      // tabs above inject into '.overflow-x-auto .flex', which resolves to
-      // the header nav row — hidden below md. They stay where they are;
-      // only the new F05 tabs use the account tab bar (see TASKS.md F05b).
 
       const allButtons = Array.from(document.querySelectorAll(dom.tabButtons || 'button'));
       const tabButtons = allButtons.filter(btn =>
