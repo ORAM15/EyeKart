@@ -22,9 +22,12 @@
  * - Non-EK-902 SKUs (?sku= from a related card): the static page is the
  *   EK-902 Stitch page, so the dynamic fields (title, price, photo,
  *   dimensions, colorways, sticky bar, breadcrumb, lens/VTO links) are
- *   re-pointed at the requested frame. EK-902 itself is left exactly as
- *   the frozen Stitch page renders it (known KSh 18,500 vs 14,800 price
- *   conflict preserved — owner decision, do not "fix" here).
+ *   re-pointed at the requested frame. EK-902's own static labels are
+ *   the catalog price (KSh 18,500) — QA B2 resolved the old 18,500 vs
+ *   14,800 conflict in favour of catalog-data.js (single source of
+ *   truth); syncPriceTruth() below re-asserts it at runtime for every
+ *   SKU, and the compare-at / save badge only exist for frames that
+ *   actually have a compareAtPrice (EK-902 has none).
  */
 (function (global) {
   'use strict';
@@ -146,11 +149,12 @@
   // Re-price every price-bearing surface on the product page to the
   // active variant's price. A surface is re-priced ONLY if it already
   // shows this frame's base price or was synced by an earlier call
-  // (data-ek-price-synced): the frozen EK-902 labels — lens CTA
-  // KSh 14,800, buy button KSh 11,500, M-PESA KSh 14,800 — are the
-  // known price conflict Oram chose to leave, and must never be
-  // overwritten here. The sticky bar (KSh 18,500) is the one EK-902
-  // surface that already shows the catalog price, so it syncs.
+  // (data-ek-price-synced). Since QA B2 every label shows the catalog
+  // price (syncPriceTruth below), the guard lets a variant pick move
+  // all of them together — the old frozen 14,800 / 11,500 labels are
+  // gone, so there is no conflict left to preserve. The sticky bar
+  // (KSh 18,500) is the one surface that already showed the catalog
+  // price before B2, so it syncs exactly as it did then.
   function syncVariantPrices(frame, variantName) {
     if (!frame) return;
     var name = variantName || activeVariant(frame);
@@ -171,6 +175,57 @@
     setPrice(document.querySelector('button[onclick="buyFrameOnly()"] .font-bold'), label);
     setPrice(document.querySelector('button[data-ek-action="pay-pending"] span:last-child'),
       'Express M-PESA Checkout (' + label + ')');
+  }
+
+  // ---- Price truth (QA B2) --------------------------------------------
+  // Single source of truth: catalog-data.js. Every price surface on
+  // the product page is (re-)asserted from the active frame on load:
+  // hero price, lens CTA, buy button, M-PESA button, sticky bar.
+  // The compare-at span + save badge are created ONLY when the frame
+  // has a compareAtPrice — EK-902 has none, so the page shows no
+  // struck-through price and no "Save KSh …" badge for it (the old
+  // static 17,500 / 2,700 were the other half of the B2 conflict).
+  // Any leftovers from an older render are removed, so a SKU switch
+  // can never leak another frame's compare-at onto this page.
+  // Variant picks re-price via syncVariantPrices, whose guard only
+  // touches surfaces showing the base price or already synced here.
+  function syncPriceTruth(frame) {
+    if (!frame) return;
+    var priceLabel = fmt(frame.price);
+    var hero = document.querySelector('main .font-display-lg');
+    if (hero) hero.textContent = priceLabel;
+    var compareEl = document.getElementById('ek-compare-at');
+    var saveEl = document.getElementById('ek-save-badge');
+    if (frame.compareAtPrice) {
+      if (!compareEl && hero && hero.parentElement) {
+        compareEl = document.createElement('span');
+        compareEl.id = 'ek-compare-at';
+        compareEl.className = 'font-body-sm text-body-sm text-outline line-through';
+        hero.parentElement.appendChild(compareEl);
+      }
+      if (compareEl) compareEl.textContent = fmt(frame.compareAtPrice);
+      if (!saveEl && hero && hero.closest) {
+        var block = hero.closest('.bg-surface-container-low');
+        if (block) {
+          saveEl = document.createElement('span');
+          saveEl.id = 'ek-save-badge';
+          saveEl.className = 'px-2.5 py-1 bg-mpesa-green/15 text-mpesa-green font-label-sm text-label-sm font-bold rounded';
+          block.appendChild(saveEl);
+        }
+      }
+      if (saveEl) saveEl.textContent = 'Save ' + fmt(frame.compareAtPrice - frame.price);
+    } else {
+      if (compareEl && compareEl.parentElement) compareEl.parentElement.removeChild(compareEl);
+      if (saveEl && saveEl.parentElement) saveEl.parentElement.removeChild(saveEl);
+    }
+    var lensCta = document.querySelector('main a[data-path="lens-customizer"] .font-label-md');
+    if (lensCta) lensCta.textContent = priceLabel + ' →';
+    var buyBtn = document.querySelector('button[onclick="buyFrameOnly()"] .font-bold');
+    if (buyBtn) buyBtn.textContent = priceLabel;
+    var mpesaBtn = document.querySelector('button[data-ek-action="pay-pending"] span:last-child');
+    if (mpesaBtn) mpesaBtn.textContent = 'Express M-PESA Checkout (' + priceLabel + ')';
+    var sp = document.getElementById('ek-sticky-price');
+    if (sp) sp.textContent = priceLabel;
   }
 
   // ---- Fit guide ------------------------------------------------------
@@ -267,8 +322,9 @@
     var variant = activeVariant(frame);
     // Price-bearing CTAs (three-studio only rewrites the main price span).
     // First point them at this frame's base price — the static page is
-    // the EK-902 page, so they still show EK-902's frozen labels — then
+    // the EK-902 page, so they still show EK-902's catalog price — then
     // sync them to the active variant's price (GAL-1, QA7a).
+    // syncPriceTruth() (called after this) writes the same values.
     var lensCta = document.querySelector('main a[data-path="lens-customizer"] .font-label-md');
     if (lensCta) lensCta.textContent = fmt(frame.price) + ' →';
     var buyBtn = document.querySelector('button[onclick="buyFrameOnly()"] .font-bold');
@@ -323,9 +379,9 @@
     bindHandoffs(frame);
     renderRelated(frame);
     applySku(frame);
-    // GAL-1 (QA7a): sync the price surfaces to the active variant on
-    // load too — for EK-902 this only touches the sticky bar (the
-    // frozen 14,800 / 11,500 labels are never overwritten).
+    // QA B2: assert every price surface from the catalog on load, then
+    // let the variant sync re-price them if the active variant differs.
+    syncPriceTruth(frame);
     syncVariantPrices(frame);
   }
 
@@ -336,6 +392,7 @@
     activeVariant: activeVariant,
     variantPrice: variantPrice,
     syncVariantPrices: syncVariantPrices,
+    syncPriceTruth: syncPriceTruth,
     setZoom: setZoom,
     isZoomed: isZoomed,
     LENS_LABELS: LENS_LABELS
