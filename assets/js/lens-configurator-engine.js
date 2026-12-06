@@ -90,8 +90,13 @@
     _bindFrameSummary(frame) {
       if (!frame) return;
       // Silhouette Confirmation card title
-      const cardTitles = Array.from(document.querySelectorAll('span, h2, h3, h4')).filter(s => 
-        s.textContent && (s.textContent.includes('Mara Round') || s.textContent.includes('EK-') || s.textContent.includes('The '))
+      // J02: scope the rewrite away from the footer — the old document-wide
+      // match also rewrote the footer "The Nairobi Optical Gazette" heading
+      // (font-title-md + 'The ') to the frame name. The card title + badge
+      // rewrites below are the intended targets and are unaffected.
+      const cardTitles = Array.from(document.querySelectorAll('span, h2, h3, h4')).filter(s =>
+        s.textContent && (s.textContent.includes('Mara Round') || s.textContent.includes('EK-') || s.textContent.includes('The ')) &&
+        !s.closest('footer')
       );
       cardTitles.forEach(el => {
         if (el.classList.contains('font-title-md') || (el.classList.contains('uppercase') && el.classList.contains('font-bold'))) {
