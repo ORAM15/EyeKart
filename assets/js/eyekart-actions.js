@@ -110,6 +110,22 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  /* AUD-1-P2-02 — read the M-PESA number the customer actually entered
+   * (desktop #mpesa-number, mobile #mpesaPhone). A 0-prefixed Kenyan
+   * number is normalised to the +254 form the store already uses, so an
+   * untouched demo value saves exactly as before; anything else is kept
+   * verbatim. Returns '' when the page has no M-PESA field. */
+  function readCheckoutPhone(d) {
+    var el = (d || doc).querySelector('#mpesa-number') || (d || doc).querySelector('#mpesaPhone');
+    var phone = el ? el.value.trim() : '';
+    if (!phone) return '';
+    var digits = phone.replace(/[\s-]/g, '');
+    if (/^0\d{9}$/.test(digits)) {
+      return '+254 ' + digits.slice(1, 4) + ' ' + digits.slice(4, 7) + ' ' + digits.slice(7);
+    }
+    return phone;
+  }
+
   /* Resolve a catalog SKU for a button: explicit attribute, enclosing
    * card, "EK-123 Name" tile heading, or catalog name lookup. Returns
    * null rather than guessing when nothing matches. */
@@ -1304,8 +1320,19 @@
           toast("You're offline — checkout needs a connection. No order was created.", 'wifi_off');
           break;
         }
+        // AUD-1-P2-02 — the number the customer entered (readCheckoutPhone
+        // above) is the number the saved order must carry. placeOrder()
+        // accepts orderData.userPhone for exactly this; passing {} always
+        // fell back to the hardcoded demo number even after the customer
+        // typed their own line. The no-number path below is the original
+        // call, unchanged.
+        var enteredPhone = readCheckoutPhone(doc);
         var order = null;
-        if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
+        if (enteredPhone) {
+          if (store && store.placeOrder) { try { order = store.placeOrder({ userPhone: enteredPhone }); } catch (e) { order = null; } }
+        } else {
+          if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
+        }
         var oid = (order && (order.orderId || order.id)) || ('EK-PENDING-' + Date.now());
         var div = doc.createElement('div');
         div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
