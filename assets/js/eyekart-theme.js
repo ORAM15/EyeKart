@@ -12,11 +12,13 @@
  * the toggle button, so the two can never disagree.
  *
  * Saltmere ambience (dark mode only): a fixed starfield canvas with
- * ~60 tiny slowly-drifting glowing dots behind the content, and a
- * scroll fade-in that reveals each <section> as it arrives. Both
- * respect prefers-reduced-motion (off entirely) and never run in
- * light mode. The reveal classes live in eyekart-dark.css and are
- * added here, so without this file (or without JS) nothing is hidden.
+ * ~60 tiny slowly-drifting glowing dots behind the content. Plus a
+ * scroll fade-in (MOT-1) that reveals sections, product cards and
+ * opt-in elements as they arrive, in both themes. Both respect
+ * prefers-reduced-motion (off entirely); the starfield never runs in
+ * light mode. The reveal classes live in eyekart-design-system.css
+ * and are added here, so without this file (or without JS) nothing
+ * is hidden.
  */
 (function (global) {
   'use strict';
@@ -124,16 +126,114 @@
     starDots = [];
   }
 
-  // ---- Saltmere scroll fade-in (dark mode only) ----
+  // ---- MOT-1 scroll reveals (directive §10) ----
+  // One shared system, built on the existing section fade-in: sections,
+  // product cards ([data-sku]) and opt-in [data-ek-reveal] elements fade
+  // and rise a few pixels as they enter the viewport, once, then stop.
+  // The hidden state exists only while JS has added .ek-reveal: without
+  // JS nothing is hidden; with reduced motion setupReveal() returns
+  // before adding anything; without IntersectionObserver everything is
+  // revealed at once. The classes change opacity/transform only, never
+  // display, visibility or pointer-events, so hidden elements cannot
+  // block interaction and reveals cannot shift layout.
   var revealObserver = null;
+  var revealFailsafeTimer = null;
+  var revealWatcher = null;
+  var revealScrollBound = false;
+
+  // Stagger for cards: position among sibling cards in the same grid,
+  // 60ms apart, capped at 240ms (content is never delayed longer).
+  function cardDelay(el) {
+    var parent = el.parentNode;
+    if (!parent) return 0;
+    var idx = 0;
+    for (var n = parent.firstElementChild; n; n = n.nextElementSibling) {
+      if (n === el) break;
+      if (n.hasAttribute && n.hasAttribute('data-sku')) idx++;
+    }
+    return Math.min(idx * 60, 240);
+  }
+
+  // Adds .ek-reveal (+ kind classes + stagger) to every unmarked target
+  // and returns the elements. Opt-in hooks first, so an explicit
+  // data-ek-reveal variant wins over the section/card defaults.
+  // Elements inside header/nav never reveal (the navbar owns its own
+  // scroll behaviour, NAV-1), and neither do [data-ek-no-reveal]
+  // subtrees. Nested [data-sku] (a card's children) are skipped — only
+  // the outermost card reveals.
+  function markTargets() {
+    var doc = global.document;
+    var marked = [];
+    function collect(list, kind) {
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!el || el.nodeType !== 1) continue;
+        if (el.classList.contains('ek-reveal') || el.classList.contains('ek-reveal-visible')) continue;
+        if (el.closest) {
+          if (el.closest('header, nav')) continue;
+          if (el.closest('[data-ek-no-reveal]')) continue;
+          if (kind === 'card' && el.parentElement && el.parentElement.closest('[data-sku]')) continue;
+        }
+        el.classList.add('ek-reveal');
+        if (kind === 'card') {
+          el.classList.add('ek-reveal-card');
+          el.style.setProperty('--ek-reveal-delay', cardDelay(el) + 'ms');
+        } else if (kind === 'optin') {
+          var v = el.getAttribute('data-ek-reveal');
+          if (v === 'fade') el.classList.add('ek-reveal-fade');
+          else if (v === 'img') el.classList.add('ek-reveal-img');
+        }
+        marked.push(el);
+      }
+    }
+    collect(doc.querySelectorAll('[data-ek-reveal]'), 'optin');
+    collect(doc.querySelectorAll('section'), 'section');
+    collect(doc.querySelectorAll('[data-sku]'), 'card');
+    return marked;
+  }
+
+  // Failsafe sweep: reveal every still-hidden element whose top edge has
+  // reached or passed the viewport bottom. This is the backstop for two
+  // cases the observer alone misses: a stalled observer, and a fast
+  // scroll (keyboard jump, scrollbar drag, anchor) that leaps clean over
+  // a short section so it never intersects the viewport at all — the
+  // baseline left such sections at opacity 0 forever. Below-fold content
+  // stays hidden until the shopper scrolls to it; the sweep never
+  // reveals the whole page at once.
+  function revealFailsafe() {
+    revealFailsafeTimer = null;
+    var doc = global.document;
+    var hidden = doc.querySelectorAll('.ek-reveal:not(.ek-reveal-visible)');
+    var vh = global.innerHeight || 0;
+    for (var i = 0; i < hidden.length; i++) {
+      var r = hidden[i].getBoundingClientRect();
+      if (r.top < vh) hidden[i].classList.add('ek-reveal-visible');
+    }
+  }
+
+  function armRevealFailsafe() {
+    if (revealFailsafeTimer !== null) return;
+    revealFailsafeTimer = global.setTimeout(revealFailsafe, 2500);
+    if (!revealScrollBound) {
+      revealScrollBound = true;
+      var queued = false;
+      var onScroll = function () {
+        if (queued) return;
+        queued = true;
+        var run = function () { queued = false; revealFailsafe(); };
+        if (global.requestAnimationFrame) global.requestAnimationFrame(run);
+        else global.setTimeout(run, 100);
+      };
+      try { global.addEventListener('scroll', onScroll, { passive: true }); }
+      catch (e) { try { global.addEventListener('scroll', onScroll); } catch (e2) {} }
+    }
+  }
 
   function setupReveal() {
     if (REDUCED) return;
-    var doc = global.document;
-    var sections = doc.querySelectorAll('section');
-    if (!sections.length) return;
     if (!global.IntersectionObserver) {
-      for (var i = 0; i < sections.length; i++) sections[i].classList.add('ek-reveal-visible');
+      var els = markTargets();
+      for (var i = 0; i < els.length; i++) els[i].classList.add('ek-reveal-visible');
       return;
     }
     if (!revealObserver) {
@@ -146,13 +246,9 @@
         }
       }, { threshold: 0.08 });
     }
-    for (var k = 0; k < sections.length; k++) {
-      // Skip sections already revealed (or already being revealed) so a
-      // re-run never makes a visible section fade in a second time.
-      if (sections[k].classList.contains('ek-reveal') || sections[k].classList.contains('ek-reveal-visible')) continue;
-      sections[k].classList.add('ek-reveal');
-      revealObserver.observe(sections[k]);
-    }
+    var targets = markTargets();
+    for (var k = 0; k < targets.length; k++) revealObserver.observe(targets[k]);
+    armRevealFailsafe();
   }
 
   function teardownReveal() {
@@ -165,14 +261,31 @@
     for (var i = 0; i < hidden.length; i++) hidden[i].classList.remove('ek-reveal', 'ek-reveal-visible');
   }
 
+  // Rescan for JS-rendered content (catalog cards, injected sections):
+  // debounced through rAF so a render burst costs one scan.
+  function watchReveals() {
+    if (revealWatcher || !global.MutationObserver || !global.document.body) return;
+    var queued = false;
+    revealWatcher = new global.MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      var run = function () { queued = false; setupReveal(); };
+      if (global.requestAnimationFrame) global.requestAnimationFrame(run);
+      else global.setTimeout(run, 150);
+    });
+    revealWatcher.observe(global.document.body, { childList: true, subtree: true });
+  }
+
   function syncAmbient(mode) {
     if (mode === 'dark' && !REDUCED) {
       startStarfield();
-      setupReveal();
     } else {
       stopStarfield();
-      teardownReveal();
     }
+    // Reveals run in both themes now (MOT-1); only the starfield stays
+    // dark-only, so a light-mode visit still gets the section entrances.
+    if (!REDUCED) setupReveal();
+    else teardownReveal();
   }
 
   function apply(mode) {
@@ -258,8 +371,13 @@
     global.EyeKartPWA = { purgeCaches: pwaPurgeCaches };
   }
 
+  // Manual rescan hook for renderers (catalog, shelves) that inject
+  // content after load; the MutationObserver rescan covers them too.
+  global.EyeKartReveal = { refresh: setupReveal };
+
   function mount() {
     initPwa();
+    watchReveals();
     var doc = global.document;
     if (doc.getElementById('ek-theme-toggle')) { apply(resolve()); return; }
     var btn = doc.createElement('button');

@@ -205,19 +205,86 @@
   z-index: 1;
   pointer-events: none;
 }
-.dark .ek-reveal {
+/* ---- MOT-1: scroll reveals + premium micro-interactions (directive §10) ----
+ * Builds on the existing reveal system (was: dark-mode sections only).
+ * The hidden state exists ONLY when JS adds .ek-reveal — without JS, with
+ * reduced-motion, or without IntersectionObserver, content stays visible
+ * (see the reduced-motion block below and the JS fallbacks). All motion
+ * here is opacity / transform / translate only: nothing moves layout, so
+ * a reveal cannot cause layout shift. No card leaning, no page shaking,
+ * no unstable pointer-following effects — Oram disabled those 2026-11-30
+ * (eyekart-motion-3d.js) and MOT-1 does not bring them back. */
+.ek-reveal {
   opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 0.7s ease, transform 0.7s ease;
+  transform: translateY(14px);
+  transition: opacity var(--ek-motion-slow) ease, transform var(--ek-motion-slow) var(--ek-ease-out);
+  transition-delay: var(--ek-reveal-delay, 0ms);
 }
-.dark .ek-reveal.ek-reveal-visible {
+.ek-reveal.ek-reveal-visible {
   opacity: 1;
   transform: none;
 }
+/* Product cards: shorter travel, quicker settle; stagger comes from
+ * --ek-reveal-delay, set by JS per grid row (max 240ms). */
+.ek-reveal-card {
+  transform: translateY(12px);
+  transition: opacity 0.55s ease, transform 0.55s var(--ek-ease-out);
+  transition-delay: var(--ek-reveal-delay, 0ms);
+}
+.ek-reveal-card.ek-reveal-visible {
+  opacity: 1;
+  transform: none;
+}
+/* Image reveal: the picture inside a revealing card settles from a whisper
+ * of zoom. Transform-only; cards are overflow-hidden, so the zoom is
+ * clipped and cannot spill over neighbouring content. */
+.ek-reveal-card img {
+  transform: scale(1.03);
+  transition: transform 0.8s var(--ek-ease-out);
+}
+.ek-reveal-card.ek-reveal-visible img {
+  transform: scale(1);
+}
+/* Opt-in variants for [data-ek-reveal="..."] hooks (see eyekart-theme.js):
+ * fade = opacity only (text-heavy blocks); img = gentle scale on the
+ * element itself. */
+.ek-reveal-fade {
+  transform: none;
+}
+.ek-reveal-img {
+  transform: scale(1.04);
+}
+.ek-reveal-img.ek-reveal-visible {
+  transform: scale(1);
+}
+/* Theme cross-fade: the one global state change (dark/light toggle) eases
+ * instead of snapping. Body only — no other element animates its colours. */
+body {
+  transition: background-color var(--ek-motion-medium) ease, color var(--ek-motion-medium) ease;
+}
+/* Hover micro-interactions — fine pointers only, never under reduced
+ * motion. The lift uses the standalone `translate` property on purpose:
+ * it composes with the reveal's `transform` instead of fighting it, so
+ * the hover stays snappy while the reveal keeps its own timing. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .ek-reveal-card.ek-reveal-visible:hover {
+    translate: 0 -2px;
+    box-shadow: var(--ek-shadow-card-lift);
+    transition: translate var(--ek-motion-fast) var(--ek-ease-out), box-shadow var(--ek-motion-fast) ease;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .dark .ek-reveal {
+  .ek-reveal,
+  .ek-reveal-card,
+  .ek-reveal-card img,
+  .ek-reveal-img {
     opacity: 1;
     transform: none;
+    translate: 0 0;
+    transition: none;
+    transition-delay: 0ms;
+  }
+  body {
     transition: none;
   }
 }
