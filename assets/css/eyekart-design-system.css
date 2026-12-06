@@ -526,6 +526,19 @@ html:not(.dark) .ek-mode-indicator {
 main > .ek-site-note {
   padding-top: 6rem;
 }
+
+/* ---- DBG-1 NAV-STRIP: booking hero chip contrast ---- */
+/* The ZEISS chip on the booking page (bg-secondary/15 + text-secondary)
+   measures 4.48:1 in light mode — just under the 4.5 minimum (the
+   4.15:1 figure carried forward from the earlier audit could not be
+   reproduced; the strip's reproducible failures were this chip and the
+   graphite-strip separator above). Darkening the text to #005A6E lifts
+   it to 5.44:1 on the same chip background. Light mode only: in dark
+   mode the chip sits on a dark background and the default secondary
+   token already passes there. */
+html:not(.dark) span.bg-secondary\/15.text-secondary {
+  color: #005A6E;
+}
 /* The backend checkout panel is the last section on both checkout pages;
    the fixed mode-indicator pill sits over the viewport's bottom ~52px,
    so without bottom clearance it covers the panel's final demo-note
