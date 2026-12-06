@@ -377,6 +377,25 @@ body {
 .dark [data-ek-3d] {
   background: radial-gradient(ellipse at 50% 55%, rgba(143, 163, 255, 0.16), rgba(11, 18, 32, 0) 70%);
 }
+/* HERO-1: the hero stage is much larger than the old 200×150 overlay,
+ * and in dark theme the dark EK-902 frame sits on a dark navy panel.
+ * The old overlay borrowed lightness from the portrait behind it, so
+ * its dark-on-light contrast is gone. The 0.16 periwinkle glow was
+ * tried first (local ink 2.8% -> 3.1%, still below the 5% floor):
+ * the frame's large glassy lenses are semi-transparent, so against
+ * any dark background they vanish into it and only the thin rims
+ * count. The lenses only read when the backdrop behind them is
+ * light — the dark tint is ~125 away from a light backdrop, and at
+ * 0.32 lens opacity that clears the threshold. So the hero stage in
+ * dark theme gets a soft warm-white spotlight core fading to navy
+ * (a lightbox, not a hard panel): dark frame and lenses read clearly
+ * against it, and the falloff keeps the dark-theme composition.
+ * Shelf/tiles keep the 0.16 periwinkle glow (their dark values pass
+ * comfortably). The 0.16 rule above is untouched; this more specific
+ * rule layers over it for the hero stage only. */
+.dark [data-ek-3d-hero] {
+  background-image: radial-gradient(ellipse at 50% 55%, rgba(253, 251, 246, 0.92), rgba(253, 251, 246, 0) 72%);
+}
 /* Light theme: mid-tone radial stage disc behind every 3D frame (RC1).
  * The disc is deliberately MID-tone warm grey (#A89B7E, luminance 0.333),
  * not a flat warm wash: a pale warm tile makes champagne/platinum/
@@ -389,6 +408,20 @@ html:not(.dark) .ek-tile-stage,
 html:not(.dark) [data-ek-shelf-stage],
 html:not(.dark) [data-ek-3d] {
   background: radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
+}
+/* HERO-1: deeper warm spotlight core behind shelf + tile frames (the
+ * hero stage keeps the plain disc — its local ink already passes).
+ * Pale gold/brown/acetate rims render close to the mid-tone disc
+ * (their metal reflects the warm env), so most of their pixels sit
+ * just below the visibility threshold while dark frames pass easily.
+ * A darker core (effective centre ~(130, 117, 94) instead of
+ * ~(181, 169, 144)) opens the gap for bright rims without touching
+ * the disc rule above — this rule only layers a second gradient over
+ * it, so the disc-presence guards still see the 168, 155, 126 disc.
+ * Dark rims stay far above threshold against the deeper core. */
+html:not(.dark) .ek-tile-stage,
+html:not(.dark) [data-ek-shelf-stage] {
+  background-image: radial-gradient(ellipse at 50% 55%, rgba(96, 82, 60, 0.55), rgba(96, 82, 60, 0) 65%), radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
 }
 /* The section intro under the tile headings uses inline color:#555. */
 .dark .ek-warm p {

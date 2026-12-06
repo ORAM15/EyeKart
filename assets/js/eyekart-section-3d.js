@@ -22,6 +22,14 @@
  * A stage marked data-ek-3d-hero re-tints its frame when a hero finish
  * dot (#hero-finish-dots .swatch-btn) is picked.
  *
+ * HERO-1: a stage may carry data-ek-3d-fit="0.9" for tighter framing
+ * than the default 1.06 (the bounding-sphere fit is rotation-invariant,
+ * so a 0.9 margin still fits at every yaw — it only makes the frame
+ * project larger). The hero stage uses it; tiles keep 1.0, other
+ * stages keep 1.06. showFallback also hides the stage's hint label
+ * ([data-ek-3d-hint], "Drag to rotate" / "Hover to turn") — before,
+ * the hint stayed visible over the grey fallback text.
+ *
  * Reduced motion: composed pose only, no auto-rotation; the step
  * buttons (where present) turn the frame instantly. If WebGL or a
  * stage's GLB fails, that stage shows its static fallback and the
@@ -119,15 +127,22 @@
       if (!canvas2d) continue;
       var tintAttr = el.getAttribute('data-tint') || '';
       var tint = tintAttr ? parseHexColour(tintAttr) : null;
+      // HERO-1: optional per-stage framing margin (data-ek-3d-fit).
+      // Clamped to a sane band; out-of-range or unparseable falls back
+      // to the default (tile 1.0 / stage 1.06, see buildStageScene).
+      var fitAttr = parseFloat(el.getAttribute('data-ek-3d-fit') || '');
+      var fit = (fitAttr >= 0.9 && fitAttr <= 1.12) ? fitAttr : null;
       stages.push({
         el: el,
         url: shared.resolveAssetUrl(url),
         tint: tint,
+        fit: fit,
         mode: el.getAttribute('data-ek-3d-mode') === 'drag' ? 'drag' : 'turntable',
         hero: el.hasAttribute('data-ek-3d-hero'),
         canvas2d: canvas2d,
         ctx2d: null,
         fallback: el.querySelector('[data-ek-3d-fallback]'),
+        hint: el.querySelector('[data-ek-3d-hint]'),
         turnBtns: el.querySelectorAll('[data-ek-3d-turn]'),
         scene: null,
         camera: null,
@@ -432,8 +447,15 @@
       // is a tile (height <= 130 px); hero / shelf / Try @ Home keep
       // 1.06 (FRM-1: tightened from 1.12 — the sphere still fits with
       // 6% headroom at every yaw, and the frame projects ~6% larger)
-      // so their temples never clip at extreme yaw.
-      var fitMargin = (stage.h && stage.h <= 130) ? 1.0 : 1.06;
+      // so their temples never clip at extreme yaw. HERO-1: a stage
+      // may override with data-ek-3d-fit (the hero stage uses 0.9 —
+      // the sphere fit is rotation-invariant, so it still fits at
+      // every yaw and the frame projects ~19% larger again; the
+      // glasses' widest projected extent is ~0.95× the sphere and
+      // their tallest ~0.5×, so 0.9 keeps headroom at every yaw and
+      // pitch the drag allows — verified visually, see HERO-1.md).
+      var fitMargin = stage.fit !== null && stage.fit !== undefined ? stage.fit :
+        ((stage.h && stage.h <= 130) ? 1.0 : 1.06);
       var framed = shared.frameObject(model, camera, FOV, fitMargin);
       if (!framed) {
         showFallback(stage);
@@ -589,6 +611,10 @@
       for (var b = 0; b < stage.turnBtns.length; b++) {
         stage.turnBtns[b].style.display = 'none';
       }
+      // HERO-1: the hint ("Drag to rotate" / "Hover to turn") must not
+      // linger over the fallback — it describes an interaction that
+      // is not available when the 3D stage failed.
+      if (stage.hint) stage.hint.style.display = 'none';
       if (stage.fallback) {
         stage.fallback.classList.remove('hidden');
         stage.fallback.classList.add('flex');
