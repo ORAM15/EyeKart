@@ -16,8 +16,18 @@ before(async () => {
 });
 after(() => browser?.close());
 
+async function withoutWebGL(target) {
+  await target.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type.startsWith('webgl') || type === 'experimental-webgl' ? null : getContext.call(this, type, ...args);
+    };
+  });
+}
+
 async function withPage(options, run) {
   const context = await browser.newContext({ serviceWorkers: 'block', ...options });
+  if (options.reducedMotion === 'reduce') await withoutWebGL(context);
   try { await run(await context.newPage(), context); }
   finally { await context.close(); }
 }
@@ -61,12 +71,7 @@ test('intro exposes a keyboard skip and safely falls back when reduced or WebGL 
     assert.equal(await page.locator('#ek-opening-film').count(), 0);
   });
   await withPage({}, async page => {
-    await page.addInitScript(() => {
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-        return type.startsWith('webgl') || type === 'experimental-webgl' ? null : getContext.call(this, type, ...args);
-      };
-    });
+    await withoutWebGL(page);
     await visit(page);
     await page.waitForFunction(() => document.documentElement.dataset.ekFilm?.startsWith('failed:'));
     assert.equal(await page.locator('#ek-opening-film').count(), 0);
@@ -79,6 +84,19 @@ test('touch drawer unlocks scrolling and filters catalog, then Back restores the
   await withPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, async page => {
     await visit(page);
     const open = page.getByRole('button', { name: 'Open menu' });
+    await open.waitFor();
+    const scroll = y => page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+    await scroll(650);
+    const hiddenHeader = page.locator('header.ek-nav-hidden');
+    await hiddenHeader.waitFor({ state: 'attached' });
+    await page.evaluate(async () => {
+      for (let i = 0; i < 6; i++) {
+        window.scrollBy({ top: -3, behavior: 'instant' });
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }
+    });
+    await hiddenHeader.waitFor({ state: 'detached' });
+    await scroll(0);
     await open.tap();
     const drawer = page.getByRole('dialog', { name: 'Menu' });
     await drawer.getByRole('button', { name: 'Close menu' }).waitFor();

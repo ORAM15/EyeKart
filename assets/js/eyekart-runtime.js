@@ -2015,14 +2015,16 @@
       ticking = false;
       var y = window.scrollY || 0;
       var delta = y - lastY;
+      // Accumulate small deltas so slow scrolling can still reveal the header.
+      if (drawerOpen || focusInHeader() || y <= 0) {
+        lastY = y;
+        show();
+        return;
+      }
+      if (Math.abs(delta) <= DELTA) return;
       lastY = y;
-      // Never hide while the drawer is open, while keyboard focus is
-      // inside the header (a hidden header must never swallow focus),
-      // or at the very top of the page.
-      if (drawerOpen || focusInHeader() || y <= 0) { show(); return; }
-      if (delta > DELTA && y > HIDE_AFTER) hide();
-      else if (delta < -DELTA) show();
-      // |delta| <= DELTA: leave the state alone — no flicker on jitter.
+      if (delta > 0 && y > HIDE_AFTER) hide();
+      else if (delta < 0) show();
     }
     function onScroll() {
       if (!ticking) {
@@ -2079,6 +2081,7 @@
       var c = a.cloneNode(true);
       c.removeAttribute('aria-current');
       c.removeAttribute('aria-expanded');
+      c.removeAttribute('aria-haspopup');
       return c;
     }
     function linkText(a) { return (a.textContent || '').replace(/\s+/g, ' ').trim(); }
@@ -2302,8 +2305,8 @@
       // browsers that don't focus buttons on click), in which case the
       // toggle is the only sensible return target. Never leave focus
       // on a control inside the now-hidden drawer.
-      if (lastFocused && lastFocused !== document.body && lastFocused.focus) lastFocused.focus();
-      else toggle.focus();
+      if (lastFocused && lastFocused !== document.body && lastFocused.focus) lastFocused.focus({ preventScroll: true });
+      else toggle.focus({ preventScroll: true });
     }
     buildDrawer();
   }
