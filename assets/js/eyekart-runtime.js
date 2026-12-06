@@ -45,6 +45,15 @@
       console.warn('[EyeKart Runtime] Nav a11y warning:', navErr);
     }
 
+    // 0c. NAV-1: hide-on-scroll header + mobile navigation drawer.
+    // Runs BEFORE the router binds links (step 1), so the drawer's cloned
+    // links (which carry data-path) are bound like every other nav link.
+    try {
+      initNavbar();
+    } catch (navBarErr) {
+      console.warn('[EyeKart Runtime] Navbar warning:', navBarErr);
+    }
+
     // 1. Initialize Universal Router & Link Bindings
     try {
       if (global.EyeKartRouter) {
@@ -1945,6 +1954,354 @@
         if (e.key === 'Escape') { trigger.focus(); setExpanded(false); }
       });
     });
+  }
+
+  // --- NAV-1: hide-on-scroll header + mobile navigation drawer ---
+  // Root cause (verified in Chromium, 5 pages x 360/390/768/1440): the
+  // header was a plain `fixed top-0` element with NO scroll behaviour at
+  // all — no scroll listener, no hide/show class anywhere in the shared
+  // JS. It stayed glued to the viewport at every scroll position,
+  // permanently occupying 154px (desktop) to 202px (phone, where the
+  // announcement bar wraps to 3 lines) — up to a quarter of a phone
+  // screen — even deep in a long page. And there was no mobile nav at
+  // all: no hamburger, no drawer on any page at 360/390, so the
+  // hover-only mega-menu subcategories were unreachable by touch.
+  //
+  // This keeps everything in shared code (no per-page edits): the
+  // behaviour applies to every page whose header is fixed AND carries
+  // the category nav (20 of 23 pages). The two slim fixed headers
+  // (mobile M-PESA checkout, split-VTO comparison) have no category nav
+  // and stay always-visible; the 404 header is static, not fixed, and
+  // is left alone. The drawer is built by cloning the desktop header
+  // nav, so it can never drift out of sync with the categories.
+  function initNavbar() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    var header = document.querySelector('header');
+    if (!header || header.__eyekart_navbar_bound) return;
+    header.__eyekart_navbar_bound = true;
+    var isFixed = window.getComputedStyle(header).position === 'fixed';
+    var catNav = header.querySelector('nav[data-active-classes]') || header.querySelector('nav');
+    // Category nav = the nav that holds the Eyeglasses/Sunglasses links.
+    // Two header families exist: the mega-menu family (data-path
+    // eyeglasses-collection / sunglasses-collection, 11 pages) and the
+    // flat family (data-path eyeglasses / sunglasses, plain links, 9
+    // pages — its nav is `hidden md:flex`, so it vanishes entirely
+    // below 768px, which is exactly why the drawer matters there).
+    // Page-content navs (account tabs, checkout steps) are NOT in the
+    // header, so `header nav` is the category nav wherever one exists.
+    var hasCatNav = !!(catNav && catNav.querySelector('a[data-path="eyeglasses-collection"], a[data-path="eyeglasses"], a[data-path="sunglasses-collection"], a[data-path="sunglasses"]'));
+    if (!isFixed || !hasCatNav) return;
+    header.classList.add('ek-nav-scrollable');
+
+    var HIDE_AFTER = 120; // px scrolled before the header may hide
+    var DELTA = 8;        // ignore sub-8px scroll jitter (no flicker)
+    var lastY = window.scrollY || 0;
+    var ticking = false;
+    var drawerOpen = false;
+    var reducedMotion = false;
+    try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* assume motion ok */ }
+
+    function show() { header.classList.remove('ek-nav-hidden'); }
+    function hide() { header.classList.add('ek-nav-hidden'); }
+    function focusInHeader() {
+      try { return header.contains(document.activeElement); } catch (e) { return false; }
+    }
+
+    function onScrollTick() {
+      ticking = false;
+      var y = window.scrollY || 0;
+      var delta = y - lastY;
+      lastY = y;
+      // Never hide while the drawer is open, while keyboard focus is
+      // inside the header (a hidden header must never swallow focus),
+      // or at the very top of the page.
+      if (drawerOpen || focusInHeader() || y <= 0) { show(); return; }
+      if (delta > DELTA && y > HIDE_AFTER) hide();
+      else if (delta < -DELTA) show();
+      // |delta| <= DELTA: leave the state alone — no flicker on jitter.
+    }
+    function onScroll() {
+      if (!ticking) {
+        ticking = true;
+        // jsdom (regression suites) has no rAF: run synchronously there.
+        if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(onScrollTick);
+        else onScrollTick();
+      }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // A keyboard user tabbing into the header must always see it.
+    header.addEventListener('focusin', show);
+    // Reduced motion: the class toggle still works, the CSS kills the
+    // transition, so the header appears/disappears instantly.
+    if (reducedMotion) show();
+
+    // ----- Mobile drawer (below lg) -----
+    // Hamburger: first child of the header's main row (the flex row
+    // holding the logo link), 44px touch target, hidden by CSS >= lg.
+    var toggle = null;
+    var drawer = null;
+    var backdrop = null;
+    var lastFocused = null;
+    try {
+      var logoLink = header.querySelector('a[data-path="home"]');
+      var row = null;
+      if (logoLink) {
+        var el = logoLink;
+        while (el && el !== header) {
+          if (el.tagName === 'DIV' && (el.className || '').indexOf('justify-between') !== -1) { row = el; break; }
+          el = el.parentElement;
+        }
+      }
+      if (!row) row = header.querySelector('.h-20, .h-28');
+      if (row) {
+        toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'ek-nav-toggle';
+        toggle.setAttribute('aria-label', 'Open menu');
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-controls', 'ek-mobile-nav');
+        toggle.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">menu</span>';
+        row.insertBefore(toggle, row.firstChild);
+      }
+    } catch (e) { toggle = null; }
+    if (!toggle) return; // hide-on-scroll above still applies
+
+    // Build the drawer from the live desktop nav (clone, never retype):
+    // top-level links, Eyeglasses/Sunglasses groups as accordions with
+    // every panel link under its section heading, then the header's
+    // utility links (3D Try-On, AI Frame Finder, Book Clinic Test,
+    // Upload Rx) and My Portal.
+    function cleanLink(a) {
+      var c = a.cloneNode(true);
+      c.removeAttribute('aria-current');
+      c.removeAttribute('aria-expanded');
+      return c;
+    }
+    function linkText(a) { return (a.textContent || '').replace(/\s+/g, ' ').trim(); }
+    function buildDrawer() {
+      drawer = document.createElement('div');
+      drawer.id = 'ek-mobile-nav';
+      drawer.className = 'ek-mobile-nav';
+      drawer.setAttribute('role', 'dialog');
+      drawer.setAttribute('aria-modal', 'true');
+      drawer.setAttribute('aria-label', 'Menu');
+      drawer.setAttribute('aria-hidden', 'true');
+      var head = document.createElement('div');
+      head.className = 'ek-mobile-nav-head';
+      var title = document.createElement('span');
+      title.className = 'ek-mobile-nav-title';
+      title.textContent = 'EyeKart';
+      var closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ek-mobile-nav-close';
+      closeBtn.setAttribute('aria-label', 'Close menu');
+      closeBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+      head.appendChild(title);
+      head.appendChild(closeBtn);
+      drawer.appendChild(head);
+      var list = document.createElement('div');
+      list.className = 'ek-mobile-nav-list';
+      drawer.appendChild(list);
+
+      var children = catNav ? Array.prototype.slice.call(catNav.children) : [];
+      children.forEach(function (child) {
+        var tag = child.tagName;
+        if (tag === 'A') {
+          var link = cleanLink(child);
+          link.className = 'ek-mobile-nav-link';
+          list.appendChild(link);
+          return;
+        }
+        if (tag !== 'DIV') return;
+        var trigger = child.querySelector(':scope > a[data-path]');
+        var panel = child.querySelector(':scope > div');
+        if (!trigger || !panel) {
+          // Plain wrapper div (flat-nav family: the category links and
+          // the utility links each sit in their own flex div, with no
+          // mega-menu groups): every link inside is a top-level item.
+          Array.prototype.slice.call(child.querySelectorAll('a[data-path]')).forEach(function (a) {
+            var link = cleanLink(a);
+            link.className = 'ek-mobile-nav-link';
+            list.appendChild(link);
+          });
+          return;
+        }
+        var section = document.createElement('div');
+        section.className = 'ek-mobile-nav-section';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ek-mobile-nav-acc';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.textContent = linkText(trigger);
+        var chev = document.createElement('span');
+        chev.className = 'material-symbols-outlined ek-mobile-nav-chev';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.textContent = 'expand_more';
+        btn.appendChild(chev);
+        var body = document.createElement('div');
+        body.className = 'ek-mobile-nav-acc-body';
+        body.hidden = true;
+        // The group trigger itself is a real collection link: keep it as
+        // the first item ("All Eyeglasses" reads as the trigger text).
+        var all = cleanLink(trigger);
+        all.className = 'ek-mobile-nav-link ek-mobile-nav-link-all';
+        body.appendChild(all);
+        Array.prototype.slice.call(panel.querySelectorAll('h4, a[data-path]')).forEach(function (node) {
+          if (node.tagName === 'H4') {
+            var h = document.createElement('div');
+            h.className = 'ek-mobile-nav-subhead';
+            h.textContent = linkText(node);
+            body.appendChild(h);
+          } else {
+            var sub = cleanLink(node);
+            sub.className = 'ek-mobile-nav-link ek-mobile-nav-sub';
+            body.appendChild(sub);
+          }
+        });
+        btn.addEventListener('click', function () {
+          var open = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          body.hidden = open;
+        });
+        section.appendChild(btn);
+        section.appendChild(body);
+        list.appendChild(section);
+      });
+
+      // Utility links: header links with visible text that live outside
+      // the category nav (and are not the logo / icon-only links).
+      var util = document.createElement('div');
+      util.className = 'ek-mobile-nav-util';
+      var seen = {};
+      Array.prototype.slice.call(header.querySelectorAll('a[data-path]')).forEach(function (a) {
+        if (catNav.contains(a)) return;
+        if (a === logoLink) return;
+        if (a.querySelector('img')) return; // profile avatar link
+        // Icon-only links (wishlist heart, bag) carry just the icon
+        // ligature + badge count as text — no readable label, so skip.
+        // (Utility links also carry an icon, but their label sits in a
+        // sibling span, so they survive this test.)
+        var probe = a.cloneNode(true);
+        Array.prototype.slice.call(probe.querySelectorAll('.material-symbols-outlined')).forEach(function (s) { s.remove(); });
+        var rest = (probe.textContent || '').replace(/[0-9]/g, '').replace(/\s+/g, ' ').trim();
+        if (!rest) return;
+        var t = linkText(a);
+        if (!t) return;
+        var key = a.getAttribute('data-path');
+        if (seen[key]) return;
+        seen[key] = true;
+        var u = cleanLink(a);
+        u.className = 'ek-mobile-nav-link ek-mobile-nav-util-link';
+        util.appendChild(u);
+      });
+      var profilePaths = ['user-profile', 'my-account'];
+      for (var pi = 0; pi < profilePaths.length; pi++) {
+        var pPath = profilePaths[pi];
+        if (header.querySelector('a[data-path="' + pPath + '"]') && !seen[pPath]) {
+          seen[pPath] = true;
+          var p = document.createElement('a');
+          p.setAttribute('data-path', pPath);
+          p.setAttribute('href', '#');
+          p.className = 'ek-mobile-nav-link ek-mobile-nav-util-link';
+          p.textContent = 'My Portal';
+          util.appendChild(p);
+        }
+      }
+      if (util.childNodes.length) {
+        var sep = document.createElement('div');
+        sep.className = 'ek-mobile-nav-sep';
+        list.appendChild(sep);
+        list.appendChild(util);
+      }
+      // The flat-nav family has no Home link in its category nav —
+      // the drawer still needs a way home (the logo is behind it).
+      if (!list.querySelector('a[data-path="home"]')) {
+        var homeLink = document.createElement('a');
+        homeLink.setAttribute('data-path', 'home');
+        homeLink.setAttribute('href', '#');
+        homeLink.className = 'ek-mobile-nav-link';
+        homeLink.textContent = 'Home';
+        list.insertBefore(homeLink, list.firstChild);
+      }
+      backdrop = document.createElement('div');
+      backdrop.className = 'ek-mobile-nav-backdrop';
+      backdrop.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(backdrop);
+      document.body.appendChild(drawer);
+
+      toggle.addEventListener('click', function () { drawerOpen ? closeDrawer() : openDrawer(); });
+      closeBtn.addEventListener('click', closeDrawer);
+      backdrop.addEventListener('click', closeDrawer);
+      // Any link inside the drawer navigates (router-bound) — close
+      // the drawer first so the new page never opens behind it.
+      drawer.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('a[data-path]')) closeDrawer();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (!drawerOpen) return;
+        if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return; }
+        if (e.key !== 'Tab') return;
+        // Light focus trap: keep Tab cycling inside the drawer.
+        // Only visible controls count (accordion bodies start hidden).
+        var focusables = Array.prototype.slice.call(drawer.querySelectorAll('button, a[href]')).filter(function (el) {
+          return el.offsetParent !== null;
+        });
+        if (!focusables.length) return;
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
+      // Resizing up to desktop (where the toggle is hidden) closes it.
+      window.addEventListener('resize', function () {
+        if (drawerOpen && window.innerWidth >= 1024) closeDrawer();
+      });
+    }
+
+    function lockScroll(on) {
+      try {
+        document.documentElement.style.overflow = on ? 'hidden' : '';
+        document.body.style.overflow = on ? 'hidden' : '';
+      } catch (e) { /* non-fatal */ }
+    }
+    function openDrawer() {
+      if (!drawer) buildDrawer();
+      drawerOpen = true;
+      lastFocused = document.activeElement;
+      show(); // the header must stay visible behind/above the drawer
+      drawer.classList.add('ek-mobile-nav--open');
+      drawer.setAttribute('aria-hidden', 'false');
+      backdrop.classList.add('ek-mobile-nav-backdrop--open');
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.setAttribute('aria-label', 'Close menu');
+      lockScroll(true);
+      var first = drawer.querySelector('.ek-mobile-nav-close');
+      if (first) first.focus();
+    }
+    function closeDrawer() {
+      if (!drawerOpen) return;
+      drawerOpen = false;
+      drawer.classList.remove('ek-mobile-nav--open');
+      drawer.setAttribute('aria-hidden', 'true');
+      if (backdrop) backdrop.classList.remove('ek-mobile-nav-backdrop--open');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Open menu');
+      lockScroll(false);
+      // Collapse any open accordion so the next open starts tidy.
+      drawer.querySelectorAll('.ek-mobile-nav-acc[aria-expanded="true"]').forEach(function (b) {
+        b.setAttribute('aria-expanded', 'false');
+        var body = b.parentElement.querySelector('.ek-mobile-nav-acc-body');
+        if (body) body.hidden = true;
+      });
+      // Restore focus to wherever it was before the drawer opened —
+      // unless that was <body> (programmatic open / mouse click in
+      // browsers that don't focus buttons on click), in which case the
+      // toggle is the only sensible return target. Never leave focus
+      // on a control inside the now-hidden drawer.
+      if (lastFocused && lastFocused !== document.body && lastFocused.focus) lastFocused.focus();
+      else toggle.focus();
+    }
+    buildDrawer();
   }
 
   // --- Global Search Input Binding ---
