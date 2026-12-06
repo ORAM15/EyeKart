@@ -21,7 +21,7 @@
 <link rel="apple-touch-icon" href="/assets/icons/icon-192.png"><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script src="/assets/js/eyekart-tailwind-config.js"></script><link rel="stylesheet" href="/assets/css/eyekart-design-system.css">
     <link rel="stylesheet" href="/assets/css/eyekart-dark.css">
-</head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col antialiased"><header class="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-margin-mobile flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Navigate back" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-primary active:scale-95 transition-all -ml-space-xs" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[22px]">arrow_back</span></button><div class="flex items-center gap-space-sm"><img alt="EyeKart Brand Logo" class="h-6 w-auto max-w-[112px] max-[400px]:max-w-[100px] object-contain" src="/assets/images/eyekart-logo.svg"/><div class="flex flex-col"><span class="font-label-md text-label-md text-on-surface tracking-tight uppercase">EyeKart</span><span class="font-label-sm text-label-sm text-on-surface-variant font-normal">M Pesa Express Payment</span></div></div></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1 px-2 py-1 bg-surface-container-low rounded-full"><span class="material-symbols-outlined text-secondary text-[14px]">verified</span><span class="font-label-sm text-label-sm text-secondary font-bold tracking-wider uppercase max-[400px]:sr-only">MOH · SSL</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-surface"><div class="flex flex-col w-full px-margin-mobile pb-space-xl gap-space-md">
+</head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col antialiased"><header class="fixed top-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-margin-mobile flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Navigate back" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-primary active:scale-95 transition-all -ml-space-xs" onclick="eyekartCheckoutBack()" type="button"><span class="material-symbols-outlined text-[22px]">arrow_back</span></button><div class="flex items-center gap-space-sm"><img alt="EyeKart Brand Logo" class="h-6 w-auto max-w-[112px] max-[400px]:max-w-[100px] object-contain" src="/assets/images/eyekart-logo.svg"/><div class="flex flex-col"><span class="font-label-md text-label-md text-on-surface tracking-tight uppercase">EyeKart</span><span class="font-label-sm text-label-sm text-on-surface-variant font-normal">M Pesa Express Payment</span></div></div></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1 px-2 py-1 bg-surface-container-low rounded-full"><span class="material-symbols-outlined text-secondary text-[14px]">verified</span><span class="font-label-sm text-label-sm text-secondary font-bold tracking-wider uppercase max-[400px]:sr-only">MOH · SSL</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-surface"><div class="flex flex-col w-full px-margin-mobile pb-space-xl gap-space-md">
 <!-- Stepper / Progress Rail -->
 <div class="w-full bg-surface-container-low rounded-xl p-space-sm shadow-sm">
 <div class="flex items-center justify-between gap-1 relative">
@@ -250,7 +250,7 @@
 <button class="w-full h-12 bg-primary hover:bg-graphite text-on-primary rounded-lg font-label-lg text-label-lg flex items-center justify-center gap-2 active:scale-[0.99] transition-all shadow-md" type="button" data-ek-action="pay-pending">
 <span>Save pending order</span>
 </button>
-<button class="w-full py-2 text-center font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()" type="button">
+<button class="w-full py-2 text-center font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors" onclick="eyekartCheckoutBack()" type="button">
         Cancel &amp; Return to Bag
       </button>
 </div>
@@ -327,4 +327,29 @@
 <script src="/assets/js/eyekart-runtime.js"></script>
 <script src="/assets/js/eyekart-theme.js"></script>
 <script src="/assets/js/eyekart-actions.js"></script>
+<script>
+// AUD-1-P2-05: back controls must not strand a direct landing on
+// about:blank. history.back() only goes somewhere when this tab already
+// has a real page to go back to; on a fresh load (direct link, deep
+// link, refresh-then-back) it lands on about:blank instead. Go back
+// only when the previous entry is a real page on this site —
+// document.referrer is a same-origin URL when the shopper arrived via
+// the site's own navigation, and empty on a direct landing (and on a
+// reload). history.length alone cannot tell: a fresh tab opened by a
+// harness still reports length 2 (about:blank + this page). Otherwise
+// navigate explicitly to the bag via the router ('cart' ->
+// eyekart_desktop_m_pesa_express_checkout).
+function eyekartCheckoutBack() {
+  var ref = '';
+  try { ref = document.referrer || ''; } catch (e) { ref = ''; }
+  if (ref && window.history && window.history.length > 1) {
+    try {
+      if (new URL(ref).origin === window.location.origin) { window.history.back(); return; }
+    } catch (e) { /* malformed referrer: fall through to the bag */ }
+  }
+  if (window.EyeKartRouter && typeof window.EyeKartRouter.navigate === 'function') {
+    window.EyeKartRouter.navigate('cart');
+  }
+}
+</script>
 </body></html>
