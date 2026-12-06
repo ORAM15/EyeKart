@@ -396,32 +396,41 @@ body {
 .dark [data-ek-3d-hero] {
   background-image: radial-gradient(ellipse at 50% 55%, rgba(253, 251, 246, 0.92), rgba(253, 251, 246, 0) 72%);
 }
-/* Light theme: mid-tone radial stage disc behind every 3D frame (RC1).
- * The disc is deliberately MID-tone warm grey (#A89B7E, luminance 0.333),
- * not a flat warm wash: a pale warm tile makes champagne/platinum/
- * crystal frames HARDER to see (same hue family, smaller luminance gap),
- * while the mid disc gives balanced gaps for pale AND dark frames alike.
- * Soft radial falloff to transparent, mirroring the dark rule above —
- * no hard "plate" edge. Dark theme is untouched (its rule above wins
- * there because this one is gated on html:not(.dark)). */
+/* DARKSTAGE: light theme — the 3D stage itself is dark now (was: a
+ * mid-tone radial stage disc behind every 3D frame, RC1 + the HERO-1
+ * deeper warm spotlight core layered over it on tile/shelf stages).
+ * Oram (2026-12-06, screenshots): the disc read as a dark shadow blob
+ * (a black/grey ellipse) behind the lens in the light theme and looked
+ * odd and vulgar — he wants the shadow gone. So the disc and the core
+ * are both gone: every 3D stage in the light theme is now one flat
+ * dark panel in the Saltmere dark stage colour the site already uses
+ * at night — #0b1220 (--ek-dark-section: the solid dark surface behind
+ * the dark-theme shelf stages, .dark .bg-surface-ivory/60, and the
+ * falloff target of the dark stage glow above). No gradient, no blob.
+ * Only the stage background changes: the Tailwind ivory classes on the
+ * stage elements (bg-surface-ivory on the hero, bg-surface-ivory/60 on
+ * shelf stages) are overridden here by specificity, and nothing outside
+ * the stage is touched. Dark theme is untouched (its rules above win
+ * there because this one is gated on html:not(.dark)). The frame
+ * lighting is unchanged — the light-theme key/fill (0.85/0.9) still
+ * lights the frame, so dark frames keep the highlights that read
+ * against the dark stage. */
 html:not(.dark) .ek-tile-stage,
 html:not(.dark) [data-ek-shelf-stage],
 html:not(.dark) [data-ek-3d] {
-  background: radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
+  background-color: #0b1220;
+  background-image: none;
 }
-/* HERO-1: deeper warm spotlight core behind shelf + tile frames (the
- * hero stage keeps the plain disc — its local ink already passes).
- * Pale gold/brown/acetate rims render close to the mid-tone disc
- * (their metal reflects the warm env), so most of their pixels sit
- * just below the visibility threshold while dark frames pass easily.
- * A darker core (effective centre ~(130, 117, 94) instead of
- * ~(181, 169, 144)) opens the gap for bright rims without touching
- * the disc rule above — this rule only layers a second gradient over
- * it, so the disc-presence guards still see the 168, 155, 126 disc.
- * Dark rims stay far above threshold against the deeper core. */
+/* DARKSTAGE: the HERO-1 deeper-core rule (same tile/shelf selectors)
+ * layered a second gradient over the disc above; with the disc gone
+ * there is nothing to layer over, so it now sets the same flat dark
+ * stage. The selector is kept as-is so the F01 rule count (115) is
+ * unchanged — deleting it would drop the count and force a whitelist
+ * renumber for no visual difference. */
 html:not(.dark) .ek-tile-stage,
 html:not(.dark) [data-ek-shelf-stage] {
-  background-image: radial-gradient(ellipse at 50% 55%, rgba(96, 82, 60, 0.55), rgba(96, 82, 60, 0) 65%), radial-gradient(ellipse at 50% 55%, rgba(168, 155, 126, 0.85), rgba(168, 155, 126, 0) 70%);
+  background-color: #0b1220;
+  background-image: none;
 }
 /* The section intro under the tile headings uses inline color:#555. */
 .dark .ek-warm p {
