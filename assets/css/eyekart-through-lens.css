@@ -1,0 +1,294 @@
+/* ==========================================================================
+   Spexlens "Through the Lens" intro (GO 02)
+   --------------------------------------------------------------------------
+   A scroll-driven lens reveal that opens the homepage. Adapted from
+   "Through the Lens" (c) 2026 Taha Bakri, MIT licence — see
+   /assets/through-lens/LICENSE-through-the-lens and the licence header in
+   /assets/js/eyekart-through-lens.js. All artwork, copy and imagery here
+   are EyeKart/Spexlens' own: the frames SVG is drawn for this site and the
+   scene revealed inside the lenses is the EyeKart hero portrait
+   (/assets/img/hero-model.jpg).
+
+   Everything in this file is scoped under #ek-lens-intro (plus the two
+   html[data-ek-intro] chrome rules and the Lenis classes the smooth-scroll
+   library itself requires). Nothing here restyles the storefront.
+   ========================================================================== */
+
+/* The intro is gone once the gate (head script) or a finish marks it done. */
+html[data-ek-intro="done"] #ek-lens-intro {
+  display: none;
+}
+
+/* While the intro is the journey, keep the storefront chrome out of the way.
+   The header and theme toggle return as soon as the visitor scrolls past the
+   intro (data-ek-intro="passed") or enters the store (data-ek-intro="done"). */
+html[data-ek-intro="active"] body > header,
+html[data-ek-intro="active"] #ek-theme-toggle {
+  visibility: hidden;
+}
+html[data-ek-intro="passed"] #ek-skip-intro {
+  display: none;
+}
+
+#ek-lens-intro {
+  position: relative;
+  z-index: 70;
+  background: #0b1c30;
+  color: #f7f3ea;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#ek-lens-intro :focus-visible {
+  outline: 2px solid #d8c08d;
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------- Skip control */
+#ek-skip-intro {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 75;
+  padding: 0.55rem 1rem;
+  border: 1px solid rgba(247, 243, 234, 0.35);
+  border-radius: 999px;
+  background: rgba(11, 28, 48, 0.55);
+  color: #f7f3ea;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#ek-skip-intro:hover {
+  border-color: #f7f3ea;
+}
+
+/* -------------------------------------------------------------- Scenes */
+.ek-intro-scene {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+}
+.ek-intro-scene--intro {
+  background: #0b1c30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.ek-intro-scene--spotlight {
+  background: #0b1c30;
+}
+
+.ek-intro-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2rem 1.6rem;
+  font-size: 0.76rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.ek-intro-wordmark {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.ek-intro-topbar-note {
+  opacity: 0.7;
+}
+
+.ek-intro-inner {
+  padding: 1.5rem;
+}
+.ek-intro-eyebrow {
+  margin: 0 0 1.1rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.ek-intro-big {
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(3.2rem, 13vw, 10rem);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+}
+.ek-intro-sub {
+  margin: 1.4rem 0 0;
+  font-size: 1rem;
+  opacity: 0.75;
+}
+.ek-intro-hint {
+  position: absolute;
+  bottom: 2.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.4rem;
+  opacity: 0.55;
+  animation: ek-intro-bob 1.6s ease-in-out infinite;
+}
+@keyframes ek-intro-bob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50%      { transform: translate(-50%, 0.5rem); }
+}
+
+/* ----------------------------------------------------------- Spotlight */
+.ek-intro-stage {
+  position: absolute;
+  inset: 0;
+}
+.ek-intro-stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.ek-intro-headline {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  pointer-events: none;
+}
+#ek-reveal-line {
+  max-width: 14ch;
+  margin: 0;
+  text-align: center;
+  color: #f7f3ea;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(2.4rem, 7.5vw, 6rem);
+  font-weight: 600;
+  line-height: 1.02;
+  text-shadow: 0 0.12em 0.5em rgba(0, 0, 0, 0.45);
+}
+#ek-reveal-line .word {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* Entry actions — revealed by the timeline once the words have landed. */
+.ek-intro-cta {
+  position: absolute;
+  left: 50%;
+  bottom: 4.5rem;
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  width: max-content;
+  max-width: calc(100% - 3rem);
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+}
+.ek-intro-cta-primary {
+  padding: 0.9rem 1.9rem;
+  border: none;
+  border-radius: 999px;
+  background: #f7f3ea;
+  color: #0b1c30;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+.ek-intro-cta-primary:hover {
+  background: #ffffff;
+}
+.ek-intro-cta-secondary {
+  color: #f7f3ea;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.9;
+}
+.ek-intro-cta-secondary:hover {
+  opacity: 1;
+}
+.ek-intro-credit {
+  margin: 0.4rem 0 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  opacity: 0.55;
+}
+
+/* ------------------------------------------------------------ Narrow */
+@media (max-width: 640px) {
+  .ek-intro-big {
+    letter-spacing: 0;
+  }
+  /* Mobile composition fix (baseline flaw): centre the square artwork
+     instead of bottom-anchoring it, and park the headline in the upper
+     part of the frame so it never sits on the nose bridge. */
+  .ek-intro-headline {
+    align-items: flex-start;
+    padding-top: 15vh;
+  }
+  #ek-reveal-line {
+    max-width: 12ch;
+    font-size: clamp(2.1rem, 10vw, 3.4rem);
+  }
+  .ek-intro-cta {
+    bottom: 2.5rem;
+  }
+  .ek-intro-topbar {
+    padding: 1rem 1.1rem;
+  }
+}
+
+/* ----------------------------------------------------- Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .ek-intro-hint {
+    animation: none;
+  }
+  /* Safety net: if the timeline never runs, the entry actions stay usable. */
+  .ek-intro-cta {
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+}
+
+/* --------------------------------------------------- Lenis (as shipped) */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}

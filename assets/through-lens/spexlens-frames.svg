@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-label="Spexlens round titanium frames">
+  <!-- Spexlens frames artwork (GO 02). Original artwork drawn for EyeKart/Spexlens.
+       The two lens shapes (class="lens") are the glass the Through-the-Lens
+       mechanism clips the revealed scene into. Lens geometry matches the
+       glasses band of the EyeKart hero portrait (/assets/img/hero-model.jpg):
+       left lens centre (496, 577), right lens centre (778, 577). -->
+  <rect x="0" y="0" width="1254" height="1254" fill="#0b1c30"/>
+  <circle cx="627" cy="577" r="340" fill="none" stroke="#d8c08d" stroke-opacity="0.20" stroke-width="1.5"/>
+  <circle cx="627" cy="577" r="352" fill="none" stroke="#d8c08d" stroke-opacity="0.10" stroke-width="1"/>
+  <!-- temples -->
+  <path d="M 380 560 L 118 516" fill="none" stroke="#c8a96a" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 894 560 L 1136 516" fill="none" stroke="#c8a96a" stroke-width="6" stroke-linecap="round"/>
+  <!-- lenses (the glass; recoloured to the backdrop at runtime) -->
+  <path class="lens" fill="#010100" d="M 380 577 C 380 526 432 485 496 485 C 560 485 612 526 612 577 C 612 628 560 669 496 669 C 432 669 380 628 380 577 Z"/>
+  <path class="lens" fill="#010100" d="M 662 577 C 662 526 714 485 778 485 C 842 485 894 526 894 577 C 894 628 842 669 778 669 C 714 669 662 628 662 577 Z"/>
+  <!-- rims (drawn after the lenses so they stay visible over the revealed scene) -->
+  <path d="M 380 577 C 380 526 432 485 496 485 C 560 485 612 526 612 577 C 612 628 560 669 496 669 C 432 669 380 628 380 577 Z" fill="none" stroke="#d8c08d" stroke-width="5"/>
+  <path d="M 662 577 C 662 526 714 485 778 485 C 842 485 894 526 894 577 C 894 628 842 669 778 669 C 714 669 662 628 662 577 Z" fill="none" stroke="#d8c08d" stroke-width="5"/>
+  <!-- bridge -->
+  <path d="M 612 548 Q 637 530 662 548" fill="none" stroke="#d8c08d" stroke-width="5" stroke-linecap="round"/>
+  <!-- hinges -->
+  <circle cx="380" cy="560" r="7" fill="#d8c08d"/>
+  <circle cx="894" cy="560" r="7" fill="#d8c08d"/>
+  <!-- nose pads -->
+  <ellipse cx="620" cy="614" rx="9" ry="15" transform="rotate(12 620 614)" fill="#d8c08d" fill-opacity="0.14" stroke="#d8c08d" stroke-width="2.5"/>
+  <ellipse cx="654" cy="614" rx="9" ry="15" transform="rotate(-12 654 614)" fill="#d8c08d" fill-opacity="0.14" stroke="#d8c08d" stroke-width="2.5"/>
+</svg>
