@@ -290,6 +290,18 @@
 
   function apply(mode) {
     global.document.documentElement.classList.toggle('dark', mode === 'dark');
+    // GO01 frame-contrast (2026-12-07): the 3D engines re-tint their
+    // loaded frames on every theme flip (black on the ivory stage, white
+    // on the slate stage), so the toggle must announce itself. The flip
+    // is live — no page reload — which the old "theme changes reload the
+    // page" comments in the 3D engines wrongly assumed. Listeners are
+    // optional (engines also read the theme at GLB load), so dispatch is
+    // best-effort and never throws into the toggle path.
+    try {
+      if (global.document && global.document.dispatchEvent && typeof global.CustomEvent === 'function') {
+        global.document.dispatchEvent(new global.CustomEvent('eyekart:theme-change', { detail: { mode: mode } }));
+      }
+    } catch (e) { /* no event — engines keep their load-time tint */ }
     var btn = global.document.getElementById('ek-theme-toggle');
     if (btn) {
       btn.textContent = mode === 'dark' ? '☀' : '☾';

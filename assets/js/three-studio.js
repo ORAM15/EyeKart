@@ -302,18 +302,15 @@
       this.renderer.setSize(width, height);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       // FRM-1: sRGB output + ACES tone mapping so metal/acetate/lens
-      // materials read photographically, not flat; shadow map on so the
-      // contact shadow added on model load has a map to render into.
+      // materials read photographically, not flat. GO01 (2026-12-07):
+      // the shadow map stays DISABLED — the contact shadow it served
+      // is removed (it read as a dark blob under the frame).
       // All guarded (vendored r128 has these; a stub renderer does not).
       try {
         if (typeof THREE.sRGBEncoding !== 'undefined') this.renderer.outputEncoding = THREE.sRGBEncoding;
         if (typeof THREE.ACESFilmicToneMapping !== 'undefined') {
           this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
           this.renderer.toneMappingExposure = 1.1;
-        }
-        if (this.renderer.shadowMap) {
-          this.renderer.shadowMap.enabled = true;
-          if (typeof THREE.PCFSoftShadowMap !== 'undefined') this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         }
       } catch (e) { /* plain lights only */ }
       if (global.EyeKartEnvMap) global.EyeKartEnvMap.applyTo(this.renderer, this.scene);
@@ -486,12 +483,11 @@
             this.currentModel.position.sub(center);
             this.scene.add(this.currentModel);
 
-            // FRM-1: per-material treatment (metal/acetate/lens read),
-            // per-model camera fit (was a fixed 4.5 for every SKU), and
-            // a soft contact shadow under the frame.
+            // FRM-1: per-material treatment (metal/acetate/lens read)
+            // and per-model camera fit (was a fixed 4.5 for every SKU).
+            // GO01 (2026-12-07): no contact shadow under the frame.
             this._enhanceMaterials(this.currentModel);
             this._fitCameraToModel(size);
-            this._addContactShadow(size);
 
             this.hasLoaded3DModel = true;
             this.classification = 'REAL WEBGL 3D PRODUCT VIEWER';
@@ -558,9 +554,6 @@
           } else if (m.name === 'PadMaterial') {
             if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.8;
           }
-          // Opaque meshes cast the contact shadow; lenses and nose pads
-          // do not (a transparent lens shadow reads as a grey blob).
-          if (m.name !== 'LensMaterial' && m.name !== 'PadMaterial') child.castShadow = true;
         });
       } catch (e) { /* keep the baked materials */ }
     }
@@ -586,36 +579,13 @@
       } catch (e) { /* keep the default camera */ }
     }
 
-    // FRM-1: soft contact shadow under the frame (ShadowMaterial plane
-    // — transparent except where the shadow falls). Fully guarded.
+    // GO01 (2026-12-07): contact shadow REMOVED (was FRM-1: a soft shadow
+    // under the frame on a ShadowMaterial plane — it read as a dark blob
+    // on the solid display stage). No-op, kept only so the method still
+    // exists for any caller. Do not re-add a shadow plane without a
+    // rendered check proving it reads as a shadow, not a blob.
     _addContactShadow(size) {
-      try {
-        const THREE = window.THREE;
-        if (!THREE || !THREE.ShadowMaterial || !THREE.PlaneGeometry || !this.scene || !size) return;
-        if (this._shadowPlane) { this.scene.remove(this._shadowPlane); this._shadowPlane = null; }
-        const w = Math.max(size.x, size.z) * 1.6;
-        const plane = new THREE.Mesh(
-          new THREE.PlaneGeometry(w, w),
-          new THREE.ShadowMaterial({ opacity: 0.18 })
-        );
-        plane.rotation.x = -Math.PI / 2;
-        plane.position.y = -size.y * 0.55;
-        plane.receiveShadow = true;
-        this.scene.add(plane);
-        this._shadowPlane = plane;
-        if (this.keyLight && this.keyLight.shadow) {
-          this.keyLight.castShadow = true;
-          if (this.keyLight.shadow.mapSize && this.keyLight.shadow.mapSize.set) {
-            this.keyLight.shadow.mapSize.set(512, 512);
-          }
-          const r = size.length() / 2, c = this.keyLight.shadow.camera;
-          if (c) {
-            c.left = -r * 1.3; c.right = r * 1.3; c.top = r * 1.3; c.bottom = -r * 1.3;
-            c.near = 0.5; c.far = 30;
-            if (c.updateProjectionMatrix) c.updateProjectionMatrix();
-          }
-        }
-      } catch (e) { /* depth cue is optional */ }
+      return;
     }
 
     _activateAssetRequiredFallback(frame, reason) {
@@ -633,7 +603,7 @@
         this.currentModel.scale.set(1.4, 1.4, 1.4);
         this.scene.add(this.currentModel);
         // FRM-1: same material treatment (no-op on the procedural
-        // model's unnamed materials except shadow casting).
+        // model's unnamed materials). GO01: no shadow casting.
         this._enhanceMaterials(this.currentModel);
 
         this.hasLoaded3DModel = true;

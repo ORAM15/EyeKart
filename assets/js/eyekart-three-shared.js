@@ -190,6 +190,52 @@
     return count;
   }
 
+  // GO01 frame-contrast (Oram 2026-12-07 — this OVERRIDES the earlier
+  // GO01 "never recolor the eyewear" constraint, on his direct instruction):
+  // the rendered frame is the OPPOSITE of its stage — BLACK on the dark
+  // theme's warm ivory stage (#EAE5DC), WHITE on the light theme's dark
+  // slate stage (#273442) — so it always reads against its container.
+  // TRADE-OFF, stated plainly: while this is in effect the frames show
+  // black/white by theme instead of their real gold / titanium / acetate
+  // finish colours. Revert by deleting the applyContrastTint call sites
+  // and restoring the catalog-tint calls (git revert of this commit).
+  //
+  // A plain tint is NOT enough (measured 2026-12-07: hero EK-902 tinted
+  // #202224 still rendered at ink luminance 0.88 on BOTH stages — see
+  // ~/workspace/eyekart-tests/go01-display/followup/frame-contrast/
+  // DIAGNOSIS.md). The GLB FrameMaterials are metallic (metalness 0.9)
+  // and enhanceFrameMaterials gives them a strong env reflection, so the
+  // diffuse tint barely shows — the frame is a mirror of the bright
+  // envmap. applyContrastTint therefore ALSO flattens the metal
+  // (metalness 0, roughness 0.55, envMapIntensity 0.25) so the diffuse
+  // colour shows instead of the envmap mirror. Lenses, pads and accents
+  // are untouched. Call AFTER enhanceFrameMaterials — enhance runs after
+  // the load-time tint and would otherwise re-raise the env reflection
+  // on dark frames and undo the matte pass.
+  function contrastTintHex() {
+    var dark = false;
+    try { dark = document.documentElement.classList.contains('dark'); } catch (e) { dark = false; }
+    return dark ? 0x000000 : 0xFFFFFF;
+  }
+
+  function applyContrastTint(object) {
+    var hex = contrastTintHex();
+    var count = tintFrameMaterials(object, hex);
+    if (!object || !object.traverse) return { hex: hex, count: count };
+    object.traverse(function (child) {
+      if (child.isMesh && child.material && child.material.name === 'FrameMaterial') {
+        try {
+          if (typeof child.material.metalness === 'number') child.material.metalness = 0;
+          if (typeof child.material.roughness === 'number') child.material.roughness = 0.55;
+          if (typeof child.material.envMapIntensity === 'number') child.material.envMapIntensity = 0.25;
+        } catch (e) {
+          /* keep the other meshes */
+        }
+      }
+    });
+    return { hex: hex, count: count };
+  }
+
   // Catalog model URLs are stored relative ("assets/models/ek902.glb").
   // Make them absolute so they resolve from any page the router serves.
   function resolveAssetUrl(url) {
@@ -266,10 +312,11 @@
 
   // FRM-1: renderer output setup shared by the section/shelf engines.
   // sRGB output + ACES filmic tone mapping give the metal/acetate/lens
-  // materials a photographic read instead of a flat shaded one; the
-  // shadow map is enabled here so the contact shadow (below) has a map
-  // to render into. All guarded — the jsdom stub renderer in the
-  // ghosting suite has none of these properties and must keep working.
+  // materials a photographic read instead of a flat shaded one.
+  // GO01 (2026-12-07): the shadow map stays DISABLED — the contact
+  // shadows it served are removed (they read as a dark blob under every
+  // frame). All guarded — the jsdom stub renderer in the ghosting suite
+  // has none of these properties and must keep working.
   function configureRenderer(renderer, isDark) {
     if (!renderer) return false;
     try {
@@ -279,69 +326,29 @@
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = isDark ? 1.05 : 1.1;
       }
-      if (renderer.shadowMap) {
-        renderer.shadowMap.enabled = true;
-        if (THREE && typeof THREE.PCFSoftShadowMap !== 'undefined') renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      }
       return true;
     } catch (e) {
       return false;
     }
   }
 
-  // FRM-1: depth cue — a soft contact shadow under the frame, on a
-  // ShadowMaterial plane (transparent except where the frame's shadow
-  // falls). Gives the floating frame a ground to sit on in both themes.
-  // Returns the plane, or null when shadows are unavailable.
+  // GO01 (2026-12-07): contact shadow REMOVED (was FRM-1: a soft shadow
+  // under the frame on a ShadowMaterial plane). The plane read as a dark
+  // blob on the solid display stages, so the depth cue is gone entirely:
+  // this is now a no-op returning null, kept only so existing callers /
+  // the shared-helper export shape do not break. Do not re-add a shadow
+  // plane without a rendered check proving it reads as a shadow, not a
+  // blob. Ghosting corrections (clearRect etc.) are untouched.
   function addContactShadow(THREE, scene, size, isDark) {
-    try {
-      if (!THREE || !THREE.ShadowMaterial || !THREE.PlaneGeometry || !scene || !size) return null;
-      var w = Math.max(size.x, size.z) * 1.6;
-      var plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, w),
-        new THREE.ShadowMaterial({ opacity: isDark ? 0.22 : 0.16 })
-      );
-      plane.rotation.x = -Math.PI / 2;
-      plane.position.y = -size.y * 0.55;
-      plane.receiveShadow = true;
-      scene.add(plane);
-      return plane;
-    } catch (e) {
-      return null;
-    }
+    return null;
   }
 
-  // FRM-1: wire the key light + model meshes for the contact shadow.
-  // Opaque frame/accent/temple meshes cast; lenses and nose pads do not
-  // (a transparent lens shadow reads as a grey blob). Returns false
-  // when the light has no shadow camera (jsdom stub) — the caller then
-  // simply has no shadow, never an exception.
+  // GO01 (2026-12-07): shadow wiring REMOVED with the contact shadow
+  // (was FRM-1: key light castShadow + model meshes castShadow). No-op
+  // returning false, kept for export-shape stability. Lighting, rotation,
+  // drag and camera code are untouched.
   function prepareShadows(keyLight, model, radius) {
-    try {
-      if (!keyLight || !keyLight.shadow) return false;
-      keyLight.castShadow = true;
-      if (keyLight.shadow.mapSize && keyLight.shadow.mapSize.set) keyLight.shadow.mapSize.set(512, 512);
-      var c = keyLight.shadow.camera;
-      if (c) {
-        c.left = -radius * 1.3;
-        c.right = radius * 1.3;
-        c.top = radius * 1.3;
-        c.bottom = -radius * 1.3;
-        c.near = 0.5;
-        c.far = 30;
-        if (c.updateProjectionMatrix) c.updateProjectionMatrix();
-      }
-      if (model && model.traverse) {
-        model.traverse(function (child) {
-          if (child.isMesh && child.material && child.material.name !== 'LensMaterial' && child.material.name !== 'PadMaterial') {
-            child.castShadow = true;
-          }
-        });
-      }
-      return true;
-    } catch (e) {
-      return false;
-    }
+    return false;
   }
 
   global.EyeKartThree = {
@@ -351,6 +358,8 @@
     applyEnvironment: applyEnvironment,
     frameObject: frameObject,
     tintFrameMaterials: tintFrameMaterials,
+    contrastTintHex: contrastTintHex,
+    applyContrastTint: applyContrastTint,
     enhanceFrameMaterials: enhanceFrameMaterials,
     configureRenderer: configureRenderer,
     addContactShadow: addContactShadow,

@@ -111,6 +111,7 @@
         scene: null,
         camera: null,
         pivot: null,
+        model: null,
         yaw: 0, // current turntable yaw on the pivot
         nudge: 0, // resting yaw set by the turn buttons
         pointerYaw: 0, // yaw from the pointer position, +/-0.7
@@ -150,6 +151,24 @@
       }
     });
 
+    // GO01 frame-contrast (Oram 2026-12-07): the theme toggle flips the
+    // `dark` class LIVE (no reload — eyekart-theme.js dispatches
+    // 'eyekart:theme-change' from apply()), so re-tint every loaded card
+    // to the new theme's contrast colour and re-render. Cards that have
+    // not loaded yet read the theme at load (buildCardScene), so they are
+    // correct by construction.
+    if (typeof global.document !== 'undefined' && global.document.addEventListener) {
+      global.document.addEventListener('eyekart:theme-change', function () {
+        if (!shared.applyContrastTint) return;
+        cards.forEach(function (card) {
+          if (!card.model || !card.ready) return;
+          try { shared.applyContrastTint(card.model); } catch (e) { /* keep the old tint */ }
+          card.dirty = true;
+        });
+        wake();
+      });
+    }
+
     // QA12: load one card's GLB only when needed. The shelf sits below
     // the fold, so each card loads when it approaches the viewport
     // (600px rootMargin, so it is ready before the user reaches it) or
@@ -169,11 +188,14 @@
           showFallback(card);
           return;
         }
-        // Show the frame in its catalog default finish so it reads
-        // clearly on the white card (EK-902's baked colour is pale).
-        if (card.tint && shared.tintFrameMaterials) {
-          try { shared.tintFrameMaterials(model, card.tint); } catch (e) { /* keep the baked colour */ }
-        }
+        // GO01 frame-contrast (Oram 2026-12-07): NO catalog tint here.
+        // The frame is tinted in buildCardScene AFTER enhanceFrameMaterials
+        // (shared.applyContrastTint) — black on the dark theme's ivory
+        // stage, white on the light theme's slate stage — because enhance
+        // would otherwise re-raise the env reflection on dark frames and
+        // the tint alone cannot show (measured: #202224 still rendered at
+        // ink luminance 0.88). card.tint stays on the record, unused for
+        // the render while the contrast rule is in effect.
         buildCardScene(THREE, renderer, card, model);
       });
     }
@@ -199,9 +221,11 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: card bg shows through
-      // FRM-1: sRGB output + ACES tone mapping + shadow map (guarded for
-      // the jsdom stub renderer in the ghosting suite). Theme changes
-      // reload the page, so build-time gating is sufficient.
+      // FRM-1: sRGB output + ACES tone mapping (guarded for
+      // the jsdom stub renderer in the ghosting suite). Theme is read live
+      // at build time; flips are handled by the 'eyekart:theme-change'
+      // listener below, not by a reload (the old "theme changes reload the
+      // page" note was wrong — eyekart-theme.js toggles the class live).
       var isDarkAtBuild = false;
       try { isDarkAtBuild = document.documentElement.classList.contains('dark'); } catch (e) { isDarkAtBuild = false; }
       if (shared.configureRenderer) shared.configureRenderer(renderer, isDarkAtBuild);
@@ -312,8 +336,9 @@
       // Theme-gated lighting (RC5) — same change as buildStageScene in
       // eyekart-section-3d.js: light theme gets a higher ambient base and
       // a stronger, warmer rim light; the dark path keeps the old values
-      // byte-identical. Theme changes reload the page, so build-time
-      // gating is sufficient.
+      // byte-identical. Build-time gating only sets the LIGHTS; the frame
+      // colour follows live flips via the 'eyekart:theme-change' listener
+      // below (the toggle does not reload the page).
       var isDark = false;
       try { isDark = document.documentElement.classList.contains('dark'); } catch (e) { isDark = false; }
       // One lighting recipe across the set: broad key, cooler edge light,
@@ -360,6 +385,14 @@
       if (shared.enhanceFrameMaterials) {
         try { shared.enhanceFrameMaterials(model, isDark); } catch (e) { /* keep the baked materials */ }
       }
+      // GO01 frame-contrast (Oram 2026-12-07): AFTER enhance — the frame
+      // is black on the dark theme's ivory stage, white on the light
+      // theme's slate stage. Must run after enhance, which would otherwise
+      // re-raise the env reflection and undo the matte pass. Overrides the
+      // catalog finish (card.tint) while the contrast rule is in effect.
+      if (shared.applyContrastTint) {
+        try { shared.applyContrastTint(model); } catch (e) { /* keep the enhanced materials */ }
+      }
 
       // Starting three-quarter pose on an inner group, inside a neutral
       // turntable pivot that carries the pointer/drift yaw.
@@ -369,18 +402,13 @@
       inner.add(model);
       pivot.add(inner);
       scene.add(pivot);
-      // FRM-1: soft contact shadow under the frame (depth cue). Fully
-      // guarded — no shadow when the renderer has no shadow map.
-      if (shared.prepareShadows && shared.addContactShadow) {
-        try {
-          shared.prepareShadows(key, model, framed.radius);
-          shared.addContactShadow(THREE, scene, framed.size, isDark);
-        } catch (e) { /* depth cue is optional */ }
-      }
+      // GO01 (2026-12-07): contact shadow removed — no shadow plane under
+      // the frame (it read as a dark blob on the solid display stages).
 
       card.scene = scene;
       card.camera = camera;
       card.pivot = pivot;
+      card.model = model; // GO01 frame-contrast: theme-flip re-tint target
       card.ready = true;
       card.dirty = true;
       wake();
