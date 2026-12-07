@@ -190,6 +190,52 @@
     return count;
   }
 
+  // GO01 frame-contrast (Oram 2026-12-07 — this OVERRIDES the earlier
+  // GO01 "never recolor the eyewear" constraint, on his direct instruction):
+  // the rendered frame is the OPPOSITE of its stage — BLACK on the dark
+  // theme's warm ivory stage (#EAE5DC), WHITE on the light theme's dark
+  // slate stage (#273442) — so it always reads against its container.
+  // TRADE-OFF, stated plainly: while this is in effect the frames show
+  // black/white by theme instead of their real gold / titanium / acetate
+  // finish colours. Revert by deleting the applyContrastTint call sites
+  // and restoring the catalog-tint calls (git revert of this commit).
+  //
+  // A plain tint is NOT enough (measured 2026-12-07: hero EK-902 tinted
+  // #202224 still rendered at ink luminance 0.88 on BOTH stages — see
+  // ~/workspace/eyekart-tests/go01-display/followup/frame-contrast/
+  // DIAGNOSIS.md). The GLB FrameMaterials are metallic (metalness 0.9)
+  // and enhanceFrameMaterials gives them a strong env reflection, so the
+  // diffuse tint barely shows — the frame is a mirror of the bright
+  // envmap. applyContrastTint therefore ALSO flattens the metal
+  // (metalness 0, roughness 0.55, envMapIntensity 0.25) so the diffuse
+  // colour shows instead of the envmap mirror. Lenses, pads and accents
+  // are untouched. Call AFTER enhanceFrameMaterials — enhance runs after
+  // the load-time tint and would otherwise re-raise the env reflection
+  // on dark frames and undo the matte pass.
+  function contrastTintHex() {
+    var dark = false;
+    try { dark = document.documentElement.classList.contains('dark'); } catch (e) { dark = false; }
+    return dark ? 0x000000 : 0xFFFFFF;
+  }
+
+  function applyContrastTint(object) {
+    var hex = contrastTintHex();
+    var count = tintFrameMaterials(object, hex);
+    if (!object || !object.traverse) return { hex: hex, count: count };
+    object.traverse(function (child) {
+      if (child.isMesh && child.material && child.material.name === 'FrameMaterial') {
+        try {
+          if (typeof child.material.metalness === 'number') child.material.metalness = 0;
+          if (typeof child.material.roughness === 'number') child.material.roughness = 0.55;
+          if (typeof child.material.envMapIntensity === 'number') child.material.envMapIntensity = 0.25;
+        } catch (e) {
+          /* keep the other meshes */
+        }
+      }
+    });
+    return { hex: hex, count: count };
+  }
+
   // Catalog model URLs are stored relative ("assets/models/ek902.glb").
   // Make them absolute so they resolve from any page the router serves.
   function resolveAssetUrl(url) {
@@ -312,6 +358,8 @@
     applyEnvironment: applyEnvironment,
     frameObject: frameObject,
     tintFrameMaterials: tintFrameMaterials,
+    contrastTintHex: contrastTintHex,
+    applyContrastTint: applyContrastTint,
     enhanceFrameMaterials: enhanceFrameMaterials,
     configureRenderer: configureRenderer,
     addContactShadow: addContactShadow,

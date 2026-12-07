@@ -194,6 +194,9 @@
     });
 
     // Hero specimen: re-tint the live frame when a finish dot is picked.
+    // (GO01 frame-contrast: a dot pick is an explicit user choice — it
+    // re-tints to the picked finish in matte form, and the next theme
+    // flip re-asserts the black/white contrast tint.)
     var heroStage = null;
     stages.forEach(function (stage) { if (stage.hero) heroStage = stage; });
     if (heroStage) {
@@ -212,6 +215,26 @@
           }
         });
       }
+    }
+
+    // GO01 frame-contrast (Oram 2026-12-07): the theme toggle flips the
+    // `dark` class LIVE (no reload — eyekart-theme.js dispatches
+    // 'eyekart:theme-change' from apply()), so re-tint every loaded model
+    // to the new theme's contrast colour and re-render. Models that have
+    // not loaded yet read the theme at load (buildStageScene), so they
+    // are correct by construction. A hero finish-dot pick is an explicit
+    // user choice and is NOT re-applied here — the next theme flip
+    // re-asserts the contrast tint over it.
+    if (typeof global.document !== 'undefined' && global.document.addEventListener) {
+      global.document.addEventListener('eyekart:theme-change', function () {
+        if (!shared.applyContrastTint) return;
+        stages.forEach(function (stage) {
+          if (!stage.model || !stage.ready) return;
+          try { shared.applyContrastTint(stage.model); } catch (e) { /* keep the old tint */ }
+          stage.dirty = true;
+        });
+        wake();
+      });
     }
 
     // QA12: load one stage's GLB only when needed. The hero stage loads
@@ -234,9 +257,14 @@
           showFallback(stage);
           return;
         }
-        if (stage.tint !== null && shared.tintFrameMaterials) {
-          try { shared.tintFrameMaterials(model, stage.tint); } catch (e) { /* keep the baked colour */ }
-        }
+        // GO01 frame-contrast (Oram 2026-12-07): NO catalog tint here.
+        // The frame is tinted in buildStageScene AFTER enhanceFrameMaterials
+        // (shared.applyContrastTint) — black on the dark theme's ivory
+        // stage, white on the light theme's slate stage — because enhance
+        // would otherwise re-raise the env reflection on dark frames and
+        // the tint alone cannot show (measured: #202224 still rendered at
+        // ink luminance 0.88). data-tint stays in the markup, unused for
+        // the render while the contrast rule is in effect.
         buildStageScene(THREE, renderer, stage, model);
       });
     }
@@ -264,8 +292,10 @@
       renderer.setClearColor(0x000000, 0); // transparent: stage bg shows through
       // FRM-1: sRGB output + ACES tone mapping (guarded for
       // the jsdom stub renderer in the ghosting suite, which has none of
-      // these properties). Theme changes reload the page, so build-time
-      // gating is sufficient.
+      // these properties). Theme is read live at build time; flips are
+      // handled by the 'eyekart:theme-change' listener below, not by a
+      // reload (the old "theme changes reload the page" note was wrong —
+      // eyekart-theme.js toggles the class live).
       var isDarkAtBuild = false;
       try { isDarkAtBuild = document.documentElement.classList.contains('dark'); } catch (e) { isDarkAtBuild = false; }
       if (shared.configureRenderer) shared.configureRenderer(renderer, isDarkAtBuild);
@@ -424,8 +454,9 @@
       // frosted cards and never adapted. In light theme raise the ambient
       // base and strengthen + warm the rim light, so pale gold gets a warm
       // edge against a light stage. Dark path keeps the old values
-      // byte-identical. Theme changes reload the page (eyekart-theme.js),
-      // so build-time gating is sufficient — no scene rebuild on toggle.
+      // byte-identical. Build-time gating only sets the LIGHTS; the frame
+      // colour follows live flips via the 'eyekart:theme-change' listener
+      // below (the toggle does not reload the page).
       var isDark = false;
       try { isDark = document.documentElement.classList.contains('dark'); } catch (e) { isDark = false; }
       // One lighting recipe across the set — slightly stronger than the
@@ -482,6 +513,14 @@
       // loaded model, before it is posed.
       if (shared.enhanceFrameMaterials) {
         try { shared.enhanceFrameMaterials(model, isDark); } catch (e) { /* keep the baked materials */ }
+      }
+      // GO01 frame-contrast (Oram 2026-12-07): AFTER enhance — the frame
+      // is black on the dark theme's ivory stage, white on the light
+      // theme's slate stage. Must run after enhance, which would otherwise
+      // re-raise the env reflection and undo the matte pass. Overrides the
+      // catalog finish (data-tint) while the contrast rule is in effect.
+      if (shared.applyContrastTint) {
+        try { shared.applyContrastTint(model); } catch (e) { /* keep the enhanced materials */ }
       }
 
       // Starting three-quarter pose on an inner group, inside a neutral
