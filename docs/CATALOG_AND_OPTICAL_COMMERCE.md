@@ -59,7 +59,7 @@ Lens configurations are evaluated against the following engineering configuratio
 | `Digital Single Vision` | KES 0 | ENGINEERING DEFAULT | Yes | Monofocal lenses |
 | `Blue Defense Plano` | KES 1,800 | CONFIGURATION REQUIRED | No (Non-Rx) | Non-corrective blue-light filtering lenses |
 | `Office Near-Variable` | KES 6,500 | CONFIGURATION REQUIRED | Yes | Intermediate & reading occupational lenses |
-| `Digital Free-Form Progressive` | KES 12,500 | CONFIGURATION REQUIRED | Yes | Progressive multi-focal lenses |
+| `Free-Form Progressive` | KES 8,500 | ENGINEERING DEFAULT | Yes | Progressive multi-focal lenses |
 
 *Unknown lens types are rejected with `400 INVALID_LENS_TYPE`.*
 

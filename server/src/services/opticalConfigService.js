@@ -12,7 +12,7 @@
  * 2. LENS OPTIONS & SURCHARGES (Lens Types, Indices, Coatings):
  *    CLASSIFICATION: CONFIGURATION REQUIRED / ENGINEERING DEFAULTS (UNVERIFIED)
  *    SOURCE: Scaffolding defaults inherited from pricingService.js / lens-configurator-engine.js.
- *    NOTE: These prices (e.g. 1800, 6500, 12500 KES) are engineering configuration defaults,
+ *    NOTE: These prices (e.g. 1800, 6500, 8500 KES) are engineering configuration defaults,
  *    NOT verified EyeKart Healthcare Limited commercial contracts. Formal commercial sign-off
  *    by the business owner is required before production freeze.
  * 
@@ -60,7 +60,6 @@ const LENS_TYPES = {
   // unverified commercial price, awaiting business sign-off.
   'Digital Non-Rx Screen': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
   'Office Near-Variable': { price: 6500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
-  'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   // Owner decision (Oram, 2026-12-07): the lens panel submits its own
   // names for these options and the server rejected them (400
   // INVALID_LENS_TYPE), so no prescription quote from the browser could
@@ -71,10 +70,14 @@ const LENS_TYPES = {
   // 'Single Vision (Distance)' / '(Near)' are the panel's names for plain
   // single vision (KSh 0, same as 'Single Vision' — the server does not
   // distinguish distance/near single vision). 'Free-Form Progressive' is
-  // the panel's name for a progressive at the panel's +KSh 8,500 — NOTE:
-  // the existing 'Digital Free-Form Progressive' key is KSh 12,500 and no
-  // client submits it, so two progressive prices now exist in this table;
-  // reconciling them is an owner pricing call, not a code fix.
+  // the panel's name for a progressive at the panel's +KSh 8,500.
+  // Owner decision (Oram, 2026-12-07): 8,500 is the single progressive
+  // price. The pre-existing 'Digital Free-Form Progressive' key at
+  // KSh 12,500 was removed — no product client submitted it (zero
+  // references in assets/ and Stitch/; only a docs table row and dormant
+  // scratch/verify_phase10 check #20, both updated to 8,500 with this
+  // change) — so no quote anywhere can charge 12,500 for progressive
+  // lenses anymore.
   // 'anti_fatigue' is the panel's price-table key for its anti-fatigue
   // option (KSh 1,800); no current code path submits it as a lensType
   // (the configurator falls back to 'Digital Single Vision'), so this
