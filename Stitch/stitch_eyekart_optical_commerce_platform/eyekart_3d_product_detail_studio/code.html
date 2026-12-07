@@ -70,7 +70,7 @@
 <div class="relative flex-1 w-full flex items-center justify-center cursor-grab active:cursor-grabbing select-none" id="rotationArea">
 <!-- Simulated Frame Graphic / Asset Showcase -->
 <div class="relative w-full max-w-lg aspect-[16/9] flex items-center justify-center transition-transform duration-300" id="frameDisplayContainer">
-<img class="w-full h-full object-contain filter drop-shadow-xl select-none pointer-events-none transition-opacity duration-300" alt="Precision studio photograph of EyeKart EK-902 hexagonal eyeglasses crafted from brushed champagne Japanese titanium, shown floating at dynamic angle against neutral optical backdrop with sharp anti-reflective lens refraction" data-alt="Precision studio photograph of EyeKart EK-902 hexagonal eyeglasses crafted from brushed champagne Japanese titanium, shown floating at dynamic angle against neutral optical backdrop with sharp anti-reflective lens refraction" id="mainFrameImage" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDTSWoic7v0hdjiW3sbgIuVxuBUYW1rQ714z4iiSzJu5b67ttqMAJi_akpnwXaasZQIvOUaZqhZxG-f2xmZCdcj0lxTPKDclf2U7gg4ewuwXNp2zRTER51wJwXNOOhMErDhDdl2dEwWDyqLK0NPWrR6SFRDLp8RYax552cUGU5KuJXYASwH0JA2Zwr2zc7O_FrQHEYT8ZoLd53kvkpYGuX4BxYIoq4HTDBS7_GIk6rK0qPja1A0ZBDs2Q"/>
+<img class="w-full h-full object-contain filter select-none pointer-events-none transition-opacity duration-300" alt="Precision studio photograph of EyeKart EK-902 hexagonal eyeglasses crafted from brushed champagne Japanese titanium, shown floating at dynamic angle against neutral optical backdrop with sharp anti-reflective lens refraction" data-alt="Precision studio photograph of EyeKart EK-902 hexagonal eyeglasses crafted from brushed champagne Japanese titanium, shown floating at dynamic angle against neutral optical backdrop with sharp anti-reflective lens refraction" id="mainFrameImage" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDTSWoic7v0hdjiW3sbgIuVxuBUYW1rQ714z4iiSzJu5b67ttqMAJi_akpnwXaasZQIvOUaZqhZxG-f2xmZCdcj0lxTPKDclf2U7gg4ewuwXNp2zRTER51wJwXNOOhMErDhDdl2dEwWDyqLK0NPWrR6SFRDLp8RYax552cUGU5KuJXYASwH0JA2Zwr2zc7O_FrQHEYT8ZoLd53kvkpYGuX4BxYIoq4HTDBS7_GIk6rK0qPja1A0ZBDs2Q"/>
 <!-- Reticle / Optical Blueprint Target (Overlay on toggle) -->
 <div class="absolute inset-0 pointer-events-none opacity-0 transition-opacity duration-300 flex items-center justify-center" id="blueprintReticle">
 <svg class="w-full h-full text-cyan-accent/70" fill="none" viewbox="0 0 500 280">
@@ -189,7 +189,7 @@
 <span class="text-outline text-xs">•</span>
 <a class="font-body-sm text-body-sm text-secondary hover:underline" href="#clinicalNotes">84 Nairobi Clinic Reviews</a>
 <span class="text-outline text-xs">•</span>
-<span class="font-label-sm text-label-sm text-outline">SKU: EK-TI-902-NBI</span>
+<span class="font-label-sm text-label-sm text-outline">SKU: EK-902</span>
 </div>
 </div>
 <!-- Price Display Block — QA B2: catalog price only (EK-902 KSh 18,500); no compare-at (compareAtPrice null) and no save badge. Compare-at / save badge are created at runtime by product-detail.js syncPriceTruth() only for frames that have a compareAtPrice. -->
@@ -638,7 +638,12 @@
     }
 
     function setStudioLight(preset) {
-      const stage = document.getElementById('viewerStage');
+      // GO01 (2026-12-07): the stage background is owned by the CSS tokens
+      // (--ek-stage / --ek-stage-inverse in eyekart-design-system.css).
+      // These presets used to set stage.style.backgroundColor inline, which
+      // beat the stylesheet and re-introduced a non-token stage after every
+      // click. The buttons now only move the active state + toast; the stage
+      // stays the flat token colour in both themes.
       const btns = [document.getElementById('lightStudio'), document.getElementById('lightGolden'), document.getElementById('lightClinical')];
       btns.forEach(b => {
         b.classList.remove('bg-primary', 'text-on-primary');
@@ -646,15 +651,12 @@
       });
 
       if (preset === 'studio') {
-        stage.style.backgroundColor = isDarkBg ? '#191c20' : '#ffffff';
         document.getElementById('lightStudio').classList.add('bg-primary', 'text-on-primary');
         showToast('Studio Neutral Lighting (5000K)', 'wb_sunny');
       } else if (preset === 'golden') {
-        stage.style.backgroundColor = isDarkBg ? '#2d231a' : '#FFF9F0';
         document.getElementById('lightGolden').classList.add('bg-primary', 'text-on-primary');
         showToast('Nairobi Golden Hour Ambient Applied', 'flare');
       } else if (preset === 'clinical') {
-        stage.style.backgroundColor = isDarkBg ? '#14202c' : '#F0F8FF';
         document.getElementById('lightClinical').classList.add('bg-primary', 'text-on-primary');
         showToast('Clinical Daylight Calibrated (6500K)', 'lightbulb');
       }
@@ -662,12 +664,12 @@
 
     function toggleCanvasBg() {
       isDarkBg = !isDarkBg;
-      const stage = document.getElementById('viewerStage');
+      // GO01 (2026-12-07): no inline stage background here either — the
+      // stage stays the flat token colour; switch themes (site theme
+      // toggle) to see the other token. Only the toast still fires.
       if (isDarkBg) {
-        stage.style.backgroundColor = '#191c20';
         showToast('Contrast High-Density Canvas Active', 'dark_mode');
       } else {
-        stage.style.backgroundColor = '#ffffff';
         showToast('Optical Clean Studio Canvas Active', 'light_mode');
       }
     }
