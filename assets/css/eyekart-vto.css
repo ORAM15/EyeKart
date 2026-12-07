@@ -1,0 +1,76 @@
+/* Studio-only layout. Media, fitting coordinates, and render layers share one stage. */
+.go03-vto {
+  --vto-surface: #fffdf8;
+  --vto-line: #d8d1c6;
+  --vto-ink: #191d25;
+  --vto-muted: #505966;
+  --vto-action: #182433;
+  --vto-action-text: #fff;
+  --vto-focus: #175caf;
+  color: var(--vto-ink);
+}
+.dark .go03-vto {
+  --vto-surface: #121a29;
+  --vto-line: #39465d;
+  --vto-ink: #edf2fc;
+  --vto-muted: #bec9da;
+  --vto-action: #dce6ff;
+  --vto-action-text: #121a29;
+  --vto-focus: #adbcff;
+}
+.go03-vto-intro { margin-bottom: 1.25rem; max-width: 44rem; }
+.go03-vto-intro p { margin-top: .45rem; color: var(--vto-muted); }
+.go03-vto-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); gap: 1.25rem; align-items: start; }
+.go03-vto-workspace, .go03-vto-details { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .85rem; }
+.go03-vto-panel { padding: clamp(.85rem, 2vw, 1.25rem); border: 1px solid var(--vto-line); border-radius: .85rem; background: var(--vto-surface); }
+.go03-vto-workspace h2, .go03-vto-fit h3 { font-weight: 650; }
+.go03-vto-product-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.go03-vto-product-heading button { flex: 0 0 auto; }
+.go03-vto-status { min-height: 1.5rem; color: var(--vto-muted); }
+.go03-vto-fit { display: grid; gap: .45rem; padding: .75rem 0; border-block: 1px solid var(--vto-line); }
+.go03-vto-fit p { color: var(--vto-muted); }
+.go03-vto-slider { display: flex; gap: .75rem; align-items: center; }
+.go03-vto-slider input { flex: 1; min-width: 0; min-height: 36px; accent-color: var(--vto-focus); }
+.go03-vto-slider output { min-width: 2.5ch; text-align: right; }
+.go03-vto-specs { border-radius: .5rem; }
+.go03-vto-shopping, .go03-vto-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.go03-vto-shopping > a { flex: 1 0 auto; }
+.go03-vto button, .go03-vto a { -webkit-tap-highlight-color: transparent; }
+.go03-vto :where(button, a, input):focus-visible { outline: 2px solid var(--vto-focus); outline-offset: 2px; }
+.go03-vto-button, .go03-vto-stage-button, .go03-vto-frame-picker button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-height: 44px; min-width: 44px; padding: .45rem .8rem; border: 1px solid var(--vto-line);
+  border-radius: .5rem; color: var(--vto-ink); background: var(--vto-surface); font-size: .875rem; font-weight: 600;
+}
+.go03-vto-button:hover, .go03-vto-frame-picker button:hover { border-color: var(--vto-focus); }
+.go03-vto-button:disabled { opacity: .65; cursor: wait; }
+.go03-vto-button[aria-pressed="true"], .go03-vto-frame-picker button[aria-pressed="true"] { border-color: var(--vto-focus); box-shadow: inset 0 0 0 1px var(--vto-focus); }
+.go03-vto-primary { background: var(--vto-action); color: var(--vto-action-text); border-color: var(--vto-action); }
+.go03-vto-frame-picker { display: flex; gap: .5rem; overflow-x: auto; padding: .4rem .2rem .55rem; }
+.go03-vto-frame-picker button { flex: 0 0 auto; }
+.go03-vto-finish-picker { display: flex; flex-wrap: wrap; gap: .35rem; }
+.go03-vto-finish-picker button { min-height: 44px; min-width: 44px; border-radius: .5rem; display: grid; place-items: center; }
+.go03-vto-finish-picker button[aria-pressed="true"] { outline: 1px solid var(--vto-focus); }
+.go03-vto-finish-picker button::before { content: ''; width: 1.5rem; height: 1.5rem; border: 1px solid var(--vto-line); border-radius: 50%; background: var(--vto-finish, transparent); }
+
+.go03-vto #vtoViewportStage { aspect-ratio: 16 / 10; isolation: isolate; border-radius: .85rem; background: #161b24; }
+.go03-vto #vtoViewportStage:fullscreen { width: 100%; height: 100%; border-radius: 0; }
+.go03-vto #vtoViewportStage img, .go03-vto #vtoViewportStage video { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.go03-vto-stage-tools { position: absolute; inset: .65rem .65rem auto auto; z-index: 12; display: flex; gap: .45rem; }
+.go03-vto-stage-button { background: #111822; color: #fff; border-color: #768090; }
+.go03-vto-stage-note { position: absolute; left: .65rem; top: .65rem; z-index: 12; color: #fff; background: #111822; border-radius: .35rem; padding: .35rem .55rem; pointer-events: none; }
+.go03-vto-empty { z-index: 10; display: grid; place-items: center; background: rgba(14, 20, 29, .75); padding: .8rem; }
+.go03-vto-empty-card { padding: 1rem; background: #151d2a; color: #f3f6ff; border: 1px solid #5e687a; border-radius: .7rem; text-align: center; }
+.go03-vto-camera-icon { font-size: 1.75rem; }
+.go03-vto-empty-card p { margin: .4rem 0 .8rem; }
+.go03-vto-empty-card .go03-vto-actions { justify-content: center; }
+.go03-vto .hidden { display: none; }
+@supports selector(:has(*)) {
+  .go03-vto-workspace:has(#vtoCameraOffOverlay:not(.hidden)) :is(#vtoStartCameraDock, #vtoUploadPhotoDock) { display: none; }
+}
+@media (max-width: 900px) {
+  .go03-vto-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .go03-vto #vtoViewportStage { aspect-ratio: 4 / 5; }
+}
