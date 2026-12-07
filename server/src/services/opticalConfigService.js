@@ -75,9 +75,16 @@ const COATINGS = {
   // Neutralized standard descriptions
   'Anti-Glare AR': { price: 1500, classification: 'ENGINEERING_DEFAULT' },
   'BlueShield 420nm': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'BlueShield UV420 High-Energy Filter': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'Crizal-Grade Hydrophobic Anti-Glare': { price: 1500, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
-  'Diamond Hard-Coat Scratch Armour': { price: 1400, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
+  // Owner decision (Oram, 2026-12-07): the three coatings the lens
+  // configurator selects by default are INCLUDED in the pair price — the
+  // server charges KSh 0 for them, matching the panel, which shows them as
+  // "Included" / "+ KSh 0 (Bundle)". Only these three defaults are bundled;
+  // the other coatings keep their engineering-default prices, so the Rx
+  // control quote (EK-902 + Single Vision + 1.60 + Anti-Glare AR = 24,800)
+  // is unchanged.
+  'BlueShield UV420 High-Energy Filter': { price: 0, classification: 'ENGINEERING_DEFAULT' },
+  'Crizal-Grade Hydrophobic Anti-Glare': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
+  'Diamond Hard-Coat Scratch Armour': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
 };
 
 /**
