@@ -262,7 +262,7 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: stage bg shows through
-      // FRM-1: sRGB output + ACES tone mapping + shadow map (guarded for
+      // FRM-1: sRGB output + ACES tone mapping (guarded for
       // the jsdom stub renderer in the ghosting suite, which has none of
       // these properties). Theme changes reload the page, so build-time
       // gating is sufficient.
@@ -492,16 +492,8 @@
       inner.add(model);
       pivot.add(inner);
       scene.add(pivot);
-      // FRM-1: soft contact shadow under the frame (depth cue). Fully
-      // guarded — prepareShadows/addContactShadow return false/null
-      // when the renderer has no shadow map (jsdom stub), so the stage
-      // simply renders without a shadow there.
-      if (shared.prepareShadows && shared.addContactShadow) {
-        try {
-          shared.prepareShadows(key, model, framed.radius);
-          shared.addContactShadow(THREE, scene, framed.size, isDark);
-        } catch (e) { /* depth cue is optional */ }
-      }
+      // GO01 (2026-12-07): contact shadow removed — no shadow plane under
+      // the frame (it read as a dark blob on the solid display stages).
 
       stage.scene = scene;
       stage.camera = camera;

@@ -199,7 +199,7 @@
       }
       renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
       renderer.setClearColor(0x000000, 0); // transparent: card bg shows through
-      // FRM-1: sRGB output + ACES tone mapping + shadow map (guarded for
+      // FRM-1: sRGB output + ACES tone mapping (guarded for
       // the jsdom stub renderer in the ghosting suite). Theme changes
       // reload the page, so build-time gating is sufficient.
       var isDarkAtBuild = false;
@@ -369,14 +369,8 @@
       inner.add(model);
       pivot.add(inner);
       scene.add(pivot);
-      // FRM-1: soft contact shadow under the frame (depth cue). Fully
-      // guarded — no shadow when the renderer has no shadow map.
-      if (shared.prepareShadows && shared.addContactShadow) {
-        try {
-          shared.prepareShadows(key, model, framed.radius);
-          shared.addContactShadow(THREE, scene, framed.size, isDark);
-        } catch (e) { /* depth cue is optional */ }
-      }
+      // GO01 (2026-12-07): contact shadow removed — no shadow plane under
+      // the frame (it read as a dark blob on the solid display stages).
 
       card.scene = scene;
       card.camera = camera;
