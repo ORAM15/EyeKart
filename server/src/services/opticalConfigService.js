@@ -60,7 +60,31 @@ const LENS_TYPES = {
   // unverified commercial price, awaiting business sign-off.
   'Digital Non-Rx Screen': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
   'Office Near-Variable': { price: 6500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
-  'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
+  'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  // Owner decision (Oram, 2026-12-07): the lens panel submits its own
+  // names for these options and the server rejected them (400
+  // INVALID_LENS_TYPE), so no prescription quote from the browser could
+  // succeed. The server now learns the panel's names — the panel titles
+  // stay exactly as they are. Same style as the 'Digital Non-Rx Screen'
+  // entry above: the panel's name as the key, priced at the panel's
+  // displayed price so the server quote agrees with the panel total.
+  // 'Single Vision (Distance)' / '(Near)' are the panel's names for plain
+  // single vision (KSh 0, same as 'Single Vision' — the server does not
+  // distinguish distance/near single vision). 'Free-Form Progressive' is
+  // the panel's name for a progressive at the panel's +KSh 8,500 — NOTE:
+  // the existing 'Digital Free-Form Progressive' key is KSh 12,500 and no
+  // client submits it, so two progressive prices now exist in this table;
+  // reconciling them is an owner pricing call, not a code fix.
+  // 'anti_fatigue' is the panel's price-table key for its anti-fatigue
+  // option (KSh 1,800); no current code path submits it as a lensType
+  // (the configurator falls back to 'Digital Single Vision'), so this
+  // entry is defensive — it makes the name valid at the panel's price if
+  // anything ever sends it. All four are ENGINEERING_DEFAULTs: unverified
+  // commercial prices, awaiting business sign-off.
+  'Single Vision (Distance)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Single Vision (Near)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Free-Form Progressive': { price: 8500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'anti_fatigue': { price: 1800, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
 };
 
 const LENS_INDICES = {
