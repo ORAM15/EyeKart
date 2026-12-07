@@ -254,7 +254,13 @@
       const activeSku = item.sku || this.getSelectedSku();
       const frameData = global.CatalogService ? global.CatalogService.getBySku(activeSku) : null;
       const frameName = item.name || (frameData ? frameData.name : "Optical Atelier Frame");
-      let framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : 14800);
+      // QA B2 follow-up: the old 14800 fallback was the stale pre-B2
+      // EK-902 price. The fallback only runs when the SKU is unknown
+      // (no frameData), so read the catalog hero frame (EK-902) price
+      // live from CatalogService instead; the 18500 literal is only the
+      // last resort if the catalog failed to load at all.
+      const heroFrame = global.CatalogService ? global.CatalogService.getBySku('EK-902') : null;
+      let framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : (heroFrame ? heroFrame.price : 18500));
       const activeVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
 
       // Strongly-typed lens configuration & prescription metadata
