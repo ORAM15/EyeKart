@@ -50,6 +50,15 @@ const LENS_TYPES = {
   'Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Digital Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Blue Defense Plano': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
+  // Launch sprint (2026-12-07): the lens configurator submits this exact
+  // name for its 'screen_zeropower' option ('Digital Non-Rx Screen',
+  // +KSh 1,800 plano blue-light filter). It was missing here, so a
+  // configurator-built non-Rx quote failed server validation with
+  // INVALID_LENS_TYPE even though the frontend had already charged for
+  // it. Same price as 'Blue Defense Plano' — the same plano product
+  // under the configurator's name. Still an ENGINEERING_DEFAULT:
+  // unverified commercial price, awaiting business sign-off.
+  'Digital Non-Rx Screen': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
   'Office Near-Variable': { price: 6500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
 };
@@ -262,6 +271,22 @@ function isPrescriptionRequired(lensConfig) {
   return false;
 }
 
+/**
+ * True when a lens configuration is a non-prescription (plano) lens.
+ * A plano lens has zero optical power, so lens index cannot change its
+ * thickness: charging a high-index surcharge on it is unjustified.
+ * pricingService zeroes the index fee for these configs (launch sprint
+ * 2026-12-07); the lens-type charge itself (e.g. KSh 1,800 for the
+ * blue-light filter) still applies and is shown on the configurator card.
+ */
+const NON_RX_LENS_TYPES = new Set(['Blue Defense Plano', 'Digital Non-Rx Screen']);
+function isNonRxLensConfig(lensConfig) {
+  if (!lensConfig || typeof lensConfig !== 'object') return false;
+  if (NON_RX_LENS_TYPES.has(lensConfig.lensType)) return true;
+  const mode = String(lensConfig.prescriptionMode || lensConfig.prescription_mode || '').toLowerCase();
+  return mode === 'plano' || mode === 'no_rx';
+}
+
 module.exports = {
   OPTICAL_CONFIG_AUDIT,
   LENS_TYPES,
@@ -270,5 +295,6 @@ module.exports = {
   validateVariant,
   validateLensConfig,
   validateRefractivePowers,
-  isPrescriptionRequired
+  isPrescriptionRequired,
+  isNonRxLensConfig
 };

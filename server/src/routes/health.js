@@ -39,7 +39,8 @@ async function healthRoutes(fastify, options) {
       database: { status: 'error' },
       storage: { status: 'error' },
       configuration: { status: 'error' },
-      outbox: { status: 'error' }
+      outbox: { status: 'error' },
+      catalog: { status: 'error' }
     };
 
     // Check A: Database connectivity & pool metrics
@@ -116,7 +117,32 @@ async function healthRoutes(fastify, options) {
       checks.outbox = { status: 'error', error: 'Database unavailable' };
     }
 
-    const isReady = isDbHealthy && isStorageHealthy && isConfigHealthy && isOutboxHealthy;
+    // Check E: Catalog must be non-empty — never flip readiness while
+    // the catalog is empty (launch-sprint rule). Worker 2 (2026-12-07)
+    // found GET /api/ready returned ready:true with an EMPTY catalog,
+    // which let the frontend treat an unseeded backend as ready; the
+    // guest gate then never appeared live because boot() only sets
+    // state.ready on a 200 readiness response. The count query runs
+    // only when the database is healthy, so it cannot mask a DB outage.
+    let isCatalogHealthy = false;
+    if (isDbHealthy) {
+      try {
+        const catRes = await query(`SELECT COUNT(*) as count FROM products WHERE is_active = true`);
+        const productCount = parseInt(catRes.rows[0]?.count || '0', 10);
+        if (productCount > 0) {
+          checks.catalog = { status: 'ok', productCount };
+          isCatalogHealthy = true;
+        } else {
+          checks.catalog = { status: 'error', productCount: 0, error: 'Catalog is empty — no active products' };
+        }
+      } catch (err) {
+        checks.catalog = { status: 'error', error: 'Catalog count query failed' };
+      }
+    } else {
+      checks.catalog = { status: 'error', error: 'Database unavailable' };
+    }
+
+    const isReady = isDbHealthy && isStorageHealthy && isConfigHealthy && isOutboxHealthy && isCatalogHealthy;
     const statusCode = isReady ? 200 : 503;
 
     return reply.status(statusCode).send({

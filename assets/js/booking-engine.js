@@ -335,8 +335,24 @@
           const nameInput = document.querySelector('input[name="patient_name"], input[placeholder*="Full Name" i]');
           const phoneInput = document.querySelector('input[name="patient_phone"], input[placeholder*="Phone" i], input[type="tel"]');
 
-          const patientName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'Zawadi Kamau';
-          const phone = phoneInput && phoneInput.value.trim() ? phoneInput.value.trim() : '+254 712 345 678';
+          // Launch sprint 2026-12-07: NEVER silently book under a
+          // fabricated patient. The old fallback minted the booking as
+          // 'Zawadi Kamau' / '+254 712 345 678' when the fields were
+          // empty — a real clinic request under a fake identity. This
+          // binding is currently dead in the browser (no page carries a
+          // button[onclick*="alert"]; the live paths are the
+          // 'booking-confirm' action and 'booking-form' submit in
+          // eyekart-actions.js, which already refuse empty name/phone
+          // via validateBooking). If this binding is ever revived, empty
+          // fields must refuse the same way — not invent a patient.
+          const patientName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : '';
+          const phone = phoneInput && phoneInput.value.trim() ? phoneInput.value.trim() : '';
+          if (!patientName || !phone) {
+            if (global.EyeKartStore && global.EyeKartStore.showToast) {
+              global.EyeKartStore.showToast('Please enter the patient name and phone number to book — demo details are never used for a real booking.', 'info');
+            }
+            return;
+          }
 
           // F06: the practitioner and service the page shows in the
           // dossier are the ones the user picked (selectDoctor /
