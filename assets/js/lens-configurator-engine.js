@@ -622,10 +622,10 @@
       // authoritative LENS_INDICES (opticalConfigService) — the backend
       // re-prices every quote and ignores client totals, so a displayed
       // price that differs from the server's is a false total. 1.56 was
-      // 2,500 (server 2,400), 1.74 was 13,000 (server 14,500). 1.61 is
-      // left untouched: the panel offers it but the server has no 1.61
-      // key and rejects it — that needs a business decision, not a
-      // silent price edit (see sprint report).
+      // 2,500 (server 2,400), 1.74 was 13,000 (server 14,500). 1.61 was
+      // left untouched in the sprint because the server had no 1.61 key
+      // and rejected it — Oram decided 2026-12-07 to add it to the
+      // server at KSh 5,000, so the panel and server now agree.
       const indexInputs = document.querySelectorAll(dom.lensIndexRadios || 'input[name="lens_index"]');
       const indexPrices = {
         '1.50': 0,

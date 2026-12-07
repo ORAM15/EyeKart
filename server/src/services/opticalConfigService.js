@@ -67,6 +67,12 @@ const LENS_INDICES = {
   '1.50': { price: 0, minIndex: 1.50, classification: 'ENGINEERING_DEFAULT' },
   '1.56': { price: 2400, minIndex: 1.56, classification: 'ENGINEERING_DEFAULT' },
   '1.60': { price: 4800, minIndex: 1.60, classification: 'ENGINEERING_DEFAULT' },
+  // Owner decision (Oram, 2026-12-07): add the 1.61 index the lens panel
+  // already offers at +KSh 5,000. The server previously had no 1.61 key
+  // and rejected quotes using it (400 INVALID_LENS_INDEX). Still an
+  // ENGINEERING_DEFAULT: unverified commercial price, awaiting business
+  // sign-off. Panel price was already 5,000 — the server now agrees.
+  '1.61': { price: 5000, minIndex: 1.61, classification: 'ENGINEERING_DEFAULT' },
   '1.67': { price: 8200, minIndex: 1.67, classification: 'ENGINEERING_DEFAULT' },
   '1.74': { price: 14500, minIndex: 1.74, requiresHighIndexSupport: true, classification: 'ENGINEERING_DEFAULT' }
 };
