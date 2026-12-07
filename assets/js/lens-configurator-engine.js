@@ -119,8 +119,17 @@
       }
 
       // Update frame base price line in bottom bar
-      const framePriceSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong, .fixed.bottom-0 span')).find(s => 
-        s.parentElement?.textContent?.includes('Frame:') || s.textContent.includes('14,800') || s.textContent.includes('13,800')
+      // QA B2 follow-up: match the <strong> price element ONLY. The old
+      // 'strong, span' query matched the outer "Frame:" label span first
+      // (its parent div contains 'Frame:'), and writing the price into
+      // it wiped the "Frame:" label — then updateTotal()'s lens finder
+      // overwrote the same span with the lens amount, so the bottom bar
+      // showed "KSh 8,200 + 1.67 BlueShield: KSh 8,200" and no frame
+      // price at all (pre-existing on main, verified on pristine
+      // 99092a7). The <strong>'s own parent is the "Frame:" span, so
+      // this still matches the right element.
+      const framePriceSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
+        s.parentElement?.textContent?.includes('Frame:') || s.textContent.includes('18,500') || s.textContent.includes('13,800')
       );
       if (framePriceSpan) {
         framePriceSpan.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(this.framePrice) : `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
@@ -654,17 +663,23 @@
       const total = this.framePrice + this.lensBasePrice + this.indexPrice + this.coatingsPrice;
       
       // Update bottom bar breakdown
-      const frameSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong, .fixed.bottom-0 span')).find(s => 
+      // QA B2 follow-up: match <strong> price elements only (see the
+      // note above _bindFrameSummary's framePriceSpan — the old
+      // 'strong, span' queries matched the outer label spans and wiped
+      // them). The frame amount is the <strong> inside the "Frame:"
+      // label span; the lens amount is the <strong> inside the
+      // "1.67 BlueShield:" label span.
+      const frameSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
         s.parentElement?.textContent?.includes('Frame:')
       );
       if (frameSpan) {
         frameSpan.textContent = `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
       }
 
-      const lensSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong, .fixed.bottom-0 span')).find(s => 
-        s.parentElement?.textContent?.includes('BlueShield:') || s.parentElement?.textContent?.includes('Index') || s.parentElement?.textContent?.includes('+')
+      const lensSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
+        s.parentElement?.textContent?.includes('BlueShield:')
       );
-      if (lensSpan && lensSpan.parentElement?.textContent?.includes('+')) {
+      if (lensSpan) {
         const lensAddons = this.lensBasePrice + this.indexPrice + this.coatingsPrice;
         lensSpan.textContent = `KSh ${Number(lensAddons).toLocaleString('en-KE')}`;
       }
