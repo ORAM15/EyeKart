@@ -17,6 +17,7 @@ async function healthRoutes(fastify, options) {
     const memUsage = process.memoryUsage();
     return reply.status(200).send({
       status: 'ok',
+      mode: config.mode,
       uptime,
       uptimeSeconds: uptime,
       memory: {
@@ -71,7 +72,7 @@ async function healthRoutes(fastify, options) {
     let isStorageHealthy = false;
     try {
       const sp = getStorageProvider();
-      if (!config.isProd || sp.isConfigured) {
+      if (sp.isConfigured || ['LOCAL', 'DISABLED'].includes(sp.name)) {
         checks.storage = { status: 'ok', provider: sp.name };
         isStorageHealthy = true;
       } else {
@@ -121,6 +122,7 @@ async function healthRoutes(fastify, options) {
 
     return reply.status(statusCode).send({
       ready: isReady,
+      mode: config.mode,
       status: isReady ? 'ready' : 'unavailable',
       checks,
       timestamp: new Date().toISOString()

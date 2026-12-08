@@ -3,6 +3,7 @@
  * Exposes server-authoritative payment initiation, status queries with IDOR protection,
  * and Safaricom Daraja STK Push integration.
  */
+const config = require('../config/env');
 const { getPaymentProvider, demoInstance, darajaInstance } = require('../services/payment');
 const { getPaymentStatus, expirePendingPayments } = require('../services/payment/paymentService');
 const { requireAuth } = require('../middleware/auth');
@@ -100,10 +101,10 @@ async function paymentRoutes(fastify, options) {
 
   // 3. POST /api/payments/demo/initiate - Backward compatible demo initiation endpoint
   fastify.post('/api/payments/demo/initiate', { preHandler: requireAuth }, async (req, reply) => {
-    if (process.env.NODE_ENV === 'production') {
+    if (!config.isDemo) {
       return reply.status(403).send({
         success: false,
-        error: 'Demo payment initiation is disabled in production environments.',
+        error: 'Demo payment initiation is disabled outside demonstration mode.',
         code: 'FORBIDDEN_IN_PRODUCTION'
       });
     }
@@ -155,10 +156,10 @@ async function paymentRoutes(fastify, options) {
 
   // 4. POST /api/payments/demo/confirm - Simulate user PIN entry confirmation in test/demo mode
   fastify.post('/api/payments/demo/confirm', { preHandler: requireAuth }, async (req, reply) => {
-    if (process.env.NODE_ENV === 'production') {
+    if (!config.isDemo) {
       return reply.status(403).send({
         success: false,
-        error: 'Demo payment confirmation is disabled in production environments.',
+        error: 'Demo payment confirmation is disabled outside demonstration mode.',
         code: 'FORBIDDEN_IN_PRODUCTION'
       });
     }
@@ -201,10 +202,10 @@ async function paymentRoutes(fastify, options) {
 
   // 5. POST /api/payments/demo/transition - Admin-only test endpoint for state transitions
   fastify.post('/api/payments/demo/transition', { preHandler: requireAuth }, async (req, reply) => {
-    if (process.env.NODE_ENV === 'production') {
+    if (!config.isDemo) {
       return reply.status(403).send({
         success: false,
-        error: 'Direct payment transitions are disabled in production environments.',
+        error: 'Direct payment transitions are disabled outside demonstration mode.',
         code: 'FORBIDDEN_IN_PRODUCTION'
       });
     }

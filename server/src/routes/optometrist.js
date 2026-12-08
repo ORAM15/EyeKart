@@ -9,10 +9,12 @@ const {
   requestClarification 
 } = require('../services/reviewService');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireClinicalIntake } = require('../services/clinicalIntakeService');
 
 async function optometristRoutes(fastify, options) {
   // Optometrist role required for all clinical review endpoints
   const clinicalGuards = [requireAuth, requireRole(['OPTOMETRIST', 'ADMIN'])];
+  const intakeGuards = [...clinicalGuards, async () => requireClinicalIntake()];
 
   // 1. GET /api/optometrist/prescriptions - Fetch Clinical Review Queue
   fastify.get('/api/optometrist/prescriptions', { preHandler: clinicalGuards }, async (req, reply) => {
@@ -20,7 +22,7 @@ async function optometristRoutes(fastify, options) {
     const limit = parseInt(req.query.limit || 50, 10);
     const offset = parseInt(req.query.offset || 0, 10);
 
-    const queue = await getReviewQueue({ status, limit, offset });
+    const queue = await getReviewQueue({ status, limit, offset, practitionerId: req.user.role === 'ADMIN' ? null : req.user.id });
     return reply.send({
       success: true,
       queue: queue.items,
@@ -31,7 +33,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 2. POST /api/optometrist/prescriptions/:id/approve - Approve Prescription
-  fastify.post('/api/optometrist/prescriptions/:id/approve', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/approve', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes } = req.body || {};
 
@@ -39,8 +41,8 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
-      notes: notes || 'Prescription clinically verified and approved.',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
+      notes,
       ipAddress: req.ip
     });
 
@@ -53,7 +55,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 3. POST /api/optometrist/prescriptions/:id/reject - Reject Prescription
-  fastify.post('/api/optometrist/prescriptions/:id/reject', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/reject', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes, reason } = req.body || {};
 
@@ -61,7 +63,7 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
       notes: notes || reason,
       ipAddress: req.ip
     });
@@ -75,7 +77,7 @@ async function optometristRoutes(fastify, options) {
   });
 
   // 4. POST /api/optometrist/prescriptions/:id/clarification - Request Customer Clarification
-  fastify.post('/api/optometrist/prescriptions/:id/clarification', { preHandler: clinicalGuards }, async (req, reply) => {
+  fastify.post('/api/optometrist/prescriptions/:id/clarification', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { notes, reason, clarificationRequest } = req.body || {};
 
@@ -83,7 +85,7 @@ async function optometristRoutes(fastify, options) {
       prescriptionId: id,
       reviewerId: req.user.id,
       reviewerRole: req.user.role,
-      reviewerName: req.user.full_name || req.user.fullName || 'Development Optometrist (TEST ONLY)',
+      reviewerName: req.user.full_name || req.user.fullName || 'EyeKart clinical staff',
       notes: notes || reason || clarificationRequest,
       ipAddress: req.ip
     });

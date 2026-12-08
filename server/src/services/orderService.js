@@ -3,13 +3,16 @@
  * Manages atomic order creation from authoritative quotes, immutable historical product snapshots,
  * strict state machine transitions, IDOR security, and state-aware cancellations.
  */
-const { query, getPool } = require('../db/pool');
+const { query, getPool, withTransaction } = require('../db/pool');
 const { getQuoteById, generateCheckoutQuote } = require('./checkoutService');
 const { clearCart } = require('./cartService');
 const { logAuditEvent } = require('./auditService');
 const { checkIdempotency, saveIdempotency } = require('./idempotencyService');
 const { reserveStock, releaseStock, allocateStock } = require('./inventoryService');
 const { validateRefractivePowers } = require('./opticalConfigService');
+const { requireClinicalIntake, permittedLensConfig } = require('./clinicalIntakeService');
+const config = require('../config/env');
+const { redeemPromotion } = require('./businessContentService');
 const notificationService = require('./notification/notificationService');
 
 const ORDER_STATES = {
@@ -76,6 +79,8 @@ async function createOrderFromQuote({
     throw err;
   }
 
+  if (prescriptionId != null || prescriptionSnapshot != null) requireClinicalIntake();
+
   // 1. Idempotency Check (payload supplied so a replayed key with a
   // different payload is a conflict, not a replay of the first order).
   // The payload must cover every input that decides what order is built:
@@ -88,20 +93,30 @@ async function createOrderFromQuote({
     quoteId: quoteId || null,
     cartId: cartId || null,
     items: items || null,
-    deliveryAddress
+    deliveryAddress,
+    gateProtocol,
+    customerSnapshot,
+    prescriptionSnapshot,
+    prescriptionId
   };
-  if (idempotencyKey) {
-    const idemp = await checkIdempotency(idempotencyKey, userId, '/api/orders', idempotencyPayload);
-    if (idemp.conflict) {
-      const err = new Error('This idempotency key has already been used with a different request. Retry with a new key.');
-      err.statusCode = 409;
-      err.code = 'IDEMPOTENCY_CONFLICT';
-      throw err;
-    }
-    if (idemp.hit) {
-      return idemp.body;
-    }
+  const key = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
+  if (key.length > 128) {
+    throw Object.assign(new Error('Idempotency key exceeds 128 characters.'), { statusCode: 400, code: 'INVALID_IDEMPOTENCY_KEY' });
   }
+  const checkOrderReplay = async client => {
+    if (!key) return null;
+    let previous = await checkIdempotency(key, userId, '/api/orders', idempotencyPayload, client);
+    if (previous.conflict && !gateProtocol && !prescriptionSnapshot && !prescriptionId) {
+      const legacyPayload = { quoteId: idempotencyPayload.quoteId, cartId: idempotencyPayload.cartId, items: idempotencyPayload.items, deliveryAddress };
+      previous = await checkIdempotency(key, userId, '/api/orders', legacyPayload, client);
+    }
+    if (previous.conflict) {
+      throw Object.assign(new Error('The idempotency key belongs to a different request.'), { statusCode: 409, code: 'IDEMPOTENCY_CONFLICT' });
+    }
+    return previous.hit ? previous.body : null;
+  };
+  const replay = await checkOrderReplay();
+  if (replay) return replay;
 
   // 2. Validate and normalize delivery address
   let formattedAddress = deliveryAddress;
@@ -126,36 +141,24 @@ async function createOrderFromQuote({
   }
 
   // 3. Resolve Authoritative Quote
-  let quote = null;
-  if (quoteId) {
-    quote = getQuoteById(quoteId);
-  }
+  const quote = quoteId
+    ? await getQuoteById(quoteId)
+    : await generateCheckoutQuote({ userId, cartId, items });
   if (!quote) {
-    // Generate fresh quote from cart or direct items
-    quote = await generateCheckoutQuote({ userId, cartId, items });
+    throw Object.assign(new Error('This quote has expired. Refresh your checkout total.'), { statusCode: 409, code: 'QUOTE_EXPIRED' });
   }
-
-  // 3a. Quote ownership: a stored quote belongs to the user who created it
-  // (checkoutService records userId on the quote). An order must not be
-  // created from another customer's quote — quote IDs are only
-  // `QTE-<epoch ms>-<4 random bytes hex>`, so they must not be treated as
-  // unguessable secrets. Freshly generated quotes above already carry this
-  // caller's userId, so the check passes trivially for them. Quotes created
-  // anonymously (userId null, e.g. before the quote endpoint required auth)
-  // have no owner to protect and remain usable.
-  if (quote.userId && actorRole !== 'ADMIN' && quote.userId !== userId) {
-    const err = new Error('Access denied. Cannot create an order from another customer\'s quote.');
-    err.statusCode = 403;
-    err.code = 'FORBIDDEN_QUOTE_ACCESS';
-    throw err;
+  if (quote.userId !== userId || (cartId && quote.cartId !== cartId)) {
+    throw Object.assign(new Error('The quote does not belong to this checkout.'), { statusCode: 403, code: 'FORBIDDEN_QUOTE_ACCESS' });
   }
-
+  cartId = quote.cartId;
   if (!quote || !quote.items || quote.items.length === 0) {
     const err = new Error('Cannot create an order with zero items.');
     err.statusCode = 400;
     err.code = 'EMPTY_ORDER_ITEMS';
     throw err;
   }
+
+  for (const item of quote.items) item.lensConfig = permittedLensConfig(item.lensConfig || item.lens_config) || null;
 
   // Currency validation: EyeKart strictly operates in KES
   if (quote.currency && quote.currency.toUpperCase() !== 'KES') {
@@ -270,11 +273,7 @@ async function createOrderFromQuote({
     stageTitle: requiresPrescriptionReview
       ? "Stage 1 of 10: Clinical Review Queued"
       : "Stage 1 of 10: Order Confirmed (Frame Only — Cleared for Assembly)",
-    riderName: "Westlands Central Lab Dispatch",
-    riderPhone: "+254 700 918 274",
-    vehicleReg: "Electric Moto Transporter #EK-E12",
-    etaMinutes: 45,
-    routeText: "Packaging at Westlands Atelier"
+    routeText: config.isDemo ? 'Simulated order awaiting payment' : 'Order awaiting payment'
   };
 
   // 5. ATOMIC TRANSACTION: Order Insertion + Items + Stock Reservation + Cart Conversion
@@ -283,6 +282,29 @@ async function createOrderFromQuote({
 
   try {
     await client.query('BEGIN');
+    if (key) {
+      await client.query('SELECT pg_advisory_xact_lock(154577529, hashtext($1))', ['order:' + key]);
+      const concurrentReplay = await checkOrderReplay(client);
+      if (concurrentReplay) {
+        await client.query('COMMIT');
+        return concurrentReplay;
+      }
+    }
+    const claim = await client.query(`
+      SELECT order_id, expires_at > clock_timestamp() AS valid FROM checkout_quotes WHERE id = $1 FOR UPDATE
+    `, [quote.id]);
+    if (!claim.rows[0]?.valid || claim.rows[0].order_id) {
+      throw Object.assign(new Error('This quote has expired or already been used.'), { statusCode: 409, code: 'QUOTE_UNAVAILABLE' });
+    }
+    if (cartId) {
+      const cart = await client.query(`
+        SELECT id FROM carts WHERE id = $1 AND user_id = $2 AND status = 'ACTIVE' FOR UPDATE
+      `, [cartId, userId]);
+      if (!cart.rowCount) throw Object.assign(new Error('Cart is unavailable.'), { statusCode: 409, code: 'CART_UNAVAILABLE' });
+    }
+
+
+    await redeemPromotion(client, quote.promotion);
 
     // 5a. Insert Order record
     const orderRes = await client.query(
@@ -290,8 +312,8 @@ async function createOrderFromQuote({
         order_number, user_id, cart_id, status, payment_status, currency,
         subtotal, vat, delivery_fee, total, delivery_address, gate_protocol,
         customer_snapshot, requires_prescription_review, prescription_status,
-        prescription_snapshot, tracking
-      ) VALUES ($1, $2, $3, 'CREATED', 'NOT_STARTED', 'KES', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        prescription_snapshot, tracking, promotion_code, discount_amount
+      ) VALUES ($1, $2, $3, 'CREATED', 'NOT_STARTED', 'KES', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *`,
       [
         orderNumber,
@@ -307,7 +329,9 @@ async function createOrderFromQuote({
         requiresPrescriptionReview,
         initialPrescriptionStatus,
         finalPrescriptionSnapshot ? JSON.stringify(finalPrescriptionSnapshot) : null,
-        JSON.stringify(initialTracking)
+        JSON.stringify(initialTracking),
+        quote.promotion?.code || null,
+        quote.discountAmount || 0
       ]
     );
     const order = orderRes.rows[0];
@@ -367,10 +391,13 @@ async function createOrderFromQuote({
       savedItems.push(itemRes.rows[0]);
     }
 
-    // 5c. Atomically reserve inventory within the same transaction
+    // Reserve the total per frame SKU even when several variants share stock.
+    const quantityBySku = new Map();
+    for (const { sku, qty } of quote.items) quantityBySku.set(sku, (quantityBySku.get(sku) || 0) + qty);
+    const reservations = [...quantityBySku.entries()].sort().map(([sku, qty]) => ({ sku, qty }));
     await reserveStock({
       orderId: order.id,
-      items: quote.items.map(it => ({ sku: it.sku, qty: it.qty || 1 })),
+      items: reservations,
       client, // Participating in the atomic transaction
       actorId: userId,
       actorRole,
@@ -424,38 +451,18 @@ async function createOrderFromQuote({
       });
     }
 
+    const fullOrder = { ...order, items: savedItems };
+    await client.query('UPDATE checkout_quotes SET order_id = $2 WHERE id = $1', [quote.id, order.id]);
+    await logAuditEvent({
+      actorId: userId, actorRole, ipAddress, action: 'ORDER_CREATED', entity: 'Order', entityId: order.id,
+      metadata: { orderNumber: order.order_number, total: order.total, currency: order.currency, itemCount: savedItems.length }
+    }, client);
+    if (key) await saveIdempotency(key, userId, '/api/orders', idempotencyPayload, 201, fullOrder, 24, client);
     await client.query('COMMIT');
 
-    // Post-commit: trigger async outbox processing
-    notificationService.processOutbox().catch(procErr => {
-      console.warn('[OrderService] Post-commit outbox processing warning:', procErr.message);
+    notificationService.processOutbox().catch(error => {
+      console.warn('[OrderService] Post-commit outbox processing failed:', error.code || 'PROCESSING_ERROR');
     });
-
-    const fullOrder = {
-      ...order,
-      items: savedItems
-    };
-
-    // 6. Audit log & Idempotency persistence
-    await logAuditEvent({
-      actorId: userId,
-      actorRole,
-      ipAddress,
-      action: 'ORDER_CREATED',
-      entity: 'Order',
-      entityId: order.id,
-      metadata: {
-        orderNumber: order.order_number,
-        total: order.total,
-        currency: order.currency,
-        itemCount: savedItems.length
-      }
-    });
-
-    if (idempotencyKey) {
-      await saveIdempotency(idempotencyKey, userId, '/api/orders', idempotencyPayload, 201, fullOrder);
-    }
-
     return fullOrder;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -596,117 +603,112 @@ async function listAllOrders({ limit = 20, offset = 0, status = null, paymentSta
  * Cancel order with strict state machine validation and inventory release
  */
 async function cancelOrder(orderId, userId, userRole, reason = null, ipAddress = null) {
-  const order = await getOrderById(orderId, userId, userRole);
+  const existing = await getOrderById(orderId, userId, userRole);
+  const result = await withTransaction(async client => {
+    const { rows: [order] } = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [existing.id]);
+    if (!order || (order.user_id !== userId && userRole !== 'ADMIN' && userRole !== 'STORE_STAFF')) {
+      throw Object.assign(new Error('Order unavailable for cancellation.'), { statusCode: 403, code: 'ORDER_CANCELLATION_FORBIDDEN' });
+    }
 
-  // Terminal state guards
-  if (order.status === ORDER_STATES.COMPLETED) {
-    const err = new Error('Completed orders cannot be cancelled.');
-    err.statusCode = 400;
-    err.code = 'ORDER_CANNOT_BE_CANCELLED';
-    throw err;
-  }
+    // Terminal state guards
+    if (order.status === ORDER_STATES.COMPLETED) {
+      const err = new Error('Completed orders cannot be cancelled.');
+      err.statusCode = 400;
+      err.code = 'ORDER_CANNOT_BE_CANCELLED';
+      throw err;
+    }
 
-  if (order.status === ORDER_STATES.CANCELLED) {
-    const err = new Error('Order is already cancelled.');
-    err.statusCode = 400;
-    err.code = 'ORDER_ALREADY_CANCELLED';
-    throw err;
-  }
+    if (order.status === ORDER_STATES.CANCELLED) {
+      const err = new Error('Order is already cancelled.');
+      err.statusCode = 400;
+      err.code = 'ORDER_ALREADY_CANCELLED';
+      throw err;
+    }
 
-  if (order.status === ORDER_STATES.EXPIRED) {
-    const err = new Error('Expired orders cannot be cancelled.');
-    err.statusCode = 400;
-    err.code = 'ORDER_ALREADY_EXPIRED';
-    throw err;
-  }
+    if (order.status === ORDER_STATES.EXPIRED) {
+      const err = new Error('Expired orders cannot be cancelled.');
+      err.statusCode = 400;
+      err.code = 'ORDER_ALREADY_EXPIRED';
+      throw err;
+    }
 
-  // Processing state guard: Customers cannot unilaterally cancel custom orders undergoing lab surfacing
-  if (order.status === ORDER_STATES.PROCESSING && userRole !== 'ADMIN') {
-    const err = new Error('Orders currently undergoing laboratory surfacing cannot be self-cancelled. Please contact the Westlands Atelier.');
-    err.statusCode = 400;
-    err.code = 'CANNOT_CANCEL_PROCESSING_ORDER';
-    throw err;
-  }
+    // Processing state guard: Customers cannot unilaterally cancel custom orders undergoing lab surfacing
+    if (order.status === ORDER_STATES.PROCESSING && userRole !== 'ADMIN') {
+      const err = new Error('Orders currently undergoing laboratory surfacing cannot be self-cancelled. Please contact the Westlands Atelier.');
+      err.statusCode = 400;
+      err.code = 'CANNOT_CANCEL_PROCESSING_ORDER';
+      throw err;
+    }
 
-  if (!isValidOrderTransition(order.status, ORDER_STATES.CANCELLED)) {
-    const err = new Error(`Illegal order state transition from '${order.status}' to 'CANCELLED'.`);
-    err.statusCode = 400;
-    err.code = 'ILLEGAL_ORDER_STATE_TRANSITION';
-    throw err;
-  }
+    if (!isValidOrderTransition(order.status, ORDER_STATES.CANCELLED)) {
+      const err = new Error(`Illegal order state transition from '${order.status}' to 'CANCELLED'.`);
+      err.statusCode = 400;
+      err.code = 'ILLEGAL_ORDER_STATE_TRANSITION';
+      throw err;
+    }
 
-  const cancelReason = reason || 'Customer requested order cancellation prior to laboratory processing.';
-  const cancelTime = new Date();
+    const cancelReason = reason || 'Customer requested order cancellation prior to laboratory processing.';
+    const cancelTime = new Date();
 
-  // If payment was SUCCESS, note refund queue status (safely clarifying that live automated refunds require live M-PESA API credentials)
-  let refundMetadata = null;
-  if (order.payment_status === 'SUCCESS') {
-    refundMetadata = {
-      refundStatus: 'REFUND_PENDING_MANUAL',
-      refundNote: 'Simulated refund record queued. Live financial reversal requires provisioned Safaricom Daraja B2C credentials.',
-      refundAmount: Number(order.total)
-    };
-  }
+    // If payment was SUCCESS, note refund queue status (safely clarifying that live automated refunds require live M-PESA API credentials)
+    let refundMetadata = null;
+    if (order.payment_status === 'SUCCESS') {
+      refundMetadata = {
+        refundStatus: 'REFUND_PENDING_MANUAL',
+        refundNote: 'Simulated refund record queued. Live financial reversal requires provisioned Safaricom Daraja B2C credentials.',
+        refundAmount: Number(order.total)
+      };
+    }
 
-  const updatedRes = await query(
-    `UPDATE orders 
-     SET status = 'CANCELLED',
-         cancelled_at = $1,
-         cancel_reason = $2,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE id = $3
-     RETURNING *`,
-    [cancelTime, cancelReason, order.id]
-  );
+    const updatedRes = await client.query(
+      `UPDATE orders
+       SET status = 'CANCELLED',
+           cancelled_at = $1,
+           cancel_reason = $2,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3
+       RETURNING *`,
+      [cancelTime, cancelReason, order.id]
+    );
 
-  // Release reserved inventory or restock physical units
-  try {
-    await releaseStock({
-      orderId: order.id,
+    await releaseStock({ client, orderId: order.id, actorId: userId, actorRole: userRole, ipAddress });
+
+    await logAuditEvent({
       actorId: userId,
       actorRole: userRole,
-      ipAddress
-    });
-  } catch (stockErr) {
-    console.warn('[Order Service] Warning: Failed to release stock on order cancel:', stockErr.message);
-  }
+      ipAddress,
+      action: 'ORDER_CANCELLED',
+      entity: 'Order',
+      entityId: order.id,
+      metadata: {
+        orderNumber: order.order_number,
+        reason: cancelReason,
+        refundMetadata
+      }
+    }, client);
 
-  await logAuditEvent({
-    actorId: userId,
-    actorRole: userRole,
-    ipAddress,
-    action: 'ORDER_CANCELLED',
-    entity: 'Order',
-    entityId: order.id,
-    metadata: {
-      orderNumber: order.order_number,
-      reason: cancelReason,
-      refundMetadata
-    }
+    return { ...updatedRes.rows[0], refundMetadata };
   });
 
   // Transactional notification on order cancellation
-  if (order.customer_snapshot) {
-    const cs = typeof order.customer_snapshot === 'string' ? JSON.parse(order.customer_snapshot) : order.customer_snapshot;
+  if (result.customer_snapshot) {
+    const cs = typeof result.customer_snapshot === 'string' ? JSON.parse(result.customer_snapshot) : result.customer_snapshot;
     const recipient = cs.phone || cs.email;
     const channel = cs.phone ? 'SMS' : 'EMAIL';
     if (recipient) {
       notificationService.sendTransactionalNotification({
-        userId: order.user_id,
+        userId: result.user_id,
         recipient,
         channel,
         templateId: 'ORDER_CANCELLED',
-        payload: { orderNumber: order.order_number, reason: cancelReason },
-        resourceId: order.id,
+        payload: { orderNumber: result.order_number, reason: result.cancel_reason },
+        resourceId: result.id,
         ipAddress
       }).catch(err => console.warn('[OrderService] Cancel notification warning:', err.message));
     }
   }
 
-  return {
-    ...updatedRes.rows[0],
-    refundMetadata
-  };
+  return result;
 }
 
 /**
@@ -767,9 +769,15 @@ async function updateOrderStatus(orderId, newStatus, userRole, stageInfo = null,
       throw err;
     }
 
+    if (newStatus === ORDER_STATES.PAID && order.payment_status !== 'SUCCESS') {
+      throw Object.assign(new Error('Payment must be confirmed by the payment service.'), {
+        statusCode: 409, code: 'PAYMENT_CONFIRMATION_REQUIRED'
+      });
+    }
+
     // Gating for PROCESSING:
     if (newStatus === ORDER_STATES.PROCESSING) {
-      const isPaid = (order.payment_status === 'SUCCESS' || order.status === 'PAID');
+      const isPaid = order.payment_status === 'SUCCESS';
       if (!isPaid) {
         await client.query('ROLLBACK');
         const err = new Error('Cannot move unpaid order to PROCESSING. Payment must be confirmed.');
@@ -788,7 +796,7 @@ async function updateOrderStatus(orderId, newStatus, userRole, stageInfo = null,
 
     // Gating for COMPLETED:
     if (newStatus === ORDER_STATES.COMPLETED) {
-      const isPaid = (order.payment_status === 'SUCCESS' || order.status === 'PAID' || order.status === 'PROCESSING');
+      const isPaid = order.payment_status === 'SUCCESS';
       if (!isPaid) {
         await client.query('ROLLBACK');
         const err = new Error('Cannot complete an unpaid order. Payment must be confirmed.');
@@ -810,11 +818,11 @@ async function updateOrderStatus(orderId, newStatus, userRole, stageInfo = null,
       [newStatus, order.id]
     );
 
-    // If cancelled via updateOrderStatus, release stock
+    // Keep inventory changes in the order transaction.
     if (newStatus === ORDER_STATES.CANCELLED) {
-      await releaseStock({ orderId: order.id, actorId, actorRole: userRole, ipAddress });
+      await releaseStock({ client, orderId: order.id, actorId, actorRole: userRole, ipAddress });
     } else if (newStatus === ORDER_STATES.COMPLETED) {
-      await allocateStock({ orderId: order.id, actorId, actorRole: userRole, ipAddress });
+      await allocateStock({ client, orderId: order.id, actorId, actorRole: userRole, ipAddress });
     }
 
     // Enqueue outbox notification for status changes

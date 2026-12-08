@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). MediaPipe (~16 MB) is precached
  * best-effort: a failed fetch must not block activation of the rest.
  */
-const VERSION = 'v2';
+const VERSION = 'v7-pr40-reconcile';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -161,7 +161,15 @@ const PRECACHE_PAGES = [
 ];
 
 function isProtected(pathname) {
+  try { pathname = decodeURIComponent(pathname); } catch (_) { return true; }
+  if (/^\/(?:api|admin|health|ready)(?:\/|$)/.test(pathname) ||
+      /^\/(?:Stitch\/)?assets\/admin(?:\/|$)/.test(pathname)) return true;
   return PROTECTED_SEGMENTS.some(function (seg) { return pathname.indexOf(seg) !== -1; });
+}
+
+function isCacheable(response) {
+  const policy = response?.headers?.get?.('cache-control') || '';
+  return Boolean(response?.ok) && !/\b(?:no-store|private)\b/i.test(policy);
 }
 
 function isPublicPage(pathname) {
@@ -222,7 +230,7 @@ self.addEventListener('fetch', function (event) {
     // Page navigation: network first, then the cached page, then homepage.
     event.respondWith(
       fetch(req).then(function (res) {
-        if (res && res.ok && isPublicPage(url.pathname)) {
+        if (isCacheable(res) && isPublicPage(url.pathname)) {
           const copy = res.clone();
           caches.open(PAGES_CACHE).then(function (cache) { cache.put(req, copy); });
         }
@@ -241,11 +249,25 @@ self.addEventListener('fetch', function (event) {
   // Only /assets/ and the public pages are cached here; everything else
   // falls through to the network untouched.
   if (url.pathname.indexOf('/assets/') !== 0) return;
+  // Keep JavaScript current online while retaining the audited offline shell.
+  if (url.pathname.endsWith('.js')) {
+    event.respondWith(fetch(req, { cache: 'no-cache' }).then(async function (res) {
+      if (res.ok) {
+        try {
+          const cache = await caches.open(STATIC_CACHE);
+          if (isCacheable(res)) await cache.put(req, res.clone());
+          else await cache.delete(req);
+        } catch (_) { /* Cache failure must not invalidate a network response. */ }
+      }
+      return res;
+    }).catch(async () => (await caches.match(req)) || Response.error()));
+    return;
+  }
   event.respondWith(
     caches.match(req).then(function (cached) {
       if (cached) return cached;
       return fetch(req).then(function (res) {
-        if (res && res.ok) {
+        if (isCacheable(res)) {
           const copy = res.clone();
           caches.open(STATIC_CACHE).then(function (cache) { cache.put(req, copy); });
         }

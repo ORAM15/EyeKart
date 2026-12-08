@@ -3,7 +3,9 @@
  * Manages fulfillment lifecycle, optical & payment gating integration,
  * role-based operational transitions, and customer tracking telemetry.
  */
-const { query } = require('../db/pool');
+const { randomUUID } = require('node:crypto');
+const config = require('../config/env');
+const { query, withTransaction } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 const { allocateStock, releaseStock } = require('./inventoryService');
 const notificationService = require('./notification/notificationService');
@@ -41,8 +43,8 @@ const STAGE_METADATA = {
   PRODUCTION: { number: 4, title: 'Anti-Reflective & Hydrophobic Vacuum Coating in Progress' },
   QUALITY_CHECK: { number: 6, title: 'Clinical Diopter & Axis QA Inspection' },
   PACKED: { number: 8, title: 'Luxury Atelier Casing & Wax Seal Packaged' },
-  DISPATCHED: { number: 9, title: 'Handed Over to Westlands Central Lab Express Dispatch' },
-  DELIVERED: { number: 10, title: 'White-Glove Handover & Delivery Complete' },
+  DISPATCHED: { number: 9, title: 'Handed over for delivery' },
+  DELIVERED: { number: 10, title: 'Delivery recorded' },
   COMPLETED: { number: 10, title: 'Order Completed & Archival Record Stored' },
   CANCELLED: { number: 0, title: 'Fulfillment Cancelled' }
 };
@@ -68,18 +70,6 @@ function isRoleAuthorizedForTargetState(role, targetState) {
 }
 
 /**
- * Generate unique tracking number (e.g. EK-TRK-XXXXX)
- */
-async function generateUniqueTrackingNumber() {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const num = 'EK-TRK-' + Math.floor(10000 + Math.random() * 90000);
-    const check = await query(`SELECT id FROM fulfillments WHERE tracking_number = $1`, [num]);
-    if (check.rows.length === 0) return num;
-  }
-  return 'EK-TRK-' + Date.now().toString().slice(-6);
-}
-
-/**
  * Create a fulfillment for an order
  */
 async function createFulfillment({
@@ -98,103 +88,108 @@ async function createFulfillment({
     throw err;
   }
 
-  // 1. Fetch authoritative order
-  const orderRes = await query(`SELECT * FROM orders WHERE id::text = $1 OR order_number = $1`, [orderId]);
-  if (orderRes.rows.length === 0) {
-    const err = new Error('Order not found.');
-    err.statusCode = 404;
-    err.code = 'ORDER_NOT_FOUND';
-    throw err;
-  }
-  const order = orderRes.rows[0];
-
-  // 2. Check if fulfillment already exists for this order
-  const existingFulfill = await query(`SELECT * FROM fulfillments WHERE order_id = $1`, [order.id]);
-  if (existingFulfill.rows.length > 0) {
-    const err = new Error('Fulfillment record already exists for this order.');
-    err.statusCode = 409;
-    err.code = 'FULFILLMENT_ALREADY_EXISTS';
-    throw err;
-  }
-
-  // 2b. INACTIVE ORDER GATE: Cancelled or expired orders cannot enter fulfillment
-  if (order.status === 'CANCELLED' || order.status === 'EXPIRED') {
-    const err = new Error(`Cannot initiate fulfillment for a ${order.status.toLowerCase()} order.`);
-    err.statusCode = 400;
-    err.code = 'INACTIVE_ORDER_FULFILLMENT_BLOCKED';
-    throw err;
-  }
-
-  // 3. PAYMENT GATE: Unpaid orders CANNOT enter fulfillment
-  const isPaid = (order.payment_status === 'SUCCESS' || order.status === 'PAID');
-  if (!isPaid) {
-    const err = new Error('Cannot initiate fulfillment for an unpaid order. Payment must be verified.');
-    err.statusCode = 400;
-    err.code = 'UNPAID_ORDER_FULFILLMENT_BLOCKED';
-    throw err;
-  }
-
-  // 4. OPTICAL GATE: Custom lens orders require prescription approval
-  let initialStatus = FULFILLMENT_STATES.PENDING;
-  if (order.requires_prescription_review) {
-    if (order.prescription_status !== 'APPROVED') {
-      const err = new Error(`Optical order requires prescription approval before fulfillment. Current prescription status is '${order.prescription_status}'.`);
-      err.statusCode = 400;
-      err.code = 'OPTICAL_GATE_BLOCKED';
+  const { fulfillment, order } = await withTransaction(async client => {
+    // 1. Fetch authoritative order
+    const orderRes = await client.query(`SELECT * FROM orders WHERE id::text = $1 OR order_number = $1 FOR UPDATE`, [orderId]);
+    if (orderRes.rows.length === 0) {
+      const err = new Error('Order not found.');
+      err.statusCode = 404;
+      err.code = 'ORDER_NOT_FOUND';
       throw err;
     }
-    // Prescription is approved + Paid -> automatically ELIGIBLE
-    initialStatus = FULFILLMENT_STATES.ELIGIBLE;
-  } else {
-    // Frame-only order + Paid -> automatically ELIGIBLE
-    initialStatus = FULFILLMENT_STATES.ELIGIBLE;
-  }
+    const order = orderRes.rows[0];
 
-  const trackingNumber = await generateUniqueTrackingNumber();
-  const stageInfo = STAGE_METADATA[initialStatus] || { number: 1, title: 'Fulfillment Initiated' };
-
-  // 5. Insert fulfillment record
-  const fulfillRes = await query(
-    `INSERT INTO fulfillments (
-      order_id, status, tracking_number, shipping_address, notes
-    ) VALUES ($1, $2, $3, $4, $5)
-    RETURNING *`,
-    [order.id, initialStatus, trackingNumber, order.delivery_address, notes]
-  );
-  const fulfillment = fulfillRes.rows[0];
-
-  // 6. Record initial fulfillment event
-  await query(
-    `INSERT INTO fulfillment_events (
-      fulfillment_id, from_status, to_status, stage_title, stage_number,
-      actor_id, actor_role, actor_name, note
-    ) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8)`,
-    [
-      fulfillment.id,
-      initialStatus,
-      stageInfo.title,
-      stageInfo.number,
-      actorId || null,
-      actorRole,
-      actorName,
-      notes || 'Fulfillment initialized and verified against payment & optical gates.'
-    ]
-  );
-
-  // 7. Audit log
-  await logAuditEvent({
-    actorId,
-    actorRole,
-    ipAddress,
-    action: 'FULFILLMENT_CREATED',
-    entity: 'Fulfillment',
-    entityId: fulfillment.id,
-    metadata: {
-      orderId: order.id,
-      orderNumber: order.order_number,
-      trackingNumber,
-      status: initialStatus
+    // 2. Check if fulfillment already exists for this order
+    const existingFulfill = await client.query(`SELECT * FROM fulfillments WHERE order_id = $1`, [order.id]);
+    if (existingFulfill.rows.length > 0) {
+      const err = new Error('Fulfillment record already exists for this order.');
+      err.statusCode = 409;
+      err.code = 'FULFILLMENT_ALREADY_EXISTS';
+      throw err;
     }
+
+    // 2b. INACTIVE ORDER GATE: Cancelled or expired orders cannot enter fulfillment
+    if (order.status === 'CANCELLED' || order.status === 'EXPIRED') {
+      const err = new Error(`Cannot initiate fulfillment for a ${order.status.toLowerCase()} order.`);
+      err.statusCode = 400;
+      err.code = 'INACTIVE_ORDER_FULFILLMENT_BLOCKED';
+      throw err;
+    }
+
+    // 3. PAYMENT GATE: Unpaid orders CANNOT enter fulfillment
+    const isPaid = order.payment_status === 'SUCCESS';
+    if (!isPaid) {
+      const err = new Error('Cannot initiate fulfillment for an unpaid order. Payment must be verified.');
+      err.statusCode = 400;
+      err.code = 'UNPAID_ORDER_FULFILLMENT_BLOCKED';
+      throw err;
+    }
+
+    // 4. OPTICAL GATE: Custom lens orders require prescription approval
+    let initialStatus = FULFILLMENT_STATES.PENDING;
+    if (order.requires_prescription_review) {
+      if (order.prescription_status !== 'APPROVED') {
+        const err = new Error(`Optical order requires prescription approval before fulfillment. Current prescription status is '${order.prescription_status}'.`);
+        err.statusCode = 400;
+        err.code = 'OPTICAL_GATE_BLOCKED';
+        throw err;
+      }
+      // Prescription is approved + Paid -> automatically ELIGIBLE
+      initialStatus = FULFILLMENT_STATES.ELIGIBLE;
+    } else {
+      // Frame-only order + Paid -> automatically ELIGIBLE
+      initialStatus = FULFILLMENT_STATES.ELIGIBLE;
+    }
+
+    const trackingNumber = (config.isDemo ? 'DEMO-TRK-' : 'EK-TRK-') + randomUUID();
+    const stageInfo = STAGE_METADATA[initialStatus] || { number: 1, title: 'Fulfillment Initiated' };
+
+    // 5. Insert fulfillment record
+    const fulfillRes = await client.query(
+      `INSERT INTO fulfillments (
+        order_id, status, tracking_number, shipping_address, notes, carrier, rider_name, rider_phone, vehicle_reg
+      ) VALUES ($1, $2, $3, $4, $5, $6, NULL, NULL, NULL)
+      RETURNING *`,
+      [order.id, initialStatus, trackingNumber, order.delivery_address, notes,
+        config.isDemo ? 'EyeKart demonstration courier' : 'Manual delivery']
+    );
+    const fulfillment = fulfillRes.rows[0];
+
+    // 6. Record initial fulfillment event
+    await client.query(
+      `INSERT INTO fulfillment_events (
+        fulfillment_id, from_status, to_status, stage_title, stage_number,
+        actor_id, actor_role, actor_name, note
+      ) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        fulfillment.id,
+        initialStatus,
+        stageInfo.title,
+        stageInfo.number,
+        actorId || null,
+        actorRole,
+        actorName,
+        notes || 'Fulfillment initialized and verified against payment & optical gates.'
+      ]
+    );
+
+    // 7. Audit log
+    await logAuditEvent({
+      actorId,
+      actorRole,
+      ipAddress,
+      action: 'FULFILLMENT_CREATED',
+      entity: 'Fulfillment',
+      entityId: fulfillment.id,
+      metadata: {
+        orderId: order.id,
+        orderNumber: order.order_number,
+        trackingNumber,
+        status: initialStatus
+      }
+    }, client);
+
+    return { fulfillment, order };
   });
 
   // Notify customer of fulfillment initiation
@@ -203,12 +198,12 @@ async function createFulfillment({
     const recipient = cs?.phone || cs?.email;
     const channel = cs?.phone ? 'SMS' : 'EMAIL';
     if (recipient) {
-      notificationService.sendTransactionalNotification({
+      await notificationService.sendTransactionalNotification({
         userId: order.user_id,
         recipient,
         channel,
         templateId: 'FULFILLMENT_CREATED',
-        payload: { orderNumber: order.order_number, trackingNumber },
+        payload: { orderNumber: order.order_number, trackingNumber: fulfillment.tracking_number },
         resourceId: fulfillment.id,
         ipAddress
       }).catch(() => {});
@@ -238,135 +233,146 @@ async function transitionFulfillment({
     throw err;
   }
 
-  // 1. Fetch current fulfillment
-  const fRes = await query(`SELECT * FROM fulfillments WHERE id::text = $1 OR tracking_number = $1`, [fulfillmentId]);
-  if (fRes.rows.length === 0) {
-    const err = new Error('Fulfillment record not found.');
-    err.statusCode = 404;
-    err.code = 'FULFILLMENT_NOT_FOUND';
-    throw err;
-  }
-  const fulfillment = fRes.rows[0];
-
-  // 2. Enforce RBAC on target state
-  if (!isRoleAuthorizedForTargetState(actorRole, targetState)) {
-    const err = new Error(`Role '${actorRole}' is not authorized to transition fulfillment to '${targetState}'.`);
-    err.statusCode = 403;
-    err.code = 'UNAUTHORIZED_ROLE_FOR_TRANSITION';
-    throw err;
-  }
-
-  // 3. Validate state machine transition
-  if (!isValidFulfillmentTransition(fulfillment.status, targetState)) {
-    const err = new Error(`Illegal fulfillment state transition from '${fulfillment.status}' to '${targetState}'.`);
-    err.statusCode = 400;
-    err.code = 'ILLEGAL_FULFILLMENT_TRANSITION';
-    throw err;
-  }
-
-  // 3b. Verify underlying order is active (unless transitioning to CANCELLED)
-  const orderRes = await query(`SELECT * FROM orders WHERE id = $1`, [fulfillment.order_id]);
-  const order = orderRes.rows[0];
-  if (order && (order.status === 'CANCELLED' || order.status === 'EXPIRED') && targetState !== FULFILLMENT_STATES.CANCELLED) {
-    const err = new Error(`Cannot advance fulfillment for a ${order.status.toLowerCase()} order.`);
-    err.statusCode = 400;
-    err.code = 'INACTIVE_ORDER_FULFILLMENT_BLOCKED';
-    throw err;
-  }
-
-  // 4. Determine timestamps and stage info
-  const stageInfo = STAGE_METADATA[targetState] || { number: 5, title: `Advanced to ${targetState}` };
-  let dispatchedAt = fulfillment.dispatched_at;
-  let deliveredAt = fulfillment.delivered_at;
-
-  if (targetState === FULFILLMENT_STATES.DISPATCHED && !dispatchedAt) {
-    dispatchedAt = new Date().toISOString();
-  }
-  if (targetState === FULFILLMENT_STATES.DELIVERED && !deliveredAt) {
-    deliveredAt = new Date().toISOString();
-  }
-
-  // 5. Update fulfillment row
-  const updatedFRes = await query(
-    `UPDATE fulfillments 
-     SET status = $1, 
-         dispatched_at = $2, 
-         delivered_at = $3, 
-         updated_at = CURRENT_TIMESTAMP 
-     WHERE id = $4 
-     RETURNING *`,
-    [targetState, dispatchedAt, deliveredAt, fulfillment.id]
-  );
-  const updatedFulfillment = updatedFRes.rows[0];
-
-  // 6. Record immutable event
-  await query(
-    `INSERT INTO fulfillment_events (
-      fulfillment_id, from_status, to_status, stage_title, stage_number,
-      actor_id, actor_role, actor_name, note
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [
-      fulfillment.id,
-      fulfillment.status,
-      targetState,
-      stageInfo.title,
-      stageInfo.number,
-      actorId || null,
-      actorRole,
-      actorName,
-      note || `Fulfillment advanced to ${targetState}`
-    ]
-  );
-
-  // 7. Synchronize inventory upon completion / dispatch / cancellation
-  if (targetState === FULFILLMENT_STATES.DISPATCHED || targetState === FULFILLMENT_STATES.COMPLETED) {
-    await allocateStock({ orderId: fulfillment.order_id, actorId, actorRole, ipAddress });
-  } else if (targetState === FULFILLMENT_STATES.CANCELLED) {
-    await releaseStock({ orderId: fulfillment.order_id, actorId, actorRole, ipAddress });
-  }
-
-  // 8. Synchronize order tracking
-  await query(
-    `UPDATE orders 
-     SET status = CASE 
-       WHEN $1 = 'DELIVERED' OR $1 = 'COMPLETED' THEN 'COMPLETED'
-       WHEN $1 = 'CANCELLED' THEN 'CANCELLED'
-       ELSE 'PROCESSING'
-     END,
-     tracking = jsonb_set(
-       COALESCE(tracking, '{}'::jsonb),
-       '{stage}', to_jsonb($1::text)
-     ),
-     updated_at = CURRENT_TIMESTAMP 
-     WHERE id = $2`,
-    [targetState, fulfillment.order_id]
-  );
-
-  // 9. Audit log
-  await logAuditEvent({
-    actorId,
-    actorRole,
-    ipAddress,
-    action: 'FULFILLMENT_TRANSITIONED',
-    entity: 'Fulfillment',
-    entityId: fulfillment.id,
-    metadata: {
-      orderId: fulfillment.order_id,
-      fromStatus: fulfillment.status,
-      toStatus: targetState,
-      actorName
+  const { updatedFulfillment, fulfillment, order, changed } = await withTransaction(async client => {
+    // 1. Fetch current fulfillment
+    const orderRes = await client.query(`
+      SELECT o.* FROM orders o JOIN fulfillments f ON f.order_id = o.id
+      WHERE f.id::text = $1 OR f.tracking_number = $1 FOR UPDATE OF o
+    `, [fulfillmentId]);
+    const order = orderRes.rows[0];
+    const fRes = await client.query(`
+      SELECT * FROM fulfillments WHERE id::text = $1 OR tracking_number = $1 FOR UPDATE
+    `, [fulfillmentId]);
+    if (fRes.rows.length === 0) {
+      const err = new Error('Fulfillment record not found.');
+      err.statusCode = 404;
+      err.code = 'FULFILLMENT_NOT_FOUND';
+      throw err;
     }
+    const fulfillment = fRes.rows[0];
+
+    // 2. Enforce RBAC on target state
+    if (!isRoleAuthorizedForTargetState(actorRole, targetState)) {
+      const err = new Error(`Role '${actorRole}' is not authorized to transition fulfillment to '${targetState}'.`);
+      err.statusCode = 403;
+      err.code = 'UNAUTHORIZED_ROLE_FOR_TRANSITION';
+      throw err;
+    }
+
+    if (fulfillment.status === targetState) return { updatedFulfillment: fulfillment, fulfillment, order, changed: false };
+
+    // 3. Validate state machine transition
+    if (!isValidFulfillmentTransition(fulfillment.status, targetState)) {
+      const err = new Error(`Illegal fulfillment state transition from '${fulfillment.status}' to '${targetState}'.`);
+      err.statusCode = 400;
+      err.code = 'ILLEGAL_FULFILLMENT_TRANSITION';
+      throw err;
+    }
+
+    // 3b. Verify underlying order is active (unless transitioning to CANCELLED)
+    if (order && (order.status === 'CANCELLED' || order.status === 'EXPIRED') && targetState !== FULFILLMENT_STATES.CANCELLED) {
+      const err = new Error(`Cannot advance fulfillment for a ${order.status.toLowerCase()} order.`);
+      err.statusCode = 400;
+      err.code = 'INACTIVE_ORDER_FULFILLMENT_BLOCKED';
+      throw err;
+    }
+
+    // 4. Determine timestamps and stage info
+    const stageInfo = STAGE_METADATA[targetState] || { number: 5, title: `Advanced to ${targetState}` };
+    let dispatchedAt = fulfillment.dispatched_at;
+    let deliveredAt = fulfillment.delivered_at;
+
+    if (targetState === FULFILLMENT_STATES.DISPATCHED && !dispatchedAt) {
+      dispatchedAt = new Date().toISOString();
+    }
+    if (targetState === FULFILLMENT_STATES.DELIVERED && !deliveredAt) {
+      deliveredAt = new Date().toISOString();
+    }
+
+    // 5. Update fulfillment row
+    const updatedFRes = await client.query(
+      `UPDATE fulfillments
+       SET status = $1,
+           dispatched_at = $2,
+           delivered_at = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4
+       RETURNING *`,
+      [targetState, dispatchedAt, deliveredAt, fulfillment.id]
+    );
+    const updatedFulfillment = updatedFRes.rows[0];
+
+    // 6. Record immutable event
+    await client.query(
+      `INSERT INTO fulfillment_events (
+        fulfillment_id, from_status, to_status, stage_title, stage_number,
+        actor_id, actor_role, actor_name, note
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        fulfillment.id,
+        fulfillment.status,
+        targetState,
+        stageInfo.title,
+        stageInfo.number,
+        actorId || null,
+        actorRole,
+        actorName,
+        note || `Fulfillment advanced to ${targetState}`
+      ]
+    );
+
+    // 7. Synchronize inventory upon completion / dispatch / cancellation
+    if (targetState === FULFILLMENT_STATES.DISPATCHED || targetState === FULFILLMENT_STATES.COMPLETED) {
+      await allocateStock({ client, orderId: fulfillment.order_id, actorId, actorRole, ipAddress });
+    } else if (targetState === FULFILLMENT_STATES.CANCELLED) {
+      await releaseStock({ client, orderId: fulfillment.order_id, actorId, actorRole, ipAddress });
+    }
+
+    // 8. Synchronize order tracking
+    await client.query(
+      `UPDATE orders
+       SET status = CASE
+         WHEN $1 = 'DELIVERED' OR $1 = 'COMPLETED' THEN 'COMPLETED'
+         WHEN $1 = 'CANCELLED' THEN 'CANCELLED'
+         ELSE 'PROCESSING'
+       END,
+       tracking = jsonb_set(
+         COALESCE(tracking, '{}'::jsonb),
+         '{stage}', to_jsonb($1::text)
+       ),
+       updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2`,
+      [targetState, fulfillment.order_id]
+    );
+
+    // 9. Audit log
+    await logAuditEvent({
+      actorId,
+      actorRole,
+      ipAddress,
+      action: 'FULFILLMENT_TRANSITIONED',
+      entity: 'Fulfillment',
+      entityId: fulfillment.id,
+      metadata: {
+        orderId: fulfillment.order_id,
+        fromStatus: fulfillment.status,
+        toStatus: targetState,
+        actorName
+      }
+    }, client);
+
+    return { updatedFulfillment, fulfillment, order, changed: true };
   });
 
   // Notify customer on dispatch or delivery
-  if (targetState === FULFILLMENT_STATES.DISPATCHED || targetState === FULFILLMENT_STATES.DELIVERED) {
+  if (changed && [FULFILLMENT_STATES.DISPATCHED, FULFILLMENT_STATES.DELIVERED].includes(targetState)) {
     try {
       const cs = typeof order.customer_snapshot === 'string' ? JSON.parse(order.customer_snapshot) : order.customer_snapshot;
       const recipient = cs?.phone || cs?.email;
       const channel = cs?.phone ? 'SMS' : 'EMAIL';
       const templateId = targetState === FULFILLMENT_STATES.DISPATCHED ? 'ORDER_SHIPPED' : 'ORDER_DELIVERED';
       if (recipient) {
-        notificationService.sendTransactionalNotification({
+        await notificationService.sendTransactionalNotification({
           userId: order.user_id,
           recipient,
           channel,
@@ -436,12 +442,12 @@ async function getFulfillmentByOrderId(orderId, userId = null, userRole = 'CUSTO
     fulfillment,
     events,
     tracking: {
-      carrier: fulfillment?.carrier || 'Westlands Central Lab Express Dispatch (DEMO)',
+      carrier: fulfillment?.carrier || null,
       trackingNumber: fulfillment?.tracking_number || null,
       status: fulfillment?.status || 'AWAITING_FULFILLMENT',
-      riderName: fulfillment?.rider_name || 'Westlands Central Lab Dispatch',
-      riderPhone: fulfillment?.rider_phone || '+254 700 918 274',
-      vehicleReg: fulfillment?.vehicle_reg || 'Electric Moto Transporter #EK-E12',
+      riderName: fulfillment?.rider_name || null,
+      riderPhone: fulfillment?.rider_phone || null,
+      vehicleReg: fulfillment?.vehicle_reg || null,
       shippingAddress: order.delivery_address,
       gateProtocol: order.gate_protocol,
       dispatchedAt: fulfillment?.dispatched_at,

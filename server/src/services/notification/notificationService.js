@@ -4,7 +4,8 @@
  * provider-agnostic dispatch, idempotency, bounded retry policies, and healthcare privacy controls.
  */
 
-const { query, getPool } = require('../../db/pool');
+const config = require('../../config/env');
+const { query } = require('../../db/pool');
 const { logAuditEvent } = require('../auditService');
 const {
   NotificationProvider,
@@ -40,7 +41,8 @@ class NotificationService {
     this.emailProvider = defaultEmailProvider;
     this.smsProvider = defaultSmsProvider;
     this.whatsAppProvider = defaultWhatsAppProvider;
-    this.useTestProvider = true; // By default, use deterministic TestProvider to avoid unconfigured network traffic
+    this.useTestProvider = config.isDemo;
+    this.activeBatches = new Set();
   }
 
   get activeProvider() {
@@ -62,6 +64,10 @@ class NotificationService {
   }
 
   getProviderForChannel(channel) {
+    if (!config.isDemo) {
+      const disabled = async () => ({ success: false, failureCategory: FAILURE_CATEGORIES.PROVIDER_DISABLED });
+      return { name: 'DISABLED', sendEmail: disabled, sendSms: disabled, sendWhatsApp: disabled };
+    }
     if (this.useTestProvider) {
       return this.testProvider;
     }
@@ -295,14 +301,7 @@ class NotificationService {
           notification
         };
       }
-      if (notification.status === NOTIFICATION_STATES.PROCESSING) {
-        return {
-          success: false,
-          status: NOTIFICATION_STATES.PROCESSING,
-          idempotentHit: true,
-          notification
-        };
-      }
+
     } else {
       const provider = this.getProviderForChannel(channel);
       const insertRes = await query(
@@ -327,13 +326,17 @@ class NotificationService {
       notification = insertRes.rows[0];
     }
 
-    // Transition to PROCESSING
-    await query(
-      `UPDATE notifications
-       SET status = $1, attempt_count = attempt_count + 1, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $2`,
-      [NOTIFICATION_STATES.PROCESSING, notification.id]
-    );
+    const claim = await query(`
+      UPDATE notifications SET status = 'PROCESSING', attempt_count = attempt_count + 1, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1 AND status IN ('PENDING', 'FAILED') AND attempt_count < max_attempts
+        AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP)
+      RETURNING attempt_count
+    `, [notification.id]);
+    if (!claim.rowCount) {
+      const current = await query('SELECT status, next_retry_at FROM notifications WHERE id = $1', [notification.id]);
+      const status = current.rows[0]?.status;
+      return { success: status === 'SENT', status, deferred: status === 'PROCESSING' || Boolean(current.rows[0]?.next_retry_at) };
+    }
 
     // Dispatch to provider
     const provider = this.getProviderForChannel(channel);
@@ -373,7 +376,7 @@ class NotificationService {
       };
     }
 
-    const currentAttempt = (notification.attempt_count || 0) + 1;
+    const currentAttempt = claim.rows[0].attempt_count;
     const maxAttempts = notification.max_attempts || 3;
 
     if (result && result.success) {
@@ -396,7 +399,6 @@ class NotificationService {
         metadata: {
           channel,
           templateId,
-          recipient: validRecipient,
           provider: provider.name
         }
       });
@@ -476,69 +478,64 @@ class NotificationService {
   /**
    * Process pending records in the notification outbox
    */
-  async processOutbox(batchLimit = 20) {
-    const pool = getPool();
-    const client = await pool.connect();
+  processOutbox(batchLimit = 20) {
+    const batch = this.processBatch(batchLimit);
+    this.activeBatches.add(batch);
+    const removeBatch = () => this.activeBatches.delete(batch);
+    batch.then(removeBatch, removeBatch);
+    return batch;
+  }
+
+  async waitForOutbox() {
+    await Promise.allSettled(this.activeBatches);
+  }
+
+  async processBatch(batchLimit) {
+    // A committed short lease allows another process to recover a stopped worker.
+    const { rows } = await query(`
+      WITH ready AS (
+        SELECT o.id FROM notification_outbox o JOIN notifications n ON n.id = o.notification_id
+        WHERE (o.status = 'PENDING' OR (o.status = 'PROCESSING' AND coalesce(o.lease_until, o.created_at) <= CURRENT_TIMESTAMP))
+          AND (n.next_retry_at IS NULL OR n.next_retry_at <= CURRENT_TIMESTAMP)
+        ORDER BY o.created_at, o.id LIMIT $1 FOR UPDATE OF o SKIP LOCKED
+      ), claimed AS (
+        UPDATE notification_outbox o SET status = 'PROCESSING',
+          lease_until = CURRENT_TIMESTAMP + interval '5 minutes', lease_token = gen_random_uuid()
+        FROM ready WHERE o.id = ready.id RETURNING o.id, o.notification_id, o.lease_token
+      )
+      SELECT c.id AS outbox_id, c.lease_token, n.* FROM claimed c JOIN notifications n ON n.id = c.notification_id
+    `, [Math.min(50, Math.max(1, batchLimit))]);
+
     const processed = [];
-
-    try {
-      await client.query('BEGIN');
-
-      const outboxRes = await client.query(
-        `SELECT o.id as outbox_id, o.retry_count, n.*
-         FROM notification_outbox o
-         JOIN notifications n ON o.notification_id = n.id
-         WHERE o.status = 'PENDING'
-         ORDER BY o.created_at ASC
-         LIMIT $1
-         FOR UPDATE OF o SKIP LOCKED`,
-        [batchLimit]
-      );
-
-      for (const row of outboxRes.rows) {
-        // Mark outbox row PROCESSING
-        await client.query(
-          `UPDATE notification_outbox SET status = 'PROCESSING' WHERE id = $1`,
-          [row.outbox_id]
-        );
-
-        // Dispatch outside the outbox transaction to avoid blocking DB during network calls
-        const dispatchRes = await this.sendTransactionalNotification({
-          userId: row.user_id,
-          recipient: row.recipient,
-          channel: row.channel,
-          templateId: row.template_id,
-          payload: row.payload,
-          idempotencyKey: row.idempotency_key
-        });
-
-        if (dispatchRes.success) {
-          await client.query(
-            `UPDATE notification_outbox SET status = 'COMPLETED', processed_at = CURRENT_TIMESTAMP WHERE id = $1`,
-            [row.outbox_id]
-          );
-        } else {
-          const isExhausted = (row.retry_count + 1) >= 3;
-          await client.query(
-            `UPDATE notification_outbox
-             SET status = CASE WHEN $2::boolean THEN 'PENDING' ELSE 'FAILED' END,
-                 retry_count = retry_count + 1,
-                 last_error = $3
-             WHERE id = $1`,
-            [row.outbox_id, dispatchRes.isRetryable && !isExhausted, dispatchRes.failureCategory || 'DISPATCH_ERROR']
-          );
-        }
-        processed.push({ outboxId: row.outbox_id, success: dispatchRes.success });
+    for (const row of rows) {
+      if (row.status === 'PROCESSING' && config.isDemo) {
+        // Simulated sends have no external side effects, so an expired claim is safe to retry.
+        await query(`
+          UPDATE notifications SET status = 'FAILED', next_retry_at = NULL
+          WHERE id = $1 AND status = 'PROCESSING' AND updated_at <= CURRENT_TIMESTAMP - interval '5 minutes'
+        `, [row.id]);
       }
-
-      await client.query('COMMIT');
-      return processed;
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw err;
-    } finally {
-      client.release();
+      let result;
+      try {
+        result = await this.sendTransactionalNotification({
+          userId: row.user_id, recipient: row.recipient, channel: row.channel,
+          templateId: row.template_id, payload: row.payload, idempotencyKey: row.idempotency_key
+        });
+      } catch (error) {
+        result = { success: false, failureCategory: error.code || 'DISPATCH_ERROR' };
+      }
+      await query(`
+        UPDATE notification_outbox
+        SET status = CASE WHEN $3 THEN 'COMPLETED' WHEN $4 THEN 'PENDING' ELSE 'FAILED' END,
+          retry_count = retry_count + CASE WHEN $3 OR $5 THEN 0 ELSE 1 END,
+          last_error = $6, lease_until = NULL, lease_token = NULL,
+          processed_at = CASE WHEN $3 OR NOT $4 THEN CURRENT_TIMESTAMP ELSE NULL END
+        WHERE id = $1 AND lease_token = $2
+      `, [row.outbox_id, row.lease_token, result.success === true, Boolean(result.isRetryable || result.deferred),
+        Boolean(result.deferred), result.success ? null : (result.failureCategory || 'DISPATCH_ERROR')]);
+      processed.push({ outboxId: row.outbox_id, success: result.success === true });
     }
+    return processed;
   }
 
   /**

@@ -37,12 +37,12 @@ function errorHandler(error, req, reply) {
     req.log.warn({
       correlationId: reqId,
       method: req.method,
-      url: req.url,
+      route: req.routeOptions.url || 'unmatched',
       statusCode,
       errorCode,
       errorCategory,
       validation: error.validation
-    }, `[API Validation Error] ${req.method} ${req.url}: ${error.message}`);
+    }, `[API Validation Error] ${req.method} ${req.routeOptions.url || 'unmatched'}: ${error.message}`);
 
     return reply.status(400).send({
       success: false,
@@ -97,6 +97,11 @@ function errorHandler(error, req, reply) {
       errorCode = 'DATABASE_ERROR';
       safeMessage = config.isProd ? 'Internal Server Error' : (sanitizeMessage(error.message) || 'Database query error');
     }
+  } else if (error.code === 'CLINICAL_INTAKE_DISABLED' || error.code === 'STORAGE_PROVIDER_DISABLED') {
+    errorCategory = 'SERVICE_DISABLED';
+    statusCode = 503;
+    safeMessage = error.code === 'CLINICAL_INTAKE_DISABLED'
+      ? 'Prescription intake is currently unavailable.' : 'Prescription uploads are currently unavailable.';
   } else if (error.isProviderError || error.code === 'PROVIDER_DISABLED' || error.code === 'PROVIDER_ERROR' || error.code === 'PROVIDER_TIMEOUT') {
     // 3. External Provider Failure Classification
     errorCategory = 'EXTERNAL_PROVIDER';
@@ -119,7 +124,7 @@ function errorHandler(error, req, reply) {
   const logPayload = {
     correlationId: reqId,
     method: req.method,
-    url: req.url,
+    route: req.routeOptions.url || 'unmatched',
     statusCode,
     errorCode,
     errorCategory,
@@ -129,10 +134,10 @@ function errorHandler(error, req, reply) {
     actorRole: req.user?.role || 'ANONYMOUS'
   };
 
-  if (statusCode >= 500) {
-    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+  if (statusCode >= 500 && errorCategory !== 'SERVICE_DISABLED') {
+    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
   } else {
-    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
   }
 
   reply.status(statusCode).send({

@@ -3,29 +3,80 @@
  * Canonical reconciliation: Synchronizes all 13 canonical products from assets/js/catalog-data.js
  * Strictly preserves EK-902 SOURCE CONFLICT safeguard and reconciles established prices/names.
  */
-const { query } = require('./pool');
+const { withTransaction, closePool } = require('./pool');
+const config = require('../config/env');
+const { insertDemoActivity } = require('./demoActivity');
 const { hashPassword } = require('../services/authService');
 
 async function seed() {
-  console.info('[EyeKart Seed] Starting Phase 6.8 database seeding (13 Canonical SKUs)...');
-
-  // 1. Roles
-  const roles = [
-    { name: 'CUSTOMER', desc: 'Default retail optical customer account' },
-    { name: 'STAFF', desc: 'Atelier retail & customer service operations' },
-    { name: 'STORE_STAFF', desc: 'Store staff for packing, dispatch, and delivery handover' },
-    { name: 'LAB_TECH', desc: 'Optical laboratory technician for lens surfacing and quality checks' },
-    { name: 'OPTOMETRIST', desc: 'Licensed clinical optometrist for prescription review' },
-    { name: 'ADMIN', desc: 'System administrator with full catalog & operational oversight' }
-  ];
-
-  for (const r of roles) {
-    await query(
-      `INSERT INTO roles (name, description) VALUES ($1, $2)
-       ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description`,
-      [r.name, r.desc]
-    );
+  if (!config.isDemo) {
+    throw new Error('Synthetic fixtures require EYEKART_MODE=demo and an isolated local database.');
   }
+  return withTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(154577529, 1)');
+    const { rows } = await client.query('SELECT version FROM eyekart_demo_dataset');
+    const versions = new Set(rows.map(row => row.version));
+    let result = { success: true, alreadySeeded: true };
+    if (!versions.has(1)) {
+      const { rows: [state] } = await client.query(`
+        SELECT EXISTS (SELECT 1 FROM users UNION ALL SELECT 1 FROM products UNION ALL SELECT 1 FROM clinics) AS populated
+      `);
+      if (state.populated) {
+        throw new Error('Initial demo seeding requires an empty dataset. Use a fresh local demo database.');
+      }
+      result = await insertFixtures(client);
+      await client.query('INSERT INTO eyekart_demo_dataset (version) VALUES (1)');
+    }
+    if (!versions.has(2)) {
+      await insertDemoActivity(client);
+      await client.query('INSERT INTO eyekart_demo_dataset (version) VALUES (2)');
+      result.alreadySeeded = false;
+    }
+    if (!versions.has(3)) {
+      await client.query(`
+        UPDATE appointment_slots SET practitioner_id = u.id, practitioner_name = u.full_name
+        FROM users u WHERE u.email = 'dev-optom@eyekart.test' AND clinic_id = 'westlands'
+          AND practitioner_id IS NULL;
+        INSERT INTO demo_exam_reports (appointment_id, revision, author_id, status, findings, follow_up)
+        SELECT a.id, 1, a.practitioner_id, 'DRAFT',
+          'Synthetic training example. Measurements and observations are fictional.',
+          'Discuss frame options during the demonstration.'
+        FROM appointments a WHERE a.booking_reference = 'DEMO-EYE-2' AND a.practitioner_id IS NOT NULL
+        ON CONFLICT (appointment_id, revision) DO NOTHING;
+        INSERT INTO promotions (code, label, percent, max_redemptions, expires_at)
+        VALUES ('DEMO10', 'Demonstration welcome discount', 10, 100, CURRENT_TIMESTAMP + interval '90 days')
+        ON CONFLICT (code) DO NOTHING;
+        INSERT INTO site_content_versions (content_key, revision, title, body, published, author_id)
+        SELECT 'storefront-notice', 1, 'Explore EyeKart',
+          'You are viewing a demonstration with sample products and simulated checkout.', TRUE, id
+        FROM users WHERE email = 'dev-admin@eyekart.test'
+        ON CONFLICT (content_key, revision) DO NOTHING;
+      `);
+      await client.query('INSERT INTO eyekart_demo_dataset (version) VALUES (3)');
+      result.alreadySeeded = false;
+    }
+    if (!versions.has(4)) {
+      await client.query(`
+        INSERT INTO product_reviews (sku, user_id, order_id, stars, body, status)
+        SELECT oi.sku, o.user_id, o.id, sample.stars, sample.body, sample.status
+        FROM (VALUES
+          ('DEMO-NBI-0001', 5, 'The bridge feels comfortable and the frame sits evenly.', 'PUBLISHED'),
+          ('DEMO-NBI-0002', 4, 'Light enough for a full day at work.', 'PUBLISHED'),
+          ('DEMO-NBI-0004', 4, 'The frame color looks subtle in daylight.', 'PENDING')
+        ) sample(order_number, stars, body, status)
+        JOIN orders o USING (order_number) JOIN order_items oi ON oi.order_id = o.id
+        WHERE o.status = 'COMPLETED' AND o.payment_status = 'SUCCESS'
+        ON CONFLICT (sku, user_id) DO NOTHING;
+      `);
+      await client.query('INSERT INTO eyekart_demo_dataset (version) VALUES (4)');
+      result.alreadySeeded = false;
+    }
+    return result;
+  });
+}
+
+async function insertFixtures(client) {
+  console.info('[EyeKart Seed] Starting Phase 6.8 database seeding (13 Canonical SKUs)...');
 
   // 2. Categories
   const categories = [
@@ -35,7 +86,7 @@ async function seed() {
   ];
 
   for (const c of categories) {
-    await query(
+    await client.query(
       `INSERT INTO categories (id, name, slug, description) VALUES ($1, $2, $3, $4)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description`,
       [c.id, c.name, c.slug, c.desc]
@@ -107,7 +158,7 @@ async function seed() {
 ];
 
   for (const col of collections) {
-    await query(
+    await client.query(
       `INSERT INTO collections (id, name, description) VALUES ($1, $2, $3)
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description`,
       [col.id, col.name, col.desc]
@@ -701,7 +752,7 @@ async function seed() {
 ];
 
   for (const p of products) {
-    await query(
+    await client.query(
       `INSERT INTO products (
         sku, name, brand, category_id, collection_id, gender, shape, material,
         base_price, compare_at_price, dimensions, weight, bridge, temple, lens_width, lens_height,
@@ -746,7 +797,7 @@ async function seed() {
 
     // Variants
     for (const v of p.variants) {
-      await query(
+      await client.query(
         `INSERT INTO product_variants (sku, name, color_hex, sku_suffix, price_delta, is_active)
          VALUES ($1, $2, $3, $4, $5, TRUE)
          ON CONFLICT (sku, sku_suffix) DO UPDATE SET
@@ -807,7 +858,7 @@ async function seed() {
 
   for (const u of devUsers) {
     const pHash = await hashPassword(u.password);
-    await query(
+    await client.query(
       `INSERT INTO users (email, phone, full_name, password_hash, role)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (email) DO UPDATE SET
@@ -823,40 +874,40 @@ async function seed() {
   const clinics = [
     {
       id: 'westlands',
-      name: 'Westlands Square Flagship & Central Lab',
+      name: 'Westlands Optical Studio (Demo)',
       leadClinician: 'Dr. Farida Maina, OD (TEST ONLY)',
       address: '2nd Floor, Ring Rd Parklands, Westlands, Nairobi',
-      phone: '+254 700 393 527',
+      phone: null,
       timezone: 'Africa/Nairobi'
     },
     {
       id: 'sarit_centre',
-      name: 'Sarit Centre Atelier',
+      name: 'Sarit Optical Studio (Demo)',
       leadClinician: 'Dr. Kevin Omondi, MCOptom (TEST ONLY)',
       address: 'Ground Floor, New Wing, Karuna Rd, Westlands, Nairobi',
-      phone: '+254 700 393 528',
+      phone: null,
       timezone: 'Africa/Nairobi'
     },
     {
       id: 'junction_mall',
-      name: 'The Junction Mall Atelier',
+      name: 'Junction Optical Studio (Demo)',
       leadClinician: 'Dr. Amina Patel, OD (TEST ONLY)',
       address: '1st Floor, Ngong Road, Nairobi',
-      phone: '+254 700 393 529',
+      phone: null,
       timezone: 'Africa/Nairobi'
     },
     {
       id: 'village_market',
-      name: 'Village Market Suite',
+      name: 'Village Market Optical Studio (Demo)',
       leadClinician: 'Dr. David Kiprop, OD (TEST ONLY)',
       address: 'Courtyard Level, Limuru Road, Gigiri, Nairobi',
-      phone: '+254 700 393 530',
+      phone: null,
       timezone: 'Africa/Nairobi'
     }
   ];
 
   for (const cl of clinics) {
-    await query(
+    await client.query(
       `INSERT INTO clinics (id, name, lead_clinician, address, phone, timezone)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (id) DO UPDATE SET
@@ -906,7 +957,7 @@ async function seed() {
   ];
 
   for (const at of aptTypes) {
-    await query(
+    await client.query(
       `INSERT INTO appointment_types (id, name, duration_minutes, price, rebate_percentage, description)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (id) DO UPDATE SET
@@ -920,7 +971,7 @@ async function seed() {
   }
 
   // 8. Seed Appointment Slots (Upcoming Days in EAT / Africa/Nairobi)
-  const now = new Date();
+  const now = new Date(Date.now() + 3 * 3600000);
   for (let dayOffset = 1; dayOffset <= 7; dayOffset++) {
     const slotDate = new Date(now.getTime() + dayOffset * 86400000);
     const dateStr = slotDate.toISOString().split('T')[0];
@@ -944,7 +995,7 @@ async function seed() {
         const endTimeDate = new Date(new Date(startTimeISO).getTime() + 45 * 60000);
         const endTimeISO = endTimeDate.toISOString();
 
-        await query(
+        await client.query(
           `INSERT INTO appointment_slots (clinic_id, practitioner_name, start_time, end_time, timezone, is_available)
            VALUES ($1, $2, $3, $4, 'Africa/Nairobi', TRUE)
            ON CONFLICT (clinic_id, start_time) DO NOTHING`,
@@ -966,14 +1017,12 @@ async function seed() {
 
 if (require.main === module) {
   seed()
-    .then((result) => {
-      console.info('[EyeKart Seed CLI] Finished successfully:', result);
-      process.exit(0);
+    .then(result => console.info('[EyeKart Seed CLI]', result))
+    .catch(err => {
+      console.error('[EyeKart Seed CLI]', err.message);
+      process.exitCode = 1;
     })
-    .catch((err) => {
-      console.error('[EyeKart Seed CLI] Execution error:', err);
-      process.exit(1);
-    });
+    .finally(closePool);
 }
 
 module.exports = { seed };
