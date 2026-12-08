@@ -1,0 +1,261 @@
+/* Coastal entrance — branding layer (Worker C).
+ *
+ * Presentation only: Spexlens text wordmark, tagline, entry controls and
+ * the cinematic exit transition. Isolated from the storefront's CSS/JS:
+ * every selector below lives under #coastal-entrance, so nothing here can
+ * restyle the homepage underneath. The wordmark is text only — no logo
+ * is invented here.
+ *
+ * Contrast without a heavy overlay: the scene stays fully visible. Only a
+ * soft bottom scrim (transparent at the top, fading to a dark wash behind
+ * the text zone) plus a text shadow carry the white type. The poster
+ * image is the mount's own background, so there is never a blank screen
+ * while the module or the data loads.
+ */
+
+#coastal-entrance {
+  position: fixed;
+  inset: 0;
+  /* Above the storefront header (z-50) AND the fixed pills
+   * (.ek-theme-toggle and .ek-mode-indicator are z-index 9999): the
+   * takeover intro is the topmost layer while it runs, so the theme
+   * toggle cannot overlap the Explore button on phones. Both pills
+   * reappear untouched when the entrance node is removed. */
+  z-index: 10000;
+  overflow: hidden;
+  background: #0b1c30 url('/assets/coastal/data/poster.png') center / cover no-repeat;
+  color: #fff;
+  /* Iris exit mask: starts wide open; .coastal-exiting shrinks it. */
+  clip-path: circle(150% at 50% 50%);
+  transition: clip-path 650ms cubic-bezier(.55, 0, .35, 1), opacity 650ms ease;
+}
+
+#coastal-entrance.coastal-exiting {
+  clip-path: circle(0% at 50% 50%);
+  opacity: 0;
+}
+
+/* While the entrance is open the page behind cannot scroll. */
+html.coastal-open,
+html.coastal-open body {
+  overflow: hidden;
+}
+
+/* --- Live scene / poster (owned by coastal.js + fallback.js) --- */
+#coastal-entrance .coastal-stage {
+  position: absolute;
+  inset: 0;
+  transition: transform 650ms cubic-bezier(.55, 0, .35, 1);
+  will-change: transform;
+}
+#coastal-entrance.coastal-exiting .coastal-stage {
+  transform: scale(1.06); /* subtle camera dolly into the scene on exit */
+}
+#coastal-entrance .coastal-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  opacity: 0;
+  transition: opacity .6s ease;
+}
+#coastal-entrance .coastal-poster {
+  position: absolute;
+  inset: 0;
+}
+#coastal-entrance .coastal-poster-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#coastal-entrance .coastal-poster-label {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .85);
+  font: 13px/1.4 'Plus Jakarta Sans', system-ui, sans-serif;
+  background: rgba(0, 0, 0, .45);
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Branding overlay --- */
+#coastal-entrance .coastal-brand {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 24px calc(11vh + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  /* Soft scrim only behind the text zone — the scene stays visible. */
+  background: linear-gradient(to top,
+    rgba(4, 10, 18, .52) 0%,
+    rgba(4, 10, 18, .22) 34%,
+    rgba(4, 10, 18, 0) 62%);
+}
+
+#coastal-entrance .coastal-brand-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 640px;
+  animation: coastal-rise 900ms ease 250ms both;
+}
+@keyframes coastal-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#coastal-entrance .coastal-wordmark {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(2.4rem, 7vw, 4.4rem);
+  line-height: 1.05;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  text-indent: .18em; /* keep optically centred despite the tracking */
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, .55), 0 1px 3px rgba(0, 0, 0, .6);
+}
+
+#coastal-entrance .coastal-tagline {
+  margin: 14px 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.05rem, 2.4vw, 1.5rem);
+  line-height: 1.4;
+  color: rgba(255, 255, 255, .94);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, .6), 0 1px 3px rgba(0, 0, 0, .6);
+}
+
+#coastal-entrance .coastal-actions {
+  margin-top: 28px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  pointer-events: auto;
+}
+
+#coastal-entrance .coastal-btn-primary {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: #0b1c30;
+  background: rgba(255, 255, 255, .96);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 14px 30px;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+  transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+#coastal-entrance .coastal-btn-primary:hover {
+  background: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+}
+#coastal-entrance .coastal-btn-primary:active { transform: translateY(0); }
+
+#coastal-entrance .coastal-skip {
+  position: absolute;
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  right: 20px;
+  z-index: 4;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  color: rgba(255, 255, 255, .92);
+  background: rgba(4, 10, 18, .38);
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 999px;
+  padding: 9px 16px;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background 180ms ease, border-color 180ms ease;
+}
+#coastal-entrance .coastal-skip:hover {
+  background: rgba(4, 10, 18, .55);
+  border-color: rgba(255, 255, 255, .55);
+}
+
+/* Discreet honesty badge: shown only while the scene runs on synthetic
+ * test data (never presented as the real coastal scene). */
+#coastal-entrance .coastal-data-badge {
+  position: absolute;
+  left: 16px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, .78);
+  background: rgba(4, 10, 18, .45);
+  border: 1px solid rgba(255, 255, 255, .14);
+  padding: 5px 9px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+#coastal-entrance .coastal-data-badge[hidden] { display: none; }
+
+/* Screen-reader-only state note (also visible nowhere). */
+#coastal-entrance .coastal-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Focus must always be visible on the entrance controls. */
+#coastal-entrance button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  #coastal-entrance .coastal-brand {
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-bottom: calc(9vh + env(safe-area-inset-bottom, 0px));
+  }
+  #coastal-entrance .coastal-wordmark {
+    font-size: clamp(2rem, 10vw, 2.8rem);
+    letter-spacing: .14em;
+    text-indent: .14em;
+  }
+  #coastal-entrance .coastal-tagline { margin-top: 10px; }
+  #coastal-entrance .coastal-actions { margin-top: 22px; }
+  #coastal-entrance .coastal-btn-primary { padding: 13px 26px; }
+  /* The poster caption moves to the top on phones: at the bottom it
+   * collided with the Explore button (measured overlap, 390 px). */
+  #coastal-entrance .coastal-poster-label { top: 76px; bottom: auto; }
+  #coastal-entrance .coastal-data-badge { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #coastal-entrance,
+  #coastal-entrance .coastal-stage,
+  #coastal-entrance .coastal-canvas {
+    transition: none;
+  }
+  #coastal-entrance .coastal-brand-inner { animation: none; }
+}

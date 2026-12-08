@@ -33,48 +33,59 @@ async function withPage(options, run) {
 }
 const visit = (page, route = '/') => page.goto(new URL(route, base).href, { waitUntil: 'commit' });
 const filmState = page => page.evaluate(() => document.documentElement.dataset.ekFilm);
-const stateIs = (page, state) => page.waitForFunction(expected => document.documentElement.dataset.ekFilm === expected, state);
 
-test('opening lens runs on entry, completes, and does not replay on reload', { timeout: 45000 }, async () => {
+test('coastal entrance runs on entry, exits, and does not replay on reload', { timeout: 45000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
-    await page.addInitScript(() => {
-      const transitions = window.filmTransitions = [];
-      new MutationObserver(records => {
-        for (const { target } of records) transitions.push({ state: target.dataset.ekFilm, at: performance.now() });
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-ek-film'] });
-    });
     await visit(page);
-    await stateIs(page, 'done');
-    const states = await page.evaluate(() => window.filmTransitions);
-    const start = states.find(entry => entry.state === 'playing');
-    const done = states.find(entry => entry.state === 'done');
-    assert(start && done);
-    assert(done.at - start.at < 2500, 'The intro should complete without a long render stall');
-    assert.equal(await page.locator('#ek-opening-film').count(), 0);
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    // The entrance shows (live on a WebGPU machine, poster here — this VM
+    // has no WebGPU adapter, so the poster path is the expected state).
+    await page.waitForFunction(() => {
+      const s = document.documentElement.dataset.coastalEntrance || '';
+      return s === 'live' || s.startsWith('poster:');
+    });
+    assert(await page.locator('#coastal-entrance .coastal-wordmark').isVisible());
+    assert.equal(await page.locator('#coastal-entrance .coastal-wordmark').textContent(), 'Spexlens');
+    // The old opening film is retired while the entrance is wired: it must
+    // never mount, and its file is untouched.
     assert.equal(await filmState(page), 'skipped-navigation');
+    assert.equal(await page.locator('#ek-opening-film').count(), 0);
+    await page.getByRole('button', { name: 'Explore Spexlens' }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.coastalEntrance === 'done:explore');
+    assert.equal(await page.locator('#coastal-entrance').count(), 0);
+    // The deferred storefront 3D scripts start only after the exit.
+    assert.equal(await page.locator('script[data-coastal-deferred]').count(), 2);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => (document.documentElement.dataset.coastalEntrance || '').startsWith('skipped:'));
+    assert.equal(await filmState(page), 'skipped-navigation');
+    assert(await page.locator('#coastal-entrance').isHidden());
   });
 });
 
-test('intro exposes a keyboard skip and safely falls back when reduced or WebGL is disabled', { timeout: 65000 }, async () => {
+test('entrance exposes a keyboard skip and safely falls back when reduced or WebGL is disabled', { timeout: 65000 }, async () => {
   await withPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async page => {
     await visit(page);
     const skip = page.getByRole('button', { name: 'Skip intro' });
     await skip.press('Enter');
-    assert.equal(await filmState(page), 'skipped-user');
+    await page.waitForFunction(() => document.documentElement.dataset.coastalEntrance === 'done:skip');
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'MAIN');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
   await withPage({ reducedMotion: 'reduce' }, async page => {
     await visit(page);
-    await stateIs(page, 'skipped-reduced-motion');
+    // Reduced motion: static poster, no animation, entry controls work.
+    await page.waitForFunction(() => document.documentElement.dataset.coastalEntrance === 'poster:reduced-motion');
     assert.equal(await page.locator('#ek-opening-film').count(), 0);
+    await page.getByRole('button', { name: 'Explore Spexlens' }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.coastalEntrance === 'done:explore');
   });
   await withPage({}, async page => {
     await withoutWebGL(page);
     await visit(page);
-    await page.waitForFunction(() => document.documentElement.dataset.ekFilm?.startsWith('failed:'));
+    await page.waitForFunction(() => (document.documentElement.dataset.coastalEntrance || '').startsWith('poster:'));
     assert.equal(await page.locator('#ek-opening-film').count(), 0);
+    // Exit first: the entrance overlay covers the page until dismissed.
+    await page.getByRole('button', { name: 'Explore Spexlens' }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.coastalEntrance === 'done:explore');
     await page.getByRole('link', { name: /Explore 3D Catalog/ }).click();
     await page.waitForURL(url => url.pathname === catalog);
   });
@@ -82,7 +93,7 @@ test('intro exposes a keyboard skip and safely falls back when reduced or WebGL 
 
 test('touch drawer unlocks scrolling and filters catalog, then Back restores the home', { timeout: 50000 }, async () => {
   await withPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }, async page => {
-    await visit(page);
+    await visit(page, '/?coastal=off');
     const open = page.getByRole('button', { name: 'Open menu' });
     await open.waitFor();
     const scroll = y => page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
@@ -118,7 +129,7 @@ test('touch drawer unlocks scrolling and filters catalog, then Back restores the
 
 test('desktop menu opens through the keyboard and the main links reach product and lens routes', { timeout: 60000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }, async page => {
-    await visit(page);
+    await visit(page, '/?coastal=off');
     const trigger = page.locator('header a[aria-haspopup="true"][data-path="eyeglasses-collection"]').first();
     const round = trigger.locator('..').locator('a[data-path="shape-round"]');
     await page.locator('header .ek-mega-panel').first().waitFor({ state: 'attached' });
@@ -143,7 +154,7 @@ test('desktop menu opens through the keyboard and the main links reach product a
 
 test('homepage route targets resolve and the featured frame retains its selected finish', { timeout: 60000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' }, async page => {
-    await visit(page);
+    await visit(page, '/?coastal=off');
     await page.waitForFunction(() => Boolean(window.EyeKartRouter && window.EyeKartStore));
     const targets = await page.evaluate(() => [...new Set([...document.querySelectorAll('header [data-path], main [data-path], footer [data-path]')]
       .map(node => window.EyeKartRouter.resolveTarget(node.dataset.path))) ]);
