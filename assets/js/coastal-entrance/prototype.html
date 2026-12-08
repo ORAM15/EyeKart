@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coastal Entrance — Prototype</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #101418; }
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  .coastal-canvas { position: absolute; inset: 0; display: block; opacity: 0; transition: opacity .6s ease; }
+  .coastal-poster { position: absolute; inset: 0; }
+  .coastal-poster-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .coastal-poster-label {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    color: rgba(255,255,255,.85); font: 13px/1.4 system-ui, sans-serif;
+    background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 999px;
+    white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #hud {
+    position: absolute; top: 12px; left: 12px; z-index: 5;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #e8f0f2; background: rgba(8, 12, 16, .62); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 8px; padding: 8px 10px; user-select: none;
+  }
+  #hud b { color: #ffd9a0; font-weight: 600; }
+  #controls {
+    position: absolute; bottom: 16px; right: 16px; z-index: 5; display: flex; gap: 8px;
+  }
+  #controls button {
+    font: 13px/1 system-ui, sans-serif; color: #10202a; background: rgba(255,255,255,.92);
+    border: 0; border-radius: 999px; padding: 10px 16px; cursor: pointer;
+  }
+  #controls button:hover { background: #fff; }
+  #badge {
+    position: absolute; top: 12px; right: 12px; z-index: 5;
+    font: 11px/1.4 system-ui, sans-serif; color: rgba(255,255,255,.8);
+    background: rgba(8,12,16,.55); border: 1px solid rgba(255,255,255,.12);
+    padding: 6px 9px; border-radius: 6px; text-align: right;
+  }
+  @media (max-width: 640px) {
+    /* Narrow screens: keep the HUD, badge and caption from overlapping. */
+    #hud { max-width: 62vw; }
+    #badge { top: auto; bottom: 76px; right: 12px; }
+    .coastal-poster-label { bottom: 118px; }
+    #controls { bottom: 12px; right: 12px; }
+    #controls button { padding: 9px 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud">initialising…</div>
+<div id="badge">coastal entrance · prototype</div>
+<div id="controls">
+  <button id="btn-play" type="button">Pause</button>
+  <button id="btn-teardown" type="button">Teardown + re-init</button>
+</div>
+<script type="module">
+  import { CoastalEntrance } from './coastal.js';
+
+  const stage = document.getElementById('stage');
+  const hud = document.getElementById('hud');
+  const badge = document.getElementById('badge');
+  const btnPlay = document.getElementById('btn-play');
+  const btnTeardown = document.getElementById('btn-teardown');
+
+  const params = new URLSearchParams(location.search);
+  const forceFallback = params.get('fallback') === '1';
+  const forceReduced = params.get('reduced-motion') === '1';
+
+  let entrance = null;
+  let paused = false;
+  let lastStats = null;
+
+  async function init() {
+    entrance = new CoastalEntrance({
+      onStats: (s) => { lastStats = s; },
+      onState: (state, info) => {
+        badge.textContent = `state: ${state}` +
+          (info && info.reason ? ` (${info.reason})` : '') +
+          (entrance && entrance.dataSource ? ` · data: ${entrance.dataSource}` : '');
+      },
+    });
+    await entrance.mount(stage);
+  }
+
+  function renderHud() {
+    if (!entrance) { hud.textContent = 'initialising…'; return; }
+    const s = lastStats || entrance.getStats();
+    hud.innerHTML =
+      `state <b>${s.state}</b><br>` +
+      `data <b>${s.dataSource || '—'}</b><br>` +
+      `fps <b>${s.fps ? s.fps.toFixed(1) : '—'}</b> · frame <b>${s.frameMs ? s.frameMs.toFixed(2) + ' ms' : '—'}</b><br>` +
+      `tier <b>${s.tier}</b> · scale <b>${s.scale ? s.scale.toFixed(2) : '—'}</b><br>` +
+      `webgpu <b>${'gpu' in navigator ? 'present' : 'ABSENT'}</b>`;
+    if (!forceFallback) {
+      // Keep the HUD fresh while live.
+      requestAnimationFrame(renderHud);
+    }
+  }
+
+  btnPlay.addEventListener('click', () => {
+    if (!entrance) return;
+    paused = !paused;
+    if (paused) { entrance.pause(); btnPlay.textContent = 'Play'; }
+    else { entrance.resume(); btnPlay.textContent = 'Pause'; }
+  });
+
+  btnTeardown.addEventListener('click', async () => {
+    if (!entrance) return;
+    const errorsBefore = window.__coastalErrors ? window.__coastalErrors.length : 0;
+    entrance.dispose();
+    entrance = null;
+    btnPlay.textContent = 'Pause';
+    paused = false;
+    await init();
+    hud.textContent += '\n(teardown + re-init done)';
+  });
+
+  window.__coastalErrors = [];
+  window.addEventListener('error', (e) => window.__coastalErrors.push(String(e.message || e.error)));
+  window.addEventListener('unhandledrejection', (e) => window.__coastalErrors.push(String(e.reason)));
+
+  // Test hooks: ?fallback=1 forces the poster path (simulates no WebGPU);
+  // ?reduced-motion=1 emulates the reduced-motion media query.
+  if (forceFallback) {
+    // Hide the real navigator.gpu before the module evaluates the check.
+    Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true });
+  }
+  if (forceReduced) {
+    const orig = window.matchMedia.bind(window);
+    window.matchMedia = (q) => q.includes('prefers-reduced-motion')
+      ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} }
+      : orig(q);
+  }
+
+  await init();
+  renderHud();
+  // Expose for Playwright probes.
+  window.__coastal = {
+    get entrance() { return entrance; },
+    getStats: () => (entrance ? entrance.getStats() : null),
+  };
+</script>
+</body>
+</html>
