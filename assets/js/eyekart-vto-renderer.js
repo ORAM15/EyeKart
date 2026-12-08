@@ -67,7 +67,12 @@
       || !(depth < -(dimensions.temple * MODEL_UNITS_PER_MM * 0.7))) {
       throw new Error('Unexpected eyewear bounds or orientation');
     }
-    return { bridge: anchor.getCenter(new THREE.Vector3()), width };
+    const bridgeCenter = anchor.getCenter(new THREE.Vector3());
+    const front = new THREE.Box3();
+    object.traverse(mesh => {
+      if (mesh.isMesh && /^(Lens|Rim|Hinge)_[LR]$|^Bridge$/.test(mesh.name)) front.expandByObject(mesh);
+    });
+    return { bridge: bridgeCenter, width, frontDepth: Math.max(0, bridgeCenter.z - front.min.z) };
   }
 
   function unproject(x, y, z, width, height, distance, target = [], offset = 0) {
@@ -76,6 +81,17 @@
     target[offset + 1] = (height / 2 - y) * perspective;
     target[offset + 2] = z;
     return target;
+  }
+
+  // Intersect the ray through a display pixel with a plane just behind the
+  // frame front. A camera-space Z cap alone cuts through the far lens on yaw.
+  function faceDepthLimit(x, y, fit, width, height, distance, clearance) {
+    const [nx, ny, nz] = fit.basis.forward;
+    const rayX = x - width / 2;
+    const rayY = height / 2 - y;
+    const facing = nz - (nx * rayX + ny * rayY) / distance;
+    if (facing <= 0.05) return null;
+    return (nx * (fit.x - x) + ny * (y - fit.y) - clearance) / facing;
   }
 
   function releaseModel(object) {
@@ -141,12 +157,34 @@
       this.antiReflective = true;
       this.contextLost = event => {
         if (event.target !== this.canvas || this.disposed) return;
+        event.preventDefault();
         this.generation++;
         this.abort?.abort();
         this.drawn = false;
         this.setStatus('context-lost');
       };
+      this.contextRestored = () => {
+        // Three restores its GL state in another listener on the same canvas.
+        // Generated reflection targets need fresh pixels in the new context.
+        queueMicrotask(() => {
+          if (this.disposed || this.status !== 'context-lost') return;
+          if (!this.selection || !this.renderer) {
+            this.setStatus('unavailable');
+            return;
+          }
+          this.environment?.dispose();
+          this.environment = null;
+          this.scene.environment = null;
+          this.setEnvironment(root.THREE);
+          this.releaseCurrentModel();
+          this.url = null;
+          this.pending = null;
+          this.setStatus('loading');
+          this.select(this.selection.frame, this.selection.variantName);
+        });
+      };
       canvas.addEventListener('webglcontextlost', this.contextLost);
+      canvas.addEventListener('webglcontextrestored', this.contextRestored);
     }
 
     setStatus(status) {
@@ -156,7 +194,9 @@
     }
 
     select(frame, variantName) {
-      if (this.disposed || this.status === 'context-lost') return Promise.resolve(false);
+      if (this.disposed) return Promise.resolve(false);
+      this.selection = { frame, variantName };
+      if (this.status === 'context-lost') return Promise.resolve(false);
       const url = modelPath(frame);
       this.variant = frame?.variants?.find(variant => variant.name === variantName) || frame?.variants?.[0];
       if (url && url === this.url && this.model) {
@@ -199,7 +239,7 @@
         const dimensions = inspectGlb(buffer, sku);
         const result = await new Promise((resolve, reject) => new THREE.GLTFLoader().parse(buffer, '', resolve, reject));
         object = result.scene;
-        const { bridge, width } = measureModel(THREE, object, dimensions);
+        const { bridge, width, frontDepth } = measureModel(THREE, object, dimensions);
         if (this.disposed || generation !== this.generation || controller.signal.aborted) {
           releaseModel(object);
           if (!this.disposed && generation === this.generation) this.setStatus('unavailable');
@@ -208,6 +248,7 @@
         if (!this.renderer) this.initialize(THREE);
         this.model = object;
         this.modelWidth = width;
+        this.modelFrontDepth = frontDepth;
         object.position.sub(bridge);
         this.group.add(object);
         this.updateMaterials();
@@ -222,6 +263,15 @@
         controller.signal.removeEventListener('abort', rejectLoad);
         root.clearTimeout(timer);
         if (generation === this.generation) this.pending = null;
+      }
+    }
+
+    setEnvironment(THREE) {
+      try {
+        this.environment = createEnvironment(THREE, this.renderer);
+        this.scene.environment = this.environment.texture;
+      } catch {
+        // Direct light still provides readable acetate and metal shading.
       }
     }
 
@@ -243,12 +293,7 @@
       const key = new THREE.DirectionalLight(0xfff7eb, 1.65);
       key.position.set(-2, 3, 5);
       this.scene.add(key);
-      try {
-        this.environment = createEnvironment(THREE, this.renderer);
-        this.scene.environment = this.environment.texture;
-      } catch {
-        // Direct light still provides readable acetate and metal shading.
-      }
+      this.setEnvironment(THREE);
 
       this.occlusionVertices = new Float32Array((FACE_CONTOUR.length + 1) * 3);
       const geometry = new THREE.BufferGeometry();
@@ -315,12 +360,15 @@
       // Bias depth behind the tracked surface to avoid noisy nose or cheek
       // samples punching holes through the frames. Hair and ears are unmodeled.
       const bias = 3 * fit.pxPerMm;
+      const clearance = this.modelFrontDepth * fit.frameWidth / this.modelWidth + fit.pxPerMm;
       for (let index = 0; index < OCCLUSION_POINTS.length; index++) {
         const landmark = occlusion.landmarks[OCCLUSION_POINTS[index]];
         if (!landmark) return;
         const p = occlusion.projection.point(landmark);
         if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
-        const z = p.z - fit.z - bias;
+        const limit = faceDepthLimit(p.x, p.y, fit, this.width, this.height, this.distance, clearance);
+        if (limit === null) return;
+        const z = Math.min(p.z - fit.z - bias, limit);
         unproject(p.x, p.y, z, this.width, this.height, this.distance, this.occlusionVertices, index * 3);
       }
       this.occluder.geometry.attributes.position.needsUpdate = true;
@@ -373,6 +421,7 @@
       this.abort?.abort();
       this.pending = null;
       this.canvas.removeEventListener('webglcontextlost', this.contextLost);
+      this.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
       this.releaseCurrentModel();
       this.occluder?.geometry.dispose();
       this.occluder?.material.dispose();
@@ -381,6 +430,7 @@
       this.renderer?.forceContextLoss();
       this.renderer = null;
       this.scene = null;
+      this.selection = null;
       this.group = null;
       this.camera = null;
       this.occluder = null;
@@ -390,6 +440,6 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { inspectGlb, measureModel, modelPath, unproject };
+  if (typeof module === 'object' && module.exports) module.exports = { inspectGlb, measureModel, modelPath, unproject, faceDepthLimit };
   else root.EyeKartVtoRenderer = EyeKartVtoRenderer;
 })(typeof window === 'object' ? window : globalThis);
