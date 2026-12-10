@@ -184,3 +184,71 @@ test('an unsupported, corrupt, blank or multiple-face photo cannot report an ali
     assert.match(checks[3].text, /just one face/);
   });
 });
+
+test('photo fit survives portrait, landscape, dim light, head roll and viewport rotation', { timeout: 75000 }, async () => {
+  await onPage({ viewport: { width: 390, height: 844 } }, async page => {
+    await open(page);
+    const outcomes = await page.evaluate(async () => {
+      const engine = window.EyeKartVTO;
+      const image = new Image();
+      image.src = '/assets/img/hero-model.jpg';
+      await image.decode();
+      const results = [];
+      for (const [width, height, size, angle, light] of [[480, 640, 480, 0, 1], [840, 560, 540, 0.17, 0.7]]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#393939';
+        ctx.fillRect(0, 0, width, height);
+        ctx.translate(width / 2, height / 2);
+        ctx.rotate(angle);
+        ctx.filter = 'brightness(' + light + ')';
+        ctx.drawImage(image, -size / 2, -size / 2, size, size);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        await engine.loadPhotoFile(new File([blob], 'fixture.jpg', { type: 'image/jpeg' }));
+        results.push({ count: engine.latestLandmarks?.length || 0, roll: engine.fit?.roll, srcWidth: engine.portrait.naturalWidth });
+      }
+      return results;
+    });
+    assert.deepEqual(outcomes.map(item => item.count), [478, 478]);
+    assert.deepEqual(outcomes.map(item => item.srcWidth), [480, 840]);
+    assert(Math.abs(outcomes[0].roll - outcomes[1].roll) > 0.08);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => {
+      const engine = window.EyeKartVTO;
+      return engine.renderer?.drawn && Math.abs(engine.renderer.width - engine.viewport.clientWidth) <= 1;
+    });
+  });
+});
+
+test('stopping while permission is pending also stops a stream delivered later', { timeout: 30000 }, async () => {
+  await onPage({ viewport: { width: 1000, height: 800 } }, async page => {
+    await open(page);
+    await page.evaluate(() => {
+      const getStream = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+        window.grantTestCamera = () => getStream().then(resolve);
+      });
+    });
+    await page.locator('#vtoStartCamera').click();
+    await page.waitForFunction(() => window.EyeKartVTO.cameraStatus === 'STARTING');
+    await page.getByRole('button', { name: 'Stop camera' }).click();
+    await page.evaluate(() => window.grantTestCamera());
+    await page.waitForFunction(() => window.lastTestStream?.getTracks().every(track => track.readyState === 'ended'));
+    assert.equal(await page.evaluate(() => window.EyeKartVTO.mediaMode), 'idle');
+    assert.equal(await page.evaluate(() => window.EyeKartVTO.renderer), null);
+  });
+});
+
+test('a camera that grants a stream but never starts releases its track and offers photo upload', { timeout: 35000 }, async () => {
+  await onPage({ viewport: { width: 390, height: 844 } }, async page => {
+    await open(page);
+    await page.evaluate(() => { window.EyeKartVTO.videoEl.play = () => new Promise(() => {}); });
+    await page.locator('#vtoStartCamera').click();
+    await page.waitForFunction(() => window.EyeKartVTO.cameraUnavailable, null, { timeout: 16000 });
+    assert.equal(await page.evaluate(() => window.lastTestStream.getTracks().every(track => track.readyState === 'ended')), true);
+    assert.equal(await page.locator('#vtoUploadPhoto').isVisible(), true);
+    assert.equal(await page.evaluate(() => window.EyeKartVTO.videoEl.srcObject), null);
+  });
+});

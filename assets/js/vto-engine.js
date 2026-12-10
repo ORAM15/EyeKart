@@ -359,9 +359,10 @@
           }, { once: true });
         }
         this.videoEl.srcObject = stream;
-        await this.videoEl.play();
-        if (version !== this.sourceVersion) return;
         this.videoEl.classList.remove('hidden');
+        this._updateStatusUI();
+        await this._waitForCameraVideo();
+        if (version !== this.sourceVersion) return;
         this.portrait?.classList.add('hidden');
         this.isCameraActive = true;
         this.cameraStatus = 'ACTIVE';
@@ -377,6 +378,33 @@
       }
     }
 
+    _waitForCameraVideo() {
+      const video = this.videoEl;
+      return new Promise((resolve, reject) => {
+        let playing = false;
+        const finish = error => {
+          clearTimeout(timer);
+          video.removeEventListener('loadeddata', check);
+          video.removeEventListener('canplay', check);
+          if (this.cancelCameraStartup === cancel) this.cancelCameraStartup = null;
+          if (error) reject(error);
+          else resolve();
+        };
+        const check = () => {
+          if (playing && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) finish();
+        };
+        const cancel = () => finish();
+        const timer = setTimeout(() => finish(new Error('The camera did not deliver a video frame.')), 10000);
+        this.cancelCameraStartup = cancel;
+        video.addEventListener('loadeddata', check);
+        video.addEventListener('canplay', check);
+        Promise.resolve().then(() => video.play()).then(() => {
+          playing = true;
+          check();
+        }, finish);
+      });
+    }
+
     useFallbackPortrait() {
       this.stopCamera();
       this.cameraUnavailable = true;
@@ -385,6 +413,7 @@
 
     _resetSource(mode) {
       this.sourceVersion++;
+      this.cancelCameraStartup?.();
       this._cancelFrame();
       this._cancelFitAnimation();
       for (const track of this.stream?.getTracks() || []) track.stop();
@@ -494,7 +523,7 @@
       const live = this.isCameraActive;
       const photo = this.mediaMode === 'photo';
       const starting = this.cameraStatus === 'STARTING';
-      const camera = live ? 'Camera on' : starting ? 'Waiting for camera permission…' : photo ? 'Photo preview' :
+      const camera = live ? 'Camera on' : starting ? (this.stream ? 'Starting camera…' : 'Waiting for camera permission…') : photo ? 'Photo preview' :
         this.cameraUnavailable ? 'Camera unavailable. Try a photo or check your browser permissions.' : 'Camera off';
       const fit = this.photoMessage || (this.mediaPipeError ? 'Face tracking is unavailable. Try again.' :
         this.assetStatus === 'unavailable' || this.assetStatus === 'context-lost' ? '3D preview is unavailable for this frame or browser.' :
