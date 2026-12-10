@@ -83,6 +83,7 @@ test('local photo uses one detection, keeps its exact frame and handles mirror a
     assert(before > 100);
     await page.locator('#toggleBareFace').press('Enter');
     assert.equal(await page.evaluate(() => window.EyeKartVTO.renderer.drawn), false);
+    assert.equal(await page.locator('#vtoFitStatus').innerText(), 'Frame hidden.');
     await page.locator('#toggleBareFace').press('Enter');
     assert.equal(await page.evaluate(() => window.EyeKartVTO.renderer.drawn), true);
     const download = page.waitForEvent('download');

@@ -74,3 +74,11 @@
 @media (max-width: 560px) {
   .go03-vto #vtoViewportStage { aspect-ratio: 4 / 5; }
 }
+
+/* Blurring the fixed header re-composites the moving camera behind it. */
+.go03-camera-economy header,
+.go03-camera-economy header [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.go03-camera-economy header .animate-pulse { animation: none; }

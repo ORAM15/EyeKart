@@ -404,6 +404,7 @@
       this.trackingDelegate = null;
       this.averageInferenceMs = null;
       if (this.renderer) this.renderer.lowPower = false;
+      document.documentElement.classList.remove('go03-camera-economy');
       this.cameraUnavailable = false;
       this.cameraStatus = 'IDLE';
       this.isCameraActive = false;
@@ -593,6 +594,7 @@
             // Hysteresis avoids reallocating the framebuffer around the threshold.
             if (this.averageInferenceMs > 130) this.renderer.lowPower = true;
             else if (this.averageInferenceMs < 60) this.renderer.lowPower = false;
+            document.documentElement.classList.toggle('go03-camera-economy', Boolean(this.renderer.lowPower));
             if (this.worker) this.worker.maxInputEdge = this.renderer.lowPower ? 400 : 640;
           }
           this.lastInferenceTime = timestamp;
@@ -923,6 +925,7 @@
         bareFaceNotice?.classList.toggle('hidden', !this.isBareFaceActive);
         bareFaceNotice?.classList.toggle('flex', this.isBareFaceActive);
         this._renderFit();
+        this._updateStatusUI();
       });
     }
 
