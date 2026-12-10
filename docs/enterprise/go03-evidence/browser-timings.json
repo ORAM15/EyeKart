@@ -1,0 +1,291 @@
+{
+  "after-photo-390-nasa": [
+    {
+      "action": "BrowserContext.addInitScript",
+      "startMs": 0.0,
+      "elapsedMs": 0.3
+    },
+    {
+      "action": "BrowserContext.newPage",
+      "startMs": 0.8,
+      "elapsedMs": 1227.5
+    },
+    {
+      "action": "Page.setNetworkInterceptionPatterns",
+      "startMs": 1287.6,
+      "elapsedMs": 27.8
+    },
+    {
+      "action": "Frame.goto",
+      "startMs": 1316.3,
+      "elapsedMs": 3681.5
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 4998.9,
+      "elapsedMs": 883.8
+    },
+    {
+      "action": "Frame.setInputFiles",
+      "startMs": 5898.0,
+      "elapsedMs": 706.6
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 6617.7,
+      "elapsedMs": 15608.3
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 22266.5,
+      "elapsedMs": 18.4
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 22288.4,
+      "elapsedMs": 22.0
+    },
+    {
+      "action": "Page.screenshot",
+      "startMs": 22321.3,
+      "elapsedMs": 1884.8
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 24210.1,
+      "elapsedMs": 59.1
+    },
+    {
+      "action": "BrowserContext.newCDPSession",
+      "startMs": 24528.0,
+      "elapsedMs": 41.1
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 24584.1,
+      "elapsedMs": 20.2
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 24605.5,
+      "elapsedMs": 701.6
+    },
+    {
+      "action": "Frame.click",
+      "startMs": 25311.6,
+      "elapsedMs": 214.1
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 25527.8,
+      "elapsedMs": 467.3
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 25995.7,
+      "elapsedMs": 18.8
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 26023.8,
+      "elapsedMs": 1153.7
+    },
+    {
+      "action": "Frame.press",
+      "startMs": 27178.6,
+      "elapsedMs": 26.6
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 27206.6,
+      "elapsedMs": 10.0
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 27270.4,
+      "elapsedMs": 654.1
+    },
+    {
+      "action": "Frame.press",
+      "startMs": 27925.4,
+      "elapsedMs": 68.3
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 27994.6,
+      "elapsedMs": 21.1
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 28020.9,
+      "elapsedMs": 1205.1
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 30390.7,
+      "elapsedMs": 10.5
+    },
+    {
+      "action": "Frame.click",
+      "startMs": 30401.8,
+      "elapsedMs": 1078.8
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 31481.4,
+      "elapsedMs": 403.7
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 31895.3,
+      "elapsedMs": 9.9
+    }
+  ],
+  "after-camera-1320-nasa": [
+    {
+      "action": "BrowserContext.addInitScript",
+      "startMs": 0.0,
+      "elapsedMs": 0.1
+    },
+    {
+      "action": "BrowserContext.newPage",
+      "startMs": 0.4,
+      "elapsedMs": 284.1
+    },
+    {
+      "action": "Page.setNetworkInterceptionPatterns",
+      "startMs": 293.7,
+      "elapsedMs": 295.8
+    },
+    {
+      "action": "Frame.goto",
+      "startMs": 590.0,
+      "elapsedMs": 1545.0
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 2136.0,
+      "elapsedMs": 178.3
+    },
+    {
+      "action": "Route.fulfill",
+      "startMs": 3001.9,
+      "elapsedMs": 6.4
+    },
+    {
+      "action": "Frame.click",
+      "startMs": 2315.7,
+      "elapsedMs": 694.6
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 3013.4,
+      "elapsedMs": 42603.9
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 45619.0,
+      "elapsedMs": 11.2
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 45631.9,
+      "elapsedMs": 67.1
+    },
+    {
+      "action": "Page.screenshot",
+      "startMs": 45705.6,
+      "elapsedMs": 3600.3
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 49312.0,
+      "elapsedMs": 1223.7
+    },
+    {
+      "action": "BrowserContext.newCDPSession",
+      "startMs": 57653.9,
+      "elapsedMs": 1.5
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 57682.0,
+      "elapsedMs": 2.5
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 57684.7,
+      "elapsedMs": 700.3
+    },
+    {
+      "action": "Frame.click",
+      "startMs": 58389.1,
+      "elapsedMs": 3015.9
+    },
+    {
+      "action": "Frame.waitForFunction",
+      "startMs": 61405.4,
+      "elapsedMs": 1819.7
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 63225.8,
+      "elapsedMs": 2358.1
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 65591.5,
+      "elapsedMs": 1149.6
+    },
+    {
+      "action": "Frame.press",
+      "startMs": 66741.9,
+      "elapsedMs": 61.3
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 66804.9,
+      "elapsedMs": 6.5
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 66878.5,
+      "elapsedMs": 650.4
+    },
+    {
+      "action": "Frame.press",
+      "startMs": 67529.6,
+      "elapsedMs": 175.2
+    },
+    {
+      "action": "Frame.waitForSelector",
+      "startMs": 67707.8,
+      "elapsedMs": 7.1
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 67781.9,
+      "elapsedMs": 1202.1
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 71788.9,
+      "elapsedMs": 1335.2
+    },
+    {
+      "action": "Frame.click",
+      "startMs": 73126.7,
+      "elapsedMs": 9904.1
+    },
+    {
+      "action": "Frame.waitForTimeout",
+      "startMs": 83031.7,
+      "elapsedMs": 399.8
+    },
+    {
+      "action": "Frame.evaluateExpression",
+      "startMs": 83432.3,
+      "elapsedMs": 5.1
+    }
+  ]
+}

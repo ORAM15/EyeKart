@@ -1,0 +1,46 @@
+{
+  "webkit": {
+    "browser": "webkit",
+    "version": "26.5",
+    "initial": "Camera off",
+    "result": {
+      "landmarks": 478,
+      "assetStatus": "ready",
+      "drawn": true,
+      "customerMessage": "Frame aligned for a visual preview."
+    },
+    "writes": []
+  },
+  "firefox": {
+    "browser": "firefox",
+    "version": "153.0",
+    "initial": "Camera off",
+    "result": {
+      "assetStatus": "unavailable",
+      "customerMessage": "3D preview is unavailable for this frame or browser."
+    },
+    "writes": []
+  },
+  "webkitCamera": [
+    {
+      "browser": "Linux WebKit",
+      "ready": true,
+      "status": "Camera on",
+      "trackStates": [
+        "live"
+      ],
+      "source": "camera"
+    },
+    {
+      "cycle": 1,
+      "seconds": 6.008,
+      "inferences": 11,
+      "delegate": "main",
+      "lowPower": true,
+      "overlayDrawsPerSecond": 1.8308921438082557,
+      "meanInferenceMs": 363.3636363636364,
+      "released": true,
+      "writes": []
+    }
+  ]
+}

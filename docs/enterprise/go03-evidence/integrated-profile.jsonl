@@ -1,0 +1,3 @@
+{"cycle":1,"seconds":6.7024000000022355,"inferences":6,"delegate":"main","lowPower":true,"overlayDrawsPerSecond":0.8952017187870015,"meanInferenceMs":1093.0833333333333,"postStopJsHeapMiB":11.267864227294922,"released":true}
+{"cycle":2,"seconds":6.09089999999851,"inferences":9,"delegate":"main","lowPower":true,"overlayDrawsPerSecond":1.4776141456931162,"meanInferenceMs":625.2000000000828,"postStopJsHeapMiB":11.525489807128906,"released":true}
+{"cycle":3,"seconds":6.24260000000149,"inferences":10,"delegate":"main","lowPower":true,"overlayDrawsPerSecond":1.6018966456280417,"meanInferenceMs":551.7300000000745,"postStopJsHeapMiB":11.679912567138672,"released":true}
