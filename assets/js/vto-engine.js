@@ -208,8 +208,8 @@
       this.overlayCanvas = canvas;
       this.renderer = new global.EyeKartVtoRenderer(canvas, { onStatus: status => {
         this.assetStatus = status;
-        this._updateStatusUI();
         if (status === 'ready') this._renderFit();
+        this._updateStatusUI();
       } });
     }
 
@@ -386,6 +386,7 @@
     _resetSource(mode) {
       this.sourceVersion++;
       this._cancelFrame();
+      this._cancelFitAnimation();
       for (const track of this.stream?.getTracks() || []) track.stop();
       this.stream = null;
       if (this.videoEl) {
@@ -452,6 +453,7 @@
       this.photoUrl = url;
       const image = new Image();
       image.src = url;
+      let decoded = false;
       try {
         await image.decode();
         if (version !== this.sourceVersion) return;
@@ -460,6 +462,7 @@
         this.portrait.style.display = '';
         await this.portrait.decode();
         if (version !== this.sourceVersion) return;
+        decoded = true;
         this.photoMessage = 'Looking for a face…';
         this._updateStatusUI();
         this._selectAsset();
@@ -473,8 +476,9 @@
         this._renderFit();
       } catch {
         if (version !== this.sourceVersion) return;
-        this.photoMessage = this.mediaPipeError ? 'Face tracking is unavailable. Try again.' :
-          'The photo could not be processed. Try a smaller JPEG, PNG, WebP or AVIF.';
+        if (!decoded) this.photoMessage = 'The photo could not be processed. Try a smaller JPEG, PNG, WebP or AVIF.';
+        else if (this.assetStatus === 'unavailable') this.photoMessage = '3D preview is unavailable for this frame or browser.';
+        else this.photoMessage = 'Face tracking is unavailable. Check browser graphics support or try another browser.';
       }
       this._updateStatusUI();
     }
@@ -492,7 +496,9 @@
       const fit = this.photoMessage || (this.mediaPipeError ? 'Face tracking is unavailable. Try again.' :
         this.assetStatus === 'unavailable' || this.assetStatus === 'context-lost' ? '3D preview is unavailable for this frame or browser.' :
         this.assetStatus === 'loading' ? 'Loading the selected frame…' :
-        this._faceDetected() ? 'Frame aligned for a visual preview.' :
+        this.isBareFaceActive && (photo || live) ? 'Frame hidden.' :
+        this._faceDetected() && this.renderer?.drawn ? 'Frame aligned for a visual preview.' :
+        this._faceDetected() ? 'Face forward to align the frame.' :
         live ? 'Face the camera in even light.' : 'Start the camera or choose a photo.');
       for (const [id, value] of [['vtoCameraStatus', camera], ['vtoLiveStatus', camera], ['vtoViewportStatus', camera], ['vtoFitStatus', fit]]) {
         const node = document.getElementById(id);
@@ -589,7 +595,13 @@
       this.frameRequest = null;
     }
 
+    _cancelFitAnimation() {
+      if (this.fitAnimation != null) cancelAnimationFrame(this.fitAnimation);
+      this.fitAnimation = null;
+    }
+
     _renderFit(timestamp = performance.now()) {
+      this._cancelFitAnimation();
       if (!this.renderer || !this.viewport || document.hidden) return;
       if (!this.latestLandmarks || this.isBareFaceActive) {
         this.fit = null;
@@ -611,9 +623,26 @@
         return;
       }
       next.y += this.verticalOffsetMm * next.pxPerMm;
-      this.fit = this.isCameraActive && this.fit ? fitting.smoothFit(this.fit, next, timestamp - this.lastFitAt) : next;
-      this.lastFitAt = timestamp;
-      if (this.renderer.render(this.fit, width, height, { landmarks: this.latestLandmarks, projection })) this.metrics.renders++;
+      const occlusion = { landmarks: this.latestLandmarks, projection };
+      const paint = now => {
+        this.fitAnimation = null;
+        if (!this.renderer || document.hidden) return;
+        this.fit = this.isCameraActive ? fitting.smoothFit(this.fit, next, now - this.lastFitAt) : next;
+        this.lastFitAt = now;
+        const start = performance.now();
+        if (!this.renderer.render(this.fit, width, height, occlusion)) return;
+        this.metrics.renders++;
+        // Settle significant movement on display ticks between camera inferences.
+        // Still photos, stationary faces and slow renders need no extra draws.
+        const residualPx = Math.max(Math.hypot(next.x - this.fit.x, next.y - this.fit.y),
+          Math.abs(next.frameWidth - this.fit.frameWidth),
+          next.frameWidth * Math.hypot(...next.basis.forward.map((v, i) => v - this.fit.basis.forward[i])),
+          next.frameWidth * Math.hypot(...next.basis.right.map((v, i) => v - this.fit.basis.right[i])));
+        if (this.isCameraActive && residualPx > 0.6 && now - timestamp < 90 && performance.now() - start < 20) {
+          this.fitAnimation = requestAnimationFrame(paint);
+        }
+      };
+      paint(timestamp);
     }
 
     // Legacy collection thumbnails still use this deliberately approximate 2D path.

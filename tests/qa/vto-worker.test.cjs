@@ -62,7 +62,7 @@ test('worker timeout and shutdown close outstanding work without forwarding a la
     bitmap: () => new Promise(resolve => { produceBitmap = resolve; }),
     respond: (worker, message) => worker.reply(message.id)
   });
-  const client = new runtime.EyeKartVTOWorker({ frameTimeoutMs: 20 });
+  const client = new runtime.EyeKartVTOWorker({ firstFrameTimeoutMs: 20, frameTimeoutMs: 20 });
   await client.ready();
   await assert.rejects(client.detect(media, 20), /timed out/);
   assert.equal(runtime.instance.terminated, true);

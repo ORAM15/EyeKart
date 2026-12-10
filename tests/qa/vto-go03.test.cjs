@@ -26,7 +26,10 @@ async function onPage(options, execute) {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 640;
         const context = canvas.getContext('2d');
-        const paint = () => context.drawImage(image, 0, 0, 640, 640);
+        const paint = () => {
+          if (window.blankFixture) context.fillRect(0, 0, 640, 640);
+          else context.drawImage(image, 0, 0, 640, 640);
+        };
         paint();
         const stream = canvas.captureStream(15);
         const repaint = setInterval(() => {
@@ -49,10 +52,10 @@ async function open(page, query = '') {
 
 async function upload(page) {
   await page.locator('#vtoPhotoInput').setInputFiles(portrait);
-  await page.waitForFunction(() => window.EyeKartVTO?.renderer?.drawn === true, null, { timeout: 25000 });
+  await page.waitForFunction(() => window.EyeKartVTO?.renderer?.drawn === true, null, { polling: 100, timeout: 40000 });
 }
 
-test('local photo uses one detection, keeps its exact frame and handles mirror and keyboard comparison', { timeout: 65000 }, async () => {
+test('local photo uses one detection, keeps its exact frame and handles mirror and keyboard comparison', { timeout: 100000 }, async () => {
   await onPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, async page => {
     const modelRequests = [];
     const outgoingWrites = [];
@@ -105,7 +108,7 @@ test('a missing SKU asset never substitutes another frame', { timeout: 55000 }, 
   });
 });
 
-test('camera consent, optional background inference, media switch and track cleanup', { timeout: 75000 }, async () => {
+test('camera consent, optional background inference, media switch and track cleanup', { timeout: 125000 }, async () => {
   await onPage({ viewport: { width: 1440, height: 900 } }, async page => {
     const writes = [];
     page.context().on('request', req => { if (!['GET', 'HEAD'].includes(req.method())) writes.push(req.url()); });
@@ -113,8 +116,14 @@ test('camera consent, optional background inference, media switch and track clea
     await page.locator('#vtoStartCamera').click();
     await page.waitForFunction(() => window.EyeKartVTO.isCameraActive);
     assert.equal(await page.evaluate(() => window.cameraRequests), 1);
-    await page.waitForFunction(() => window.EyeKartVTO.renderer?.drawn, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.EyeKartVTO.renderer?.drawn, null, { polling: 100, timeout: 45000 });
     assert.equal(await page.evaluate(() => window.EyeKartVTO.trackingDelegate), 'worker');
+    await page.evaluate(() => { window.blankFixture = true; });
+    await page.waitForFunction(() => !window.EyeKartVTO.latestLandmarks && !window.EyeKartVTO.renderer.drawn);
+    const restoredAt = await page.evaluate(() => { window.blankFixture = false; return performance.now(); });
+    await page.waitForFunction(() => window.EyeKartVTO.renderer.drawn, null, { polling: 20 });
+    const recoveryMs = await page.evaluate(t => performance.now() - t, restoredAt);
+    console.log('Mock camera, blank to tracked portrait, browser-observed recovery ' + recoveryMs.toFixed(0) + ' ms.');
     await upload(page);
     assert.equal(await page.evaluate(() => window.lastTestStream.getTracks().every(track => track.readyState === 'ended')), true);
     await page.locator('#vtoStartCameraDock').click();
@@ -128,7 +137,7 @@ test('camera consent, optional background inference, media switch and track clea
   });
 });
 
-test('worker load failure falls back to on-device video detection and stops on page exit', { timeout: 65000 }, async () => {
+test('worker load failure falls back to on-device video detection and stops on page exit', { timeout: 100000 }, async () => {
   await onPage({ viewport: { width: 1000, height: 800 } }, async page => {
     await page.route('**/eyekart-vto-worker.js', route => route.abort());
     await open(page);
@@ -137,5 +146,40 @@ test('worker load failure falls back to on-device video detection and stops on p
       null, { timeout: 40000 });
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
     assert.equal(await page.evaluate(() => window.lastTestStream.getTracks().every(track => track.readyState === 'ended')), true);
+  });
+});
+
+test('an unsupported, corrupt, blank or multiple-face photo cannot report an aligned frame', { timeout: 60000 }, async () => {
+  await onPage({ viewport: { width: 800, height: 900 } }, async page => {
+    await open(page);
+    const checks = await page.evaluate(async () => {
+      const engine = window.EyeKartVTO;
+      const run = async file => {
+        await engine.loadPhotoFile(file);
+        return { text: document.querySelector('#vtoFitStatus').textContent, drawn: Boolean(engine.renderer?.drawn) };
+      };
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const file = async name => new File([await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))], name, { type: 'image/png' });
+      const results = [
+        await run(new File(['text'], 'text.txt', { type: 'text/plain' })),
+        await run(new File(['broken'], 'broken.png', { type: 'image/png' })),
+        await run(await file('blank.png'))
+      ];
+      const image = new Image();
+      image.src = '/assets/img/hero-model.jpg';
+      await image.decode();
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, 512, 512);
+      context.drawImage(image, 512, 0, 512, 512);
+      results.push(await run(await file('two.png')));
+      return results;
+    });
+    assert.deepEqual(checks.map(result => result.drawn), [false, false, false, false]);
+    assert.match(checks[0].text, /JPEG/);
+    assert.match(checks[1].text, /could not be processed/);
+    assert.match(checks[2].text, /No face found/);
+    assert.match(checks[3].text, /just one face/);
   });
 });

@@ -8,10 +8,12 @@
         typeof global.OffscreenCanvas === 'function';
     }
 
-    constructor({ startupTimeoutMs = 15000, frameTimeoutMs = 1500 } = {}) {
+    constructor({ startupTimeoutMs = 20000, firstFrameTimeoutMs = 6500, frameTimeoutMs = 1500 } = {}) {
       if (!EyeKartVTOWorker.isSupported()) throw new Error('Background tracking is unavailable.');
       this.startupTimeoutMs = startupTimeoutMs;
       this.frameTimeoutMs = frameTimeoutMs;
+      this.firstFrameTimeoutMs = firstFrameTimeoutMs;
+      this.warmed = false;
       this.sequence = 0;
       this.worker = new global.Worker('/assets/js/eyekart-vto-worker.js');
       this.worker.onmessage = event => {
@@ -46,7 +48,10 @@
       try {
         await this.ready();
         const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
-        return await this._request(this.frameTimeoutMs, async operation => {
+        // The WASM graph can compile on the first inference. Keep the shorter
+        // watchdog for subsequent frames and never queue a second capture.
+        const timeout = this.warmed ? this.frameTimeoutMs : this.firstFrameTimeoutMs;
+        const result = await this._request(timeout, async operation => {
           const bitmap = await global.createImageBitmap(video, {
             resizeWidth: Math.max(1, Math.round(video.videoWidth * scale)),
             resizeHeight: Math.max(1, Math.round(video.videoHeight * scale)),
@@ -63,6 +68,8 @@
             throw error;
           }
         });
+        this.warmed = true;
+        return result;
       } finally {
         this.framePending = false;
       }
