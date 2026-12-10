@@ -12,6 +12,7 @@
     "dev:server": "node server/src/server.js",
     "db:migrate": "node server/src/db/schema.js",
     "db:seed": "node server/src/db/seed.js",
+    "db:seed:catalog": "node server/src/db/seedCatalog.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {

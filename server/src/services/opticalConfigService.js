@@ -12,7 +12,7 @@
  * 2. LENS OPTIONS & SURCHARGES (Lens Types, Indices, Coatings):
  *    CLASSIFICATION: CONFIGURATION REQUIRED / ENGINEERING DEFAULTS (UNVERIFIED)
  *    SOURCE: Scaffolding defaults inherited from pricingService.js / lens-configurator-engine.js.
- *    NOTE: These prices (e.g. 1800, 6500, 12500 KES) are engineering configuration defaults,
+ *    NOTE: These prices (e.g. 1800, 6500, 8500 KES) are engineering configuration defaults,
  *    NOT verified EyeKart Healthcare Limited commercial contracts. Formal commercial sign-off
  *    by the business owner is required before production freeze.
  * 
@@ -50,14 +50,56 @@ const LENS_TYPES = {
   'Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Digital Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Blue Defense Plano': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
+  // Launch sprint (2026-12-07): the lens configurator submits this exact
+  // name for its 'screen_zeropower' option ('Digital Non-Rx Screen',
+  // +KSh 1,800 plano blue-light filter). It was missing here, so a
+  // configurator-built non-Rx quote failed server validation with
+  // INVALID_LENS_TYPE even though the frontend had already charged for
+  // it. Same price as 'Blue Defense Plano' — the same plano product
+  // under the configurator's name. Still an ENGINEERING_DEFAULT:
+  // unverified commercial price, awaiting business sign-off.
+  'Digital Non-Rx Screen': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
   'Office Near-Variable': { price: 6500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
-  'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
+  // Owner decision (Oram, 2026-12-07): the lens panel submits its own
+  // names for these options and the server rejected them (400
+  // INVALID_LENS_TYPE), so no prescription quote from the browser could
+  // succeed. The server now learns the panel's names — the panel titles
+  // stay exactly as they are. Same style as the 'Digital Non-Rx Screen'
+  // entry above: the panel's name as the key, priced at the panel's
+  // displayed price so the server quote agrees with the panel total.
+  // 'Single Vision (Distance)' / '(Near)' are the panel's names for plain
+  // single vision (KSh 0, same as 'Single Vision' — the server does not
+  // distinguish distance/near single vision). 'Free-Form Progressive' is
+  // the panel's name for a progressive at the panel's +KSh 8,500.
+  // Owner decision (Oram, 2026-12-07): 8,500 is the single progressive
+  // price. The pre-existing 'Digital Free-Form Progressive' key at
+  // KSh 12,500 was removed — no product client submitted it (zero
+  // references in assets/ and Stitch/; only a docs table row and dormant
+  // scratch/verify_phase10 check #20, both updated to 8,500 with this
+  // change) — so no quote anywhere can charge 12,500 for progressive
+  // lenses anymore.
+  // 'anti_fatigue' is the panel's price-table key for its anti-fatigue
+  // option (KSh 1,800); no current code path submits it as a lensType
+  // (the configurator falls back to 'Digital Single Vision'), so this
+  // entry is defensive — it makes the name valid at the panel's price if
+  // anything ever sends it. All four are ENGINEERING_DEFAULTs: unverified
+  // commercial prices, awaiting business sign-off.
+  'Single Vision (Distance)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Single Vision (Near)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Free-Form Progressive': { price: 8500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'anti_fatigue': { price: 1800, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
 };
 
 const LENS_INDICES = {
   '1.50': { price: 0, minIndex: 1.50, classification: 'ENGINEERING_DEFAULT' },
   '1.56': { price: 2400, minIndex: 1.56, classification: 'ENGINEERING_DEFAULT' },
   '1.60': { price: 4800, minIndex: 1.60, classification: 'ENGINEERING_DEFAULT' },
+  // Owner decision (Oram, 2026-12-07): add the 1.61 index the lens panel
+  // already offers at +KSh 5,000. The server previously had no 1.61 key
+  // and rejected quotes using it (400 INVALID_LENS_INDEX). Still an
+  // ENGINEERING_DEFAULT: unverified commercial price, awaiting business
+  // sign-off. Panel price was already 5,000 — the server now agrees.
+  '1.61': { price: 5000, minIndex: 1.61, classification: 'ENGINEERING_DEFAULT' },
   '1.67': { price: 8200, minIndex: 1.67, classification: 'ENGINEERING_DEFAULT' },
   '1.74': { price: 14500, minIndex: 1.74, requiresHighIndexSupport: true, classification: 'ENGINEERING_DEFAULT' }
 };
@@ -66,9 +108,16 @@ const COATINGS = {
   // Neutralized standard descriptions
   'Anti-Glare AR': { price: 1500, classification: 'ENGINEERING_DEFAULT' },
   'BlueShield 420nm': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'BlueShield UV420 High-Energy Filter': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'Crizal-Grade Hydrophobic Anti-Glare': { price: 1500, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
-  'Diamond Hard-Coat Scratch Armour': { price: 1400, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
+  // Owner decision (Oram, 2026-12-07): the three coatings the lens
+  // configurator selects by default are INCLUDED in the pair price — the
+  // server charges KSh 0 for them, matching the panel, which shows them as
+  // "Included" / "+ KSh 0 (Bundle)". Only these three defaults are bundled;
+  // the other coatings keep their engineering-default prices, so the Rx
+  // control quote (EK-902 + Single Vision + 1.60 + Anti-Glare AR = 24,800)
+  // is unchanged.
+  'BlueShield UV420 High-Energy Filter': { price: 0, classification: 'ENGINEERING_DEFAULT' },
+  'Crizal-Grade Hydrophobic Anti-Glare': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
+  'Diamond Hard-Coat Scratch Armour': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
 };
 
 /**
@@ -262,6 +311,22 @@ function isPrescriptionRequired(lensConfig) {
   return false;
 }
 
+/**
+ * True when a lens configuration is a non-prescription (plano) lens.
+ * A plano lens has zero optical power, so lens index cannot change its
+ * thickness: charging a high-index surcharge on it is unjustified.
+ * pricingService zeroes the index fee for these configs (launch sprint
+ * 2026-12-07); the lens-type charge itself (e.g. KSh 1,800 for the
+ * blue-light filter) still applies and is shown on the configurator card.
+ */
+const NON_RX_LENS_TYPES = new Set(['Blue Defense Plano', 'Digital Non-Rx Screen']);
+function isNonRxLensConfig(lensConfig) {
+  if (!lensConfig || typeof lensConfig !== 'object') return false;
+  if (NON_RX_LENS_TYPES.has(lensConfig.lensType)) return true;
+  const mode = String(lensConfig.prescriptionMode || lensConfig.prescription_mode || '').toLowerCase();
+  return mode === 'plano' || mode === 'no_rx';
+}
+
 module.exports = {
   OPTICAL_CONFIG_AUDIT,
   LENS_TYPES,
@@ -270,5 +335,6 @@ module.exports = {
   validateVariant,
   validateLensConfig,
   validateRefractivePowers,
-  isPrescriptionRequired
+  isPrescriptionRequired,
+  isNonRxLensConfig
 };

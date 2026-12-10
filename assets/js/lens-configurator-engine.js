@@ -21,6 +21,23 @@
       this.verificationStatus = 'USER_ENTERED';
     }
 
+    // Launch sprint 2026-12-07 — plano (non-Rx) lenses: a zero-power
+    // lens gains nothing from high-index material, so the selected index
+    // surcharge must not stack on top of the KSh 1,800 plano filter.
+    // Before this fix the default 1.67 index silently added KSh 8,200
+    // to every non-Rx pair (frame 18,500 + 1,800 + 8,200 = 28,500).
+    // effectiveIndexPrice() is the single place that zeroes it, used by
+    // updateTotal() and by the lensConfig submitted to the bag — and the
+    // server zeroes it the same way (pricingService + isNonRxLensConfig),
+    // so the displayed total and the backend quote agree.
+    isPlanoLens() {
+      return this.selectedLensType === 'Digital Non-Rx Screen';
+    }
+
+    effectiveIndexPrice() {
+      return this.isPlanoLens() ? 0 : (this.indexPrice || 0);
+    }
+
     init() {
       console.info('[EyeKart Lens Engine] Initializing Lens Configurator...');
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.lensConfigurator) || {};
@@ -59,7 +76,17 @@
         const activeV = (frame.variants || []).find(v => v.name === vName);
         if (activeV && typeof activeV.price === 'number') this.framePrice = activeV.price;
         else if (activeV && typeof activeV.priceDelta === 'number') this.framePrice = frame.price + activeV.priceDelta;
-        if (!activeVariant && frame.variants && frame.variants.length > 0) {
+        // Launch sprint 2026-12-07: the store default activeVariant is
+        // the COLOR name 'Obsidian Black', not a catalog variant name
+        // (EK-902's variants are 'Matte Obsidian Black' etc.). The old
+        // code only fell back to variants[0] when activeVariant was
+        // EMPTY, so a fresh store carried the bogus name into the bag —
+        // and the backend quote then failed 400 INVALID_VARIANT with no
+        // way for the shopper to fix it (found by the journey retest: a
+        // direct configurator visit quotes 400, a product-page visit
+        // first repairs the variant and quotes 201). Repair it here
+        // whenever the resolved name is not one of this frame's variants.
+        if ((!activeV || !activeVariant) && frame.variants && frame.variants.length > 0) {
           activeVariant = frame.variants[0].name;
         }
         if (global.EyeKartStore) {
@@ -499,7 +526,16 @@
       let suggestedLabel = 'Suggested lens index: 1.50 / 1.56 (Standard)';
       let description = `Based on your diopter load (|SPH| ${maxSph.toFixed(2)}D), standard or thin profile lenses provide excellent visual clarity with minimal thickness.`;
 
-      if (maxSph > 6.00) {
+      // Launch sprint 2026-12-07 — plano (non-Rx) lenses: no index
+      // surcharge applies. A zero-power lens has no thickness for a
+      // high index to thin, so the KSh 8,200 default 1.67 surcharge was
+      // an unexplained upcharge. The KSh 1,800 on the vision card is the
+      // blue-light filter lens itself, and it still applies.
+      if (this.isPlanoLens()) {
+        suggestedIndex = '1.50';
+        suggestedLabel = 'Plano lenses: no index surcharge';
+        description = 'Plano (non-prescription) lenses have no optical power, so lens index cannot change thickness — no index surcharge applies. The KSh 1,800 is the blue-light filter lens itself.';
+      } else if (maxSph > 6.00) {
         suggestedIndex = '1.74';
         suggestedLabel = 'Suggested lens index: 1.74 (Ultra-Thin)';
         description = `Based on your high diopter load (|SPH| ${maxSph.toFixed(2)}D), 1.74 high-index lenses prevent unsightly lens edge protrusion and reduce optical weight by up to 45%.`;
@@ -516,16 +552,16 @@
       this.suggestedIndex = suggestedIndex;
 
       // Update recommendation badge in Step 4
-      const badge = Array.from(document.querySelectorAll('span')).find(s => 
-        s.textContent && (s.textContent.includes('Recommendation:') || s.textContent.includes('Suggested lens index:'))
+      const badge = Array.from(document.querySelectorAll('span')).find(s =>
+        s.textContent && (s.textContent.includes('Recommendation:') || s.textContent.includes('Suggested lens index:') || s.textContent.includes('Plano lenses:'))
       );
       if (badge) {
         badge.textContent = suggestedLabel;
       }
 
       // Update explanatory paragraph in Step 4
-      const pDesc = Array.from(document.querySelectorAll('p')).find(p => 
-        p.textContent && (p.textContent.includes('high-index lenses prevent unsightly') || p.textContent.includes('Based on your'))
+      const pDesc = Array.from(document.querySelectorAll('p')).find(p =>
+        p.textContent && (p.textContent.includes('high-index lenses prevent unsightly') || p.textContent.includes('Based on your') || p.textContent.includes('Plano (non-prescription)'))
       );
       if (pDesc) {
         pDesc.textContent = description;
@@ -573,19 +609,31 @@
           } else {
             this.verificationStatus = 'USER_ENTERED';
           }
+          // Launch sprint 2026-12-07: re-run the index guidance on a
+          // vision-type change so a plano pick immediately explains
+          // that no index surcharge applies (and vice versa).
+          this._updateIndexGuidance();
           this.updateTotal();
         });
       });
 
       // Lens Index radio options
+      // Launch sprint 2026-12-07: these prices must match the server's
+      // authoritative LENS_INDICES (opticalConfigService) — the backend
+      // re-prices every quote and ignores client totals, so a displayed
+      // price that differs from the server's is a false total. 1.56 was
+      // 2,500 (server 2,400), 1.74 was 13,000 (server 14,500). 1.61 was
+      // left untouched in the sprint because the server had no 1.61 key
+      // and rejected it — Oram decided 2026-12-07 to add it to the
+      // server at KSh 5,000, so the panel and server now agree.
       const indexInputs = document.querySelectorAll(dom.lensIndexRadios || 'input[name="lens_index"]');
       const indexPrices = {
         '1.50': 0,
-        '1.56': 2500,
-        '1.60': 5000,
+        '1.56': 2400,
+        '1.60': 4800, // no 1.60 radio on the panel (it offers 1.61 instead); kept at the server value
         '1.61': 5000,
         '1.67': 8200,
-        '1.74': 13000
+        '1.74': 14500
       };
 
       indexInputs.forEach(input => {
@@ -660,7 +708,10 @@
     }
 
     updateTotal() {
-      const total = this.framePrice + this.lensBasePrice + this.indexPrice + this.coatingsPrice;
+      // Launch sprint 2026-12-07: use the EFFECTIVE index price — 0 for
+      // plano lenses (see effectiveIndexPrice). The raw this.indexPrice
+      // still tracks the selected radio; only the charged amount is 0.
+      const total = this.framePrice + this.lensBasePrice + this.effectiveIndexPrice() + this.coatingsPrice;
       
       // Update bottom bar breakdown
       // QA B2 follow-up: match <strong> price elements only (see the
@@ -680,7 +731,7 @@
         s.parentElement?.textContent?.includes('BlueShield:')
       );
       if (lensSpan) {
-        const lensAddons = this.lensBasePrice + this.indexPrice + this.coatingsPrice;
+        const lensAddons = this.lensBasePrice + this.effectiveIndexPrice() + this.coatingsPrice;
         lensSpan.textContent = `KSh ${Number(lensAddons).toLocaleString('en-KE')}`;
       }
 
@@ -764,7 +815,10 @@
               lensType: this.selectedLensType,
               index: this.selectedIndex,
               coatings: this.selectedCoatings,
-              lensPrice: this.lensBasePrice + this.indexPrice + this.coatingsPrice,
+              // Launch sprint 2026-12-07: effective (plano-zeroed) index
+              // price — the bag must carry the same lens price the
+              // bottom bar showed.
+              lensPrice: this.lensBasePrice + this.effectiveIndexPrice() + this.coatingsPrice,
               prescriptionMode: this.prescriptionMode,
               verificationStatus: this.verificationStatus
             };

@@ -261,7 +261,19 @@
       // last resort if the catalog failed to load at all.
       const heroFrame = global.CatalogService ? global.CatalogService.getBySku('EK-902') : null;
       let framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : (heroFrame ? heroFrame.price : 18500));
-      const activeVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
+      const requestedVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
+      // Launch sprint 2026-12-07: safety net for the same bogus-default
+      // hole (see lens-configurator-engine.js): the store default
+      // activeVariant is the COLOR name 'Obsidian Black', not a catalog
+      // variant name. A bag item carrying it prices fine locally (the
+      // variant lookup just misses and the base price is charged) but
+      // the backend quote rejects it 400 INVALID_VARIANT — a dead end
+      // for the shopper. Repair to the frame's first variant whenever
+      // the requested name is not one of this frame's real variants.
+      const frameVariantNames = (frameData && Array.isArray(frameData.variants)) ? frameData.variants.map(function (v) { return v.name; }) : [];
+      const activeVariant = (requestedVariant && frameVariantNames.indexOf(requestedVariant) !== -1)
+        ? requestedVariant
+        : ((frameData && frameData.variants && frameData.variants[0] && frameData.variants[0].name) || requestedVariant);
 
       // Strongly-typed lens configuration & prescription metadata
       let lensConfig = item.lensConfig || null;
@@ -701,7 +713,13 @@
         deliveryFee: 0,
         total: calculatedTotal,
         customer: Object.assign({
-          name: "Zawadi Kamau",
+          // Launch sprint 2026-12-07: the fallback customer is demo
+          // data (used only when no signed-in user supplied details —
+          // the signed-in user's data overrides it via Object.assign).
+          // Labelled (Demo) so a demo order never reads as a real
+          // patient's order. The uncle's team replaces demo records
+          // with real data at handover; nothing real is invented here.
+          name: "Zawadi Kamau (Demo)",
           email: "zawadi.kamau@eyekart.co.ke",
           phone: orderData?.userPhone || "+254 712 345 678",
           clientId: "EK-NRB-" + Math.floor(1000 + Math.random() * 9000)

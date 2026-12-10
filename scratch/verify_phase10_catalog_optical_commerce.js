@@ -333,14 +333,17 @@ async function runPhase10Verification() {
     assert.strictEqual(q3.items[0].authoritativeLensPrice, 6500);
     pass('19. Configured lens type fee applies from configuration table (Office Near-Variable = 6,500 KES default)');
 
-    // Digital Free-Form Progressive: 12,500 KES configured lens fee
+    // Owner decision (Oram, 2026-12-07): the progressive lens price is
+    // KSh 8,500 — the pre-existing 'Digital Free-Form Progressive' key at
+    // 12,500 KES was removed (no client submitted it). Free-Form Progressive:
+    // 8,500 KES configured lens fee
     const q4 = await calculateAuthoritativeQuote([{
       sku: 'EK-505',
       qty: 1,
-      lensConfig: { lensType: 'Digital Free-Form Progressive', index: '1.50' }
+      lensConfig: { lensType: 'Free-Form Progressive', index: '1.50' }
     }]);
-    assert.strictEqual(q4.items[0].authoritativeLensPrice, 12500);
-    pass('20. Configured lens type fee applies from configuration table (Digital Free-Form Progressive = 12,500 KES default)');
+    assert.strictEqual(q4.items[0].authoritativeLensPrice, 8500);
+    pass('20. Configured lens type fee applies from configuration table (Free-Form Progressive = 8,500 KES default)');
   } catch (err) {
     fail('17-20. Lens type pricing', err);
   }

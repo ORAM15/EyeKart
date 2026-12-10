@@ -7,6 +7,7 @@ const { getProductBySku } = require('./catalogService');
 const {
   validateVariant,
   validateLensConfig,
+  isNonRxLensConfig,
   LENS_TYPES,
   LENS_INDICES,
   COATINGS
@@ -72,7 +73,14 @@ async function calculateAuthoritativeQuote(items = []) {
     if (cfg && typeof cfg === 'object') {
       validateLensConfig(product, cfg);
 
-      const indexFee = LENS_INDEX_PRICING[cfg.index] !== undefined ? LENS_INDEX_PRICING[cfg.index] : 0;
+      const indexFee = isNonRxLensConfig(cfg)
+        ? 0 // Launch sprint 2026-12-07: a plano (non-Rx) lens has zero
+            // optical power, so lens index cannot change its thickness.
+            // The configurator used to stack the selected index surcharge
+            // (default 1.67 = KSh 8,200) on top of the KSh 1,800 plano
+            // filter with no explanation. The KSh 1,800 lens-type charge
+            // still applies; only the index fee is zeroed.
+        : (LENS_INDEX_PRICING[cfg.index] !== undefined ? LENS_INDEX_PRICING[cfg.index] : 0);
       const typeFee = LENS_TYPE_PRICING[cfg.lensType] !== undefined ? LENS_TYPE_PRICING[cfg.lensType] : 0;
       let coatingsFee = 0;
       if (Array.isArray(cfg.coatings)) {
