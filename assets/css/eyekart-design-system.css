@@ -383,34 +383,21 @@ body {
 /* GO01 (2026-12-07): inverse-theme solid display stages. The periwinkle
  * radial glow is gone: in the dark theme every 3D stage is one flat warm
  * ivory panel (var(--ek-stage-inverse)) so dark frames and their lenses
- * read clearly. No gradient, no shadow blob. The hero and product-detail
- * stages are covered by the same rule. The `html.dark` prefix raises
+ * read clearly. No gradient, no shadow blob. The product-detail
+ * stage is covered by the same rule. The `html.dark` prefix raises
  * specificity above the `.dark .bg-surface-ivory[/60]` utility remaps in
  * eyekart-dark.css (same 0,2,0 without it, and that file loads later,
  * so the frosted-navy remap used to win on the hero and shelf stages). */
 html.dark .ek-tile-stage,
 html.dark [data-ek-shelf-stage],
 html.dark [data-ek-3d],
-html.dark [data-ek-3d-hero],
 html.dark #viewerStage {
-  background-color: var(--ek-stage-inverse);
-  background-image: none;
-}
-/* GO01 (2026-12-07): the HERO-1 warm-white spotlight core above is
- * superseded — the hero stage in the dark theme is now the same flat
- * warm ivory as every other stage (see the rule above). This rule is
- * kept, same selector, so the hero still resolves flat if the rule
- * above is ever narrowed. (Historical note: the spotlight was tried
- * because the frame's semi-transparent lenses vanished against any dark
- * background; the inverse-theme solid ivory stage solves that directly,
- * with no gradient.) */
-.dark [data-ek-3d-hero] {
   background-color: var(--ek-stage-inverse);
   background-image: none;
 }
 /* GO01 (2026-12-07): the flat light-theme stage is now the centralized
  * token var(--ek-stage) (#273442, solid dark slate) instead of the
- * literal #0b1220, and the hero + product-detail stages are covered by
+ * literal #0b1220, and the product-detail stage is covered by
  * the same rule. Still one flat panel, no gradient, no blob.
  * DARKSTAGE: light theme — the 3D stage itself is dark now (was: a
  * mid-tone radial stage disc behind every 3D frame, RC1 + the HERO-1
@@ -434,7 +421,6 @@ html.dark #viewerStage {
 html:not(.dark) .ek-tile-stage,
 html:not(.dark) [data-ek-shelf-stage],
 html:not(.dark) [data-ek-3d],
-html:not(.dark) [data-ek-3d-hero],
 html:not(.dark) #viewerStage {
   background-color: var(--ek-stage);
   background-image: none;
