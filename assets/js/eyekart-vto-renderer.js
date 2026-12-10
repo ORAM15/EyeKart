@@ -48,8 +48,9 @@
     const bridge = object.getObjectByName('Bridge');
     const hinges = ['Hinge_L', 'Hinge_R'].map(name => object.getObjectByName(name));
     const temples = ['TempleTip_L', 'TempleTip_R'].map(name => object.getObjectByName(name));
-    if (!bridge?.geometry?.attributes?.position || [...hinges, ...temples].some(mesh => !mesh?.isMesh)) {
-      throw new Error('Missing bridge, hinge or temple geometry');
+    const lenses = ['Lens_L', 'Lens_R'].map(name => object.getObjectByName(name));
+    if (!bridge?.geometry?.attributes?.position || [...hinges, ...temples, ...lenses].some(mesh => !mesh?.isMesh)) {
+      throw new Error('Missing bridge, hinge, temple or lens geometry');
     }
     object.updateMatrixWorld(true);
     const p = new THREE.Vector3();
@@ -72,7 +73,25 @@
     object.traverse(mesh => {
       if (mesh.isMesh && /^(Lens|Rim|Hinge)_[LR]$|^Bridge$/.test(mesh.name)) front.expandByObject(mesh);
     });
-    return { bridge: bridgeCenter, width, frontDepth: Math.max(0, bridgeCenter.z - front.min.z) };
+    // The two lens apertures vary by SKU. Use their geometric centres, with
+    // the visual eye line 10% of the aperture height above centre. This is a
+    // styling estimate for wear position, not an optical prescription centre.
+    const sightHeights = lenses.map(lens => {
+      const bounds = new THREE.Box3().setFromObject(lens);
+      if (bounds.isEmpty() || !Number.isFinite(bounds.min.y + bounds.max.y)) throw new Error('Invalid lens geometry');
+      return bounds.min.y + 0.6 * (bounds.max.y - bounds.min.y);
+    });
+    const sightHeight = (sightHeights[0] + sightHeights[1]) / 2 - bridgeCenter.y;
+    return { bridge: bridgeCenter, width, sightHeight, frontDepth: Math.max(0, bridgeCenter.z - front.min.z) };
+  }
+
+  function lensHeightAdjustment(fit, modelWidth, sightHeight) {
+    if (!Number.isFinite(fit.eyeHeightMm) || !(fit.widthMm > 0)) return 0;
+    const unitsPerMm = modelWidth / fit.widthMm;
+    const difference = fit.eyeHeightMm - sightHeight / unitsPerMm;
+    // Keep the nose as the primary anchor when facial proportions or estimated
+    // landmark depth differ from the priors. Only translate along head-local Y.
+    return Math.max(-12, Math.min(12, difference)) * unitsPerMm;
   }
 
   function unproject(x, y, z, width, height, distance, target = [], offset = 0) {
@@ -239,7 +258,7 @@
         const dimensions = inspectGlb(buffer, sku);
         const result = await new Promise((resolve, reject) => new THREE.GLTFLoader().parse(buffer, '', resolve, reject));
         object = result.scene;
-        const { bridge, width, frontDepth } = measureModel(THREE, object, dimensions);
+        const { bridge, width, frontDepth, sightHeight } = measureModel(THREE, object, dimensions);
         if (this.disposed || generation !== this.generation || controller.signal.aborted) {
           releaseModel(object);
           if (!this.disposed && generation === this.generation) this.setStatus('unavailable');
@@ -248,6 +267,8 @@
         if (!this.renderer) this.initialize(THREE);
         this.model = object;
         this.modelWidth = width;
+        this.modelSightHeight = sightHeight;
+        this.modelBridgeY = bridge.y;
         this.modelFrontDepth = frontDepth;
         object.position.sub(bridge);
         this.group.add(object);
@@ -387,6 +408,7 @@
       this.group.quaternion.setFromRotationMatrix(this.matrix);
       this.group.position.set(fit.x - width / 2, height / 2 - fit.y, 0);
       this.group.scale.setScalar(fit.frameWidth / this.modelWidth);
+      this.model.position.y = -this.modelBridgeY + lensHeightAdjustment(fit, this.modelWidth, this.modelSightHeight);
       this.updateOcclusion(fit, occlusion);
       this.renderer.render(this.scene, this.camera);
       this.drawn = true;
@@ -440,6 +462,6 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { inspectGlb, measureModel, modelPath, unproject, faceDepthLimit };
+  if (typeof module === 'object' && module.exports) module.exports = { inspectGlb, measureModel, modelPath, unproject, faceDepthLimit, lensHeightAdjustment };
   else root.EyeKartVtoRenderer = EyeKartVtoRenderer;
 })(typeof window === 'object' ? window : globalThis);

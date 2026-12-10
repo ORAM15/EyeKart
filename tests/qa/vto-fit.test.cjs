@@ -94,10 +94,13 @@ test('pose uses a right-handed basis without applying yaw narrowing twice', () =
   closeAll(fitted.basis.up, turn([0, 1, 0]));
   closeAll(fitted.basis.forward, turn([0, 0, 1]));
   close(normal.frameWidth, fitted.frameWidth);
+  close(normal.eyeHeightMm, -0.48);
+  close(fitted.eyeHeightMm, normal.eyeHeightMm);
   const reflected = fitFace(face(turn), createProjection({ ...base, mirror: true }), frame);
   close(fitted.yaw, -reflected.yaw);
   close(fitted.roll, -reflected.roll);
   close(fitted.pitch, reflected.pitch);
+  close(reflected.eyeHeightMm, fitted.eyeHeightMm);
   close(fitted.x + reflected.x, base.width);
 });
 

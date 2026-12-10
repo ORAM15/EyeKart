@@ -3,7 +3,7 @@ const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const THREE = require('../../assets/vendor/three.min.js');
-const { inspectGlb, measureModel, modelPath, unproject, faceDepthLimit } = require('../../assets/js/eyekart-vto-renderer');
+const { inspectGlb, measureModel, modelPath, unproject, faceDepthLimit, lensHeightAdjustment } = require('../../assets/js/eyekart-vto-renderer');
 
 global.THREE = THREE;
 global.self = global;
@@ -25,6 +25,18 @@ test('all 13 original models identify their SKU and have usable bridge, hinge an
       new THREE.GLTFLoader().parse(source, '', result => resolve(result.scene), reject));
     const calibration = measureModel(THREE, object, dimensions);
     assert(calibration.width > 2 && calibration.width < 3, file);
+    const fit = { widthMm: dimensions.frameTotalWidth, eyeHeightMm: -0.5 };
+    const unitsPerMm = calibration.width / fit.widthMm;
+    const offset = lensHeightAdjustment(fit, calibration.width, calibration.sightHeight);
+    assert(offset > 0 && offset <= 12 * unitsPerMm, file);
+    const alignedMm = (calibration.sightHeight + offset) / unitsPerMm;
+    assert(Math.abs(alignedMm - fit.eyeHeightMm) < 0.1, file);
+    assert.equal(lensHeightAdjustment({ ...fit, eyeHeightMm: 40 }, calibration.width, calibration.sightHeight),
+      12 * unitsPerMm);
+    assert.equal(lensHeightAdjustment({ ...fit, eyeHeightMm: -40 }, calibration.width, calibration.sightHeight),
+      -12 * unitsPerMm);
+    // Fit-height slider translates the group, not its calibrated lens position.
+    assert.equal(lensHeightAdjustment({ ...fit, y: 80 }, calibration.width, calibration.sightHeight), offset);
     assert(calibration.frontDepth > 0 && calibration.frontDepth < 0.15, file);
     assert(Math.abs(calibration.bridge.x) < 0.04 && calibration.bridge.y > 0.1
       && Math.abs(calibration.bridge.z) < 0.08, file);

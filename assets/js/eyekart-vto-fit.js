@@ -83,7 +83,9 @@
     const [outerRight, innerRight, innerLeft, outerLeft, glabella, ridge, forehead, chin, faceRight, faceLeft] = points;
     const world = point => [point.x, -point.y, point.z];
     const midpoint = (a, b) => a.map((value, index) => (value + b[index]) / 2);
-    const sideDirection = subtract(midpoint(world(innerLeft), world(outerLeft)), midpoint(world(innerRight), world(outerRight)));
+    const leftEye = midpoint(world(innerLeft), world(outerLeft));
+    const rightEye = midpoint(world(innerRight), world(outerRight));
+    const sideDirection = subtract(leftEye, rightEye);
     const eyeSpan = length(sideDirection);
     if (eyeSpan < projection.width * 0.015 || eyeSpan > projection.width * 0.95) return null;
     // With a mirrored view, reorient the X axis along the reflected face's
@@ -95,11 +97,17 @@
     const eyeScale = eyeSpan / REFERENCE_EYE_SPAN_MM;
     const plausibleFaceSpan = faceSpan && faceSpan >= 1.5 * eyeSpan && faceSpan <= 2.75 * eyeSpan;
     const pxPerMm = plausibleFaceSpan ? interpolate(eyeScale, faceSpan / REFERENCE_FACE_SPAN_MM, 0.3) : eyeScale;
-    const bridgePosition = 0.42;
+    const bridge = {
+      x: interpolate(glabella.x, ridge.x, 0.42),
+      y: interpolate(glabella.y, ridge.y, 0.42),
+      z: interpolate(glabella.z, ridge.z, 0.42)
+    };
+    // Relative to the nose anchor, in head-local +Y. The user's fit slider can
+    // subsequently move the whole rig without changing this observed offset.
+    const eyeOffset = subtract(midpoint(leftEye, rightEye), world(bridge));
     return {
-      x: interpolate(glabella.x, ridge.x, bridgePosition),
-      y: interpolate(glabella.y, ridge.y, bridgePosition),
-      z: interpolate(glabella.z, ridge.z, bridgePosition),
+      ...bridge,
+      eyeHeightMm: dot(eyeOffset, basis.up) / pxPerMm,
       frameWidth: widthMm * pxPerMm,
       widthMm,
       pxPerMm,
@@ -130,6 +138,7 @@
       x: interpolate(previous.x, next.x, alpha),
       y: interpolate(previous.y, next.y, alpha),
       z: interpolate(previous.z, next.z, alpha),
+      eyeHeightMm: interpolate(previous.eyeHeightMm, next.eyeHeightMm, alpha),
       pxPerMm,
       frameWidth: next.widthMm * pxPerMm,
       basis,
