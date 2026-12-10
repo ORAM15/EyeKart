@@ -510,16 +510,24 @@
       const stop = document.getElementById('vtoStopCameraDock');
       const start = document.getElementById('vtoStartCameraDock');
       if (stop) {
-        stop.hidden = stop.classList.toggle('hidden', !live && !starting && !photo);
+        const hidden = !live && !starting && !photo;
+        stop.classList.toggle('hidden', hidden);
+        if (stop.hidden !== hidden) stop.hidden = hidden;
         const label = photo ? 'Clear photo' : 'Stop camera';
-        stop.setAttribute('aria-label', label);
-        stop.lastElementChild.textContent = label;
+        if (stop.getAttribute('aria-label') !== label) {
+          stop.setAttribute('aria-label', label);
+          stop.lastElementChild.textContent = label;
+        }
       }
-      if (start) start.hidden = start.classList.toggle('hidden', live || starting);
+      if (start) {
+        start.classList.toggle('hidden', live || starting);
+        if (start.hidden !== (live || starting)) start.hidden = live || starting;
+      }
       const snapshot = document.getElementById('btnCaptureSnapshot');
-      if (snapshot) snapshot.disabled = !live && !(photo && this.portrait?.src === this.photoUrl && this.portrait.complete);
+      const canCapture = live || (photo && this.portrait?.src === this.photoUrl && this.portrait.complete);
+      if (snapshot && snapshot.disabled === Boolean(canCapture)) snapshot.disabled = !canCapture;
       const primary = document.getElementById('vtoStartCamera');
-      if (primary) primary.disabled = starting;
+      if (primary && primary.disabled !== starting) primary.disabled = starting;
     }
 
     async _prepareVideoTracking(version, allowWorker = true) {
