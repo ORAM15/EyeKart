@@ -1,0 +1,174 @@
+TAP version 13
+# Subtest: cover crop and contain letterboxing map media edges and relative depth in CSS pixels
+ok 1 - cover crop and contain letterboxing map media edges and relative depth in CSS pixels
+  ---
+  duration_ms: 1.425003
+  type: 'test'
+  ...
+# Subtest: non-centered media is mirrored once around the CSS content box
+ok 2 - non-centered media is mirrored once around the CSS content box
+  ---
+  duration_ms: 0.295771
+  type: 'test'
+  ...
+# Subtest: old 190 px baseline varies inversely with DPR while corrected sizing stays invariant
+ok 3 - old 190 px baseline varies inversely with DPR while corrected sizing stays invariant
+  ---
+  duration_ms: 5.4876
+  type: 'test'
+  ...
+# Subtest: frame sizing follows catalog dimensions, wearer distance and broad face proportions
+ok 4 - frame sizing follows catalog dimensions, wearer distance and broad face proportions
+  ---
+  duration_ms: 0.916679
+  type: 'test'
+  ...
+# Subtest: pose uses a right-handed basis without applying yaw narrowing twice
+ok 5 - pose uses a right-handed basis without applying yaw narrowing twice
+  ---
+  duration_ms: 1.068948
+  type: 'test'
+  ...
+# Subtest: gaze changes do not shift the frame, invalid anchors hide it, and no iris landmarks are required
+ok 6 - gaze changes do not shift the frame, invalid anchors hide it, and no iris landmarks are required
+  ---
+  duration_ms: 0.805493
+  type: 'test'
+  ...
+# Subtest: adaptive filtering attenuates jitter, responds to motion, and resets after a gap
+ok 7 - adaptive filtering attenuates jitter, responds to motion, and resets after a gap
+  ---
+  duration_ms: 1.119055
+  type: 'test'
+  ...
+# Subtest: local photo uses one detection, keeps its exact frame and handles mirror and keyboard comparison
+ok 8 - local photo uses one detection, keeps its exact frame and handles mirror and keyboard comparison
+  ---
+  duration_ms: 10976.989204
+  type: 'test'
+  ...
+# Subtest: a missing SKU asset never substitutes another frame
+ok 9 - a missing SKU asset never substitutes another frame
+  ---
+  duration_ms: 6424.095637
+  type: 'test'
+  ...
+# Mock camera, blank to tracked portrait, browser-observed recovery 1185 ms.
+# Subtest: camera consent, optional background inference, media switch and track cleanup
+ok 10 - camera consent, optional background inference, media switch and track cleanup
+  ---
+  duration_ms: 29570.102586
+  type: 'test'
+  ...
+# Subtest: worker load failure falls back to on-device video detection and stops on page exit
+ok 11 - worker load failure falls back to on-device video detection and stops on page exit
+  ---
+  duration_ms: 16208.425194
+  type: 'test'
+  ...
+# Subtest: an unsupported, corrupt, blank or multiple-face photo cannot report an aligned frame
+ok 12 - an unsupported, corrupt, blank or multiple-face photo cannot report an aligned frame
+  ---
+  duration_ms: 8999.048131
+  type: 'test'
+  ...
+# Subtest: Studio stays responsive before consent and after camera denial at 320px
+ok 13 - Studio stays responsive before consent and after camera denial at 320px
+  ---
+  duration_ms: 2511.321504
+  type: 'test'
+  ...
+# Subtest: Studio stays responsive before consent and after camera denial at 390px
+ok 14 - Studio stays responsive before consent and after camera denial at 390px
+  ---
+  duration_ms: 1907.974609
+  type: 'test'
+  ...
+# Subtest: Studio stays responsive before consent and after camera denial at 768px
+ok 15 - Studio stays responsive before consent and after camera denial at 768px
+  ---
+  duration_ms: 3608.313999
+  type: 'test'
+  ...
+# Subtest: Studio stays responsive before consent and after camera denial at 1440px
+ok 16 - Studio stays responsive before consent and after camera denial at 1440px
+  ---
+  duration_ms: 5193.738323
+  type: 'test'
+  ...
+# Subtest: Signed-out Studio selection survives shopping and comparison handoff at 390px
+ok 17 - Signed-out Studio selection survives shopping and comparison handoff at 390px
+  ---
+  duration_ms: 23720.679021
+  type: 'test'
+  ...
+# Subtest: Signed-out Studio selection survives shopping and comparison handoff at 1440px
+ok 18 - Signed-out Studio selection survives shopping and comparison handoff at 1440px
+  ---
+  duration_ms: 16311.647492
+  type: 'test'
+  ...
+# Subtest: An unknown comparison SKU cannot open or buy a substitute Frame A
+ok 19 - An unknown comparison SKU cannot open or buy a substitute Frame A
+  ---
+  duration_ms: 1789.992025
+  type: 'test'
+  ...
+# Subtest: all 13 original models identify their SKU and have usable bridge, hinge and temple calibration
+ok 20 - all 13 original models identify their SKU and have usable bridge, hinge and temple calibration
+  ---
+  duration_ms: 49.767724
+  type: 'test'
+  ...
+# Subtest: the face depth cap stays behind the rotated frame, even with noisy outer cheek depths
+ok 21 - the face depth cap stays behind the rotated frame, even with noisy outer cheek depths
+  ---
+  duration_ms: 0.61999
+  type: 'test'
+  ...
+# Subtest: wrong or unsupported SKU paths and wrong or truncated GLB content are rejected
+ok 22 - wrong or unsupported SKU paths and wrong or truncated GLB content are rejected
+  ---
+  duration_ms: 1.259062
+  type: 'test'
+  ...
+# Subtest: face-depth geometry projects to the same CSS point at multiple depths and viewports
+ok 23 - face-depth geometry projects to the same CSS point at multiple depths and viewports
+  ---
+  duration_ms: 0.319606
+  type: 'test'
+  ...
+# Subtest: Chromium restores the selected SKU after actual WebGL loss and protects both lens fronts
+ok 24 - Chromium restores the selected SKU after actual WebGL loss and protects both lens fronts
+  ---
+  duration_ms: 4211.70182
+  type: 'test'
+  ...
+# Subtest: transport drops overlapping submissions and downsamples proportionally
+ok 25 - transport drops overlapping submissions and downsamples proportionally
+  ---
+  duration_ms: 7.598397
+  type: 'test'
+  ...
+# Subtest: worker timeout and shutdown close outstanding work without forwarding a late image
+ok 26 - worker timeout and shutdown close outstanding work without forwarding a late image
+  ---
+  duration_ms: 23.206131
+  type: 'test'
+  ...
+# Local 640×640 Chromium portrait stream, warmed median worker round trip 33.4 ms (n=5).
+# Subtest: Chromium classic worker runs MediaPipe VIDEO on a same-origin portrait stream
+ok 27 - Chromium classic worker runs MediaPipe VIDEO on a same-origin portrait stream
+  ---
+  duration_ms: 2573.019111
+  type: 'test'
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 135870.29201
