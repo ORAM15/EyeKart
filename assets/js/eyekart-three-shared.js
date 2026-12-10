@@ -59,7 +59,10 @@
 
   // Load THREE, then GLTFLoader, then the env-map helper. Resolves to
   // window.THREE, or null when anything required failed to load. The
-  // promise is cached, so the shelf and the film share one load.
+  // promise is cached, so the shelf and the sections share one load.
+  // (The opening film is removed: documentElement.dataset.ekFilm is
+  // never set, so `opening` is false and the shelf loads immediately
+  // without waiting for an 'eyekart:opening-finished' event.)
   function load() {
     if (pending) return pending;
     var filmState = document.documentElement.dataset.ekFilm;

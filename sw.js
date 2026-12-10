@@ -109,7 +109,6 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-feature-shelf.js',
   '/assets/js/eyekart-lenskart-sections.js',
   '/assets/js/eyekart-motion-3d.js',
-  '/assets/js/eyekart-opening-film.js',
   '/assets/js/eyekart-photo-hero.js',
   '/assets/js/eyekart-section-3d.js',
   '/assets/js/eyekart-three-shared.js',

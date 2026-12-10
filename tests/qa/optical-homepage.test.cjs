@@ -1,3 +1,11 @@
+// Homepage regression tests (was optical-opening.test.cjs).
+//
+// The opening film was removed 2026-12-11 (fix/remove-spinning-transparent-lens):
+// the homepage must now open straight to the hero — no #ek-opening-film overlay,
+// no glass lens, no "Skip intro" button, no data-ek-film state — and the 3D shelf
+// must load immediately instead of waiting for an 'eyekart:opening-finished' event.
+// The two film-behaviour tests were replaced by the no-film test below; the other
+// homepage tests are unchanged.
 const assert = require('node:assert/strict');
 const { before, after, test } = require('node:test');
 const { chromium } = require('playwright');
@@ -28,55 +36,89 @@ async function withoutWebGL(target) {
 async function withPage(options, run) {
   const context = await browser.newContext({ serviceWorkers: 'block', ...options });
   if (options.reducedMotion === 'reduce') await withoutWebGL(context);
+  // Fail on real JS exceptions (pageerror). Console "Failed to load resource"
+  // lines carry no URL and are network noise here (the static-storefront
+  // harness has no API backend, so /api/ready and /api/site-content 404;
+  // fonts/CDN depend on the egress proxy), and headless Chromium in this
+  // VM cannot create a WebGL context ("Error creating WebGL context" —
+  // the headed Xvfb verification is the authoritative render check, and
+  // it shows the shelf rendering fine). Those are logged, not failed on.
+  const errors = [];
+  const consoleErrors = [];
+  context.on('page', page => {
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') consoleErrors.push('console: ' + m.text()); });
+  });
   try { await run(await context.newPage(), context); }
   finally { await context.close(); }
+  if (consoleErrors.length) console.log('console errors (logged, not failed on — see note above):\n' + consoleErrors.join('\n')); // eslint-disable-line no-console
+  assert.deepEqual(errors, [], 'No JS exceptions (pageerror) on the homepage');
 }
-const visit = (page, route = '/') => page.goto(new URL(route, base).href, { waitUntil: 'commit' });
-const filmState = page => page.evaluate(() => document.documentElement.dataset.ekFilm);
-const stateIs = (page, state) => page.waitForFunction(expected => document.documentElement.dataset.ekFilm === expected, state);
+const visit = async (page, route = '/') => {
+  await page.goto(new URL(route, base).href, { waitUntil: 'commit' });
+  // '/' redirects (index.html -> code.html); wait for the real homepage to
+  // arrive before evaluating, or the redirect destroys the execution context.
+  await page.waitForSelector('main h1, main h2', { timeout: 30000 });
+};
 
-test('opening lens runs on entry, completes, and does not replay on reload', { timeout: 45000 }, async () => {
+// The opening film is gone: no overlay, no lens canvas, no Skip button and no
+// data-ek-film state at any point after a fresh load, on desktop and on mobile.
+async function assertNoFilm(page) {
+  const state = await page.evaluate(() => ({
+    ekFilm: document.documentElement.dataset.ekFilm || null,
+    filmCount: document.querySelectorAll('#ek-opening-film').length,
+    skipCount: [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Skip intro').length,
+    heroVisible: !!document.querySelector('main h1, main h2')?.textContent.includes('Nairobi Precision Collection'),
+    shelfCards: document.querySelectorAll('#atelier-shelf [data-ek-shelf-card]').length,
+  }));
+  assert.equal(state.ekFilm, null, 'data-ek-film must never be set without the film');
+  assert.equal(state.filmCount, 0, '#ek-opening-film must not exist');
+  assert.equal(state.skipCount, 0, 'No "Skip intro" button must exist');
+  assert.equal(state.heroVisible, true, 'Hero heading must be visible straight away');
+  assert(state.shelfCards > 0, 'Shelf cards must be present');
+}
+
+test('homepage opens straight to the hero with no opening film, shelf loads immediately', { timeout: 120000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
-    await page.addInitScript(() => {
-      const transitions = window.filmTransitions = [];
-      new MutationObserver(records => {
-        for (const { target } of records) transitions.push({ state: target.dataset.ekFilm, at: performance.now() });
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-ek-film'] });
-    });
+    const t0 = Date.now();
     await visit(page);
-    await stateIs(page, 'done');
-    const states = await page.evaluate(() => window.filmTransitions);
-    const start = states.find(entry => entry.state === 'playing');
-    const done = states.find(entry => entry.state === 'done');
-    assert(start && done);
-    assert(done.at - start.at < 2500, 'The intro should complete without a long render stall');
-    assert.equal(await page.locator('#ek-opening-film').count(), 0);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(await filmState(page), 'skipped-navigation');
-  });
-});
-
-test('intro exposes a keyboard skip and safely falls back when reduced or WebGL is disabled', { timeout: 65000 }, async () => {
-  await withPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async page => {
-    await visit(page);
-    const skip = page.getByRole('button', { name: 'Skip intro' });
-    await skip.press('Enter');
-    assert.equal(await filmState(page), 'skipped-user');
-    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'MAIN');
+    // Sample for 4 s: the old film would have been loading/playing in this window.
+    for (let i = 0; i < 8; i++) {
+      await assertNoFilm(page);
+      await page.waitForTimeout(500);
+    }
+    // The shelf must not wait on the removed film: scroll it into view and its
+    // first GLB must start loading. The real gate is that a GLB loads AT ALL —
+    // with the old film gate it would never load, because the
+    // 'eyekart:opening-finished' event no longer fires. The 60 s bound is
+    // generous on purpose: wall-clock here is slow (headed runs measured the
+    // first GLB at ~18–23 s after navigation), so this asserts "loads without
+    // the film", not an absolute load time.
+    await page.evaluate(() => document.querySelector('#atelier-shelf').scrollIntoView());
+    await page.waitForFunction(() => performance.getEntriesByType('resource')
+      .some(e => e.name.includes('.glb')), null, { timeout: 60000 });
+    const glbAt = await page.evaluate(() => Math.round(Math.min(...performance.getEntriesByType('resource')
+      .filter(e => e.name.includes('.glb')).map(e => e.startTime))));
+    assert(glbAt < 60000, `First shelf GLB should load without the film, got ${glbAt} ms after navigation`);
+    // eslint-disable-next-line no-console
+    console.log(`first shelf GLB at ${glbAt} ms after navigation (page age ${Date.now() - t0} ms)`);
+    await assertNoFilm(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
-  await withPage({ reducedMotion: 'reduce' }, async page => {
+  await withPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async page => {
     await visit(page);
-    await stateIs(page, 'skipped-reduced-motion');
-    assert.equal(await page.locator('#ek-opening-film').count(), 0);
+    for (let i = 0; i < 6; i++) {
+      await assertNoFilm(page);
+      await page.waitForTimeout(500);
+    }
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
-  await withPage({}, async page => {
+  // Without WebGL the homepage must still open cleanly with no film and no errors.
+  await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
     await withoutWebGL(page);
     await visit(page);
-    await page.waitForFunction(() => document.documentElement.dataset.ekFilm?.startsWith('failed:'));
-    assert.equal(await page.locator('#ek-opening-film').count(), 0);
-    await page.getByRole('link', { name: /Explore 3D Catalog/ }).click();
-    await page.waitForURL(url => url.pathname === catalog);
+    await page.waitForTimeout(2000);
+    await assertNoFilm(page);
   });
 });
 

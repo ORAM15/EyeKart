@@ -173,10 +173,9 @@
     // the fold, so each card loads when it approaches the viewport
     // (600px rootMargin, so it is ready before the user reaches it) or
     // when the user interacts with it first. Until then the card keeps
-    // its static fallback and no GLB is fetched. On the homepage the
-    // opening film already fetches these 4 GLBs, so the entry saving
-    // is the duplicate requests — and the full saving if the film is
-    // ever skipped. No-op until THREE + the renderer exist.
+    // its static fallback and no GLB is fetched. Each card's GLB is
+    // fetched once, on demand, and cached by the shared loader.
+    // No-op until THREE + the renderer exist.
     var threeCtx = null;
     function requestCardModel(card) {
       if (card._loadStarted || !threeCtx) return;
