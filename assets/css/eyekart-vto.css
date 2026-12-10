@@ -64,7 +64,7 @@
 .go03-vto-camera-icon { font-size: 1.75rem; }
 .go03-vto-empty-card p { margin: .4rem 0 .8rem; }
 .go03-vto-empty-card .go03-vto-actions { justify-content: center; }
-.go03-vto .hidden { display: none; }
+.go03-vto [hidden], .go03-vto .hidden { display: none; }
 @supports selector(:has(*)) {
   .go03-vto-workspace:has(#vtoCameraOffOverlay:not(.hidden)) :is(#vtoStartCameraDock, #vtoUploadPhotoDock) { display: none; }
 }

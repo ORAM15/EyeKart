@@ -28,10 +28,10 @@
  * asset returned 200 and a nonexistent one 404 while "offline"), so an
  * offline reload passing in this VM does NOT prove the precache is
  * complete — the proof is the Cache Storage contents vs the audited list
- * (see test-enterprise-qa3.js). MediaPipe (~16 MB) is precached
- * best-effort: a failed fetch must not block activation of the rest.
+ * (see test-enterprise-qa3.js). GO 03 caches the inference bundle and model
+ * on their first use so ordinary storefront visits skip that download.
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -97,6 +97,11 @@ const PRECACHE_STATIC = [
   '/assets/js/lens-configurator-engine.js',
   '/assets/js/mpesa-service.js',
   '/assets/js/vto-engine.js',
+  '/assets/js/eyekart-vto-fit.js',
+  '/assets/js/eyekart-vto-renderer.js',
+  '/assets/js/eyekart-vto-worker-client.js',
+  '/assets/js/eyekart-vto-worker.js',
+  '/assets/css/eyekart-vto.css',
   '/assets/js/three-studio.js',
   '/assets/js/product-detail.js',
   '/assets/js/eyekart-collection-tryon.js',
@@ -141,17 +146,8 @@ const PRECACHE_MODELS = [
   '/assets/models/ek902.glb',
   '/assets/models/ek915.glb'
 ];
-// MediaPipe files the VTO studio page requests on load (QA3): the face
-// landmarker runtime + model. 4 entries (~16.0 MB — the bulk of the
-// precache; the VTO transfer size itself is QA11/J01's, not QA3's).
-// Best-effort at install (see install handler): a failed 16 MB fetch
-// must not block activation of the core precache above.
-const PRECACHE_MEDIAPIPE = [
-  '/assets/vendor/mediapipe/vision_bundle.js',
-  '/assets/vendor/mediapipe/vision_wasm_internal.js',
-  '/assets/vendor/mediapipe/vision_wasm_internal.wasm',
-  '/assets/vendor/mediapipe/face_landmarker.task'
-];
+// Model, bundle and WASM are cached through the ordinary asset fetch path
+// after a try-on gesture. Installing the worker does not download face inference.
 // Public pages precached so the core journey works offline.
 const PRECACHE_PAGES = [
   '/Stitch/stitch_eyekart_optical_commerce_platform/eyekart_grand_optical_homepage/code.html',
@@ -173,13 +169,10 @@ self.addEventListener('install', function (event) {
     Promise.all([
       // Core + 3D models are strict: a failed fetch fails install and the
       // previous worker (v1) keeps serving — never half-activate.
-      // MediaPipe is best-effort: its ~16 MB fetch failing must not block
-      // activation; the runtime handler caches it on the next online visit.
       caches.open(STATIC_CACHE).then(function (cache) {
         return Promise.all([
           cache.addAll(PRECACHE_STATIC),
-          cache.addAll(PRECACHE_MODELS),
-          cache.addAll(PRECACHE_MEDIAPIPE).catch(function () { /* best effort */ })
+          cache.addAll(PRECACHE_MODELS)
         ]);
       }),
       caches.open(PAGES_CACHE).then(function (cache) { return cache.addAll(PRECACHE_PAGES); })
