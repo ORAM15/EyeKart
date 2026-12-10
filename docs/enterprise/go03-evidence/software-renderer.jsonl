@@ -1,0 +1,3 @@
+{"run":1,"seconds":6.0165,"delegate":"worker","lowPower":true,"fitsPerSecond":1.4958863126402393,"inferences":9,"meanInferMs":425.25555555563835,"postStopHeapMiB":9.141921997070312,"stream":false,"renderer":false,"points":false,"track":"ended"}
+{"run":2,"seconds":6.0084000000022355,"delegate":"worker","lowPower":true,"fitsPerSecond":1.331469276345953,"inferences":8,"meanInferMs":442.44999999925494,"postStopHeapMiB":9.319320678710938,"stream":false,"renderer":false,"points":false,"track":"ended"}
+{"run":3,"seconds":6.01639999999851,"delegate":"worker","lowPower":true,"fitsPerSecond":1.4959111761189796,"inferences":9,"meanInferMs":387.93333333316775,"postStopHeapMiB":9.401351928710938,"stream":false,"renderer":false,"points":false,"track":"ended"}

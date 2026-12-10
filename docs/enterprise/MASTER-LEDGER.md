@@ -11,6 +11,12 @@ test evidence (suite counts, browser checks, screenshots, CI links). A
 feature that has not been tested is not verified. A simulated integration
 is not a live integration.
 
+## GO 03 · Virtual mirror owner review
+
+| ID | Owner | Status | Branch and evidence | Remaining acceptance |
+|---|---|---|---|---|
+| GO03 | Codex | Implemented, physical-device review open | [Dedicated PR #122](https://github.com/ORAM15/EyeKart/pull/122), [verification and recordings](GO03.md), branch `feature/go03-advanced-virtual-try-on` | Owner review on an actual laptop and Android phone, sustained frame cadence, recovery latency and fit across wearers. |
+
 ## Phase 0 baseline — verified 2026-12-06
 
 - Main HEAD `4a9b1bc` (PR #79 merge, 2026-12-06). Local main == origin/main. CI on main:

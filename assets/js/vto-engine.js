@@ -1,7 +1,7 @@
 /**
  * EyeKart Virtual Try-On (VTO) & Real Camera Viewport Controller
- * Real WebCam + Real MediaPipe Face Landmark Tracking + Real Parametric Eyewear Alignment
- * Conforms to Protocol v1.1, Visual Freeze Protocol & Absolute Honesty Rule.
+ * Coordinates consent, local inference and SKU-specific rendering in the Studio.
+ * The PD and collection pages also use this controller's detector.
  */
 (function (global) {
   'use strict';
@@ -11,7 +11,14 @@
       this.stream = null;
       this.videoEl = null;
       this.overlayCanvas = null;
-      this.overlayCtx = null;
+      this.sourceVersion = 0;
+      this.trackerVersion = 0;
+      this.modeQueue = Promise.resolve();
+      this.modeJobs = 0;
+      this.inferenceInterval = 32;
+      this.metrics = { inferences: 0, renders: 0, inferenceMs: 0, maxInferenceMs: 0 };
+      this.mediaMode = 'idle';
+      this.photoUrl = null;
       this.isMirrored = false;
       this.activeSku = 'EK-902';
       this.activeVariant = 'Brushed Champagne Titanium';
@@ -48,8 +55,8 @@
 
       // Performance & Telemetry
       this.telemetry = {
-        fps: 60,
-        latencyMs: 11,
+        fps: 0,
+        latencyMs: 0,
         faceCount: 0,
         frameCount: 0,
         lastFpsUpdate: performance.now()
@@ -74,7 +81,8 @@
     }
 
     async init() {
-      console.info('[EyeKart VTO] Initializing Real Virtual Try-On Engine (MediaPipe Face Landmarker)...');
+      if (this.initialized) return;
+      this.initialized = true;
       const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.vto) || {};
 
       // 1. Parse SKU and Variant from URL search params or centralized store
@@ -89,7 +97,7 @@
         }
         const urlVariant = params.get('variant');
         if (urlVariant) {
-          activeVariant = decodeURIComponent(urlVariant).trim();
+          activeVariant = urlVariant.trim();
         }
       }
       if (!hasUrlSku && global.EyeKartStore) {
@@ -111,6 +119,7 @@
         activeVariant = global.EyeKartStore.getActiveVariant();
       }
 
+      if (activeVariant) this.activeVariant = activeVariant;
       if (global.EyeKartStore) {
         global.EyeKartStore.setSelectedSku(this.activeSku);
         if (activeVariant) {
@@ -143,40 +152,12 @@
       // calibrated claim before anything is actually live or measured.
       this._updateStatusUI();
 
-      // 4. QA8: NEVER start the camera here. The camera starts ONLY after
-      // an explicit user tap on "Start camera" (#vtoStartCamera /
-      // #vtoStartCameraDock, bound in _bindCameraControls below) — never
-      // on page load, even when this page has a camera viewport stage.
-      // Before that tap the page shows the honest camera-off state
-      // ("Camera off — start the camera or upload a photo") via
-      // _updateStatusUI() above. The mobile, split-A/B and PD pages have
-      // no viewport and never start the camera from init() either.
-      // (EyeKart click audit 2026-12-01, §3 engine finding 1, as amended
-      // by QA8 2026-12-03: the viewport guard alone was not enough — the
-      // VTO studio page HAS a viewport, so init() used to prompt for
-      // camera permission on every load.)
-      const hasViewport = !!document.querySelector(DOM.viewportStage || '#vtoViewportStage');
-      this._hasViewport = hasViewport;
-      this.cameraStatus = 'IDLE';
-
-      // 5. QA11: do NOT load MediaPipe here. init() used to kick off
-      // _initMediaPipe() in the background on page entry, which pulled
-      // ~15.6 MB (vision_bundle.js + vision_wasm_internal.js/.wasm +
-      // face_landmarker.task) on every VTO-family page load whether or
-      // not the shopper ever started the try-on (measured 17.65 MB
-      // total VTO transfer, 88% of it MediaPipe). QA8 gates the CAMERA
-      // behind the Start tap; the MODEL follows the same gate — it loads
-      // on the first gesture that needs it (the Start-camera tap, the
-      // PD scan tap, photo upload, collection try-on), via the shared
-      // _initMediaPipe() promise. The SW (QA3) still precaches the four
-      // MediaPipe files at install, so offline VTO is unaffected — only
-      // the online fetch timing changes.
-      this.modelLoading = false;
-
-      // Cleanup listener on page unload
-      if (typeof window !== 'undefined') {
-        window.addEventListener('beforeunload', () => this.cleanup());
-      }
+      this._hasViewport = Boolean(this.viewport);
+      global.addEventListener('pagehide', () => this.cleanup());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.mediaMode === 'camera') this.stopCamera();
+        else if (!document.hidden && this.mediaMode === 'photo') this._renderFit();
+      });
     }
 
     _mountViewportElements(dom) {
@@ -201,675 +182,518 @@
       }
       this.videoEl = videoEl;
 
-      // Real Overlay Canvas for Eyewear & Dynamic Fitting
-      let canvasEl = document.getElementById('vto-overlay-canvas');
-      if (!canvasEl) {
-        canvasEl = document.createElement('canvas');
-        canvasEl.id = 'vto-overlay-canvas';
-        canvasEl.className = 'w-full h-full absolute inset-0 pointer-events-none';
-        canvasEl.style.position = 'absolute';
-        canvasEl.style.inset = '0';
-        canvasEl.style.zIndex = '5';
-        container.appendChild(canvasEl);
-      }
-      this.overlayCanvas = canvasEl;
-      this.overlayCtx = canvasEl.getContext('2d', { alpha: true });
-
-      // Mount snapshot flash overlay
-      let flashEl = document.getElementById('vto-snapshot-flash');
-      if (!flashEl) {
-        flashEl = document.createElement('div');
-        flashEl.id = 'vto-snapshot-flash';
-        flashEl.className = 'vto-snapshot-flash';
-        container.appendChild(flashEl);
-      }
-
-      // Synchronize canvas buffer resolution with container display size
-      this._resizeCanvas();
-      if (typeof window !== 'undefined') {
-        window.addEventListener('resize', () => this._resizeCanvas());
-      }
+      this.viewport = container;
+      this.portrait = document.getElementById('arModelFace');
+      this.samplePhoto = this.portrait?.getAttribute('src');
+      const resize = () => {
+        this.fit = null;
+        this._renderFit();
+      };
+      if (global.ResizeObserver) {
+        const observer = new ResizeObserver(resize);
+        observer.observe(container);
+        global.addEventListener('pagehide', () => observer.disconnect());
+        global.addEventListener('pageshow', event => { if (event.persisted) observer.observe(container); });
+      } else global.addEventListener('resize', resize);
     }
 
-    _resizeCanvas() {
-      if (!this.overlayCanvas) return;
-      const rect = this.overlayCanvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.round((rect.width || 800) * dpr);
-      const height = Math.round((rect.height || 600) * dpr);
-      if (this.overlayCanvas.width !== width || this.overlayCanvas.height !== height) {
-        this.overlayCanvas.width = width;
-        this.overlayCanvas.height = height;
-      }
-    }
-
-    // QA11: gesture-gated MediaPipe load. Returns ONE shared promise for
-    // the in-flight load, so concurrent gestures (Start camera + iris
-    // scan + photo upload + collection try-on) all await the same fetch
-    // instead of each racing its own. A failed load clears the promise
-    // and the flag, so a later gesture can retry; callers that cannot
-    // wait (startCamera) catch and proceed without tracking rather than
-    // blocking the camera. The PD scanner's poll loop still works: it
-    // waits on this.faceLandmarker / this.modelLoading as before.
-    // QA9: the shared load has a timeout guard. Before this, a stalled
-    // fetch (slow network, hung worker fetch) left the shared promise
-    // pending forever: the PD scanner's await never returned, so the
-    // page sat on "Measuring your PD…" with no recovery, and no later
-    // gesture could retry because the promise was never cleared. The
-    // load now rejects after the timeout below, the promise clears (the
-    // existing catch), and a later gesture retries. A load that finishes
-    // after the timeout still counts — the render loop reads the
-    // landmarker directly, so tracking starts the moment the model is
-    // ready even if the caller already gave up and showed the retry
-    // state. The timeout is overridable (this._mpLoadTimeoutMs, ms) so
-    // tests can prove the hang path without waiting 30 real seconds.
-    _initMediaPipe() {
-      if (this.isModelLoaded) return Promise.resolve();
-      if (this._mediaPipePromise) return this._mediaPipePromise;
-      this.modelLoading = true;
-      this.mediaPipeError = null;
-      const load = this._loadMediaPipe();
-      load.then(() => {
-        this.isModelLoaded = true;
-        this.modelLoading = false;
-        this.mediaPipeError = null;
-        this.classification = 'REAL VTO — MEDIAPIPE FACE TRACKING READY';
-        console.info('[EyeKart VTO] MediaPipe Face Landmarker initialized successfully (478-point 3D mesh).');
+    _ensureRenderer() {
+      if (this.renderer || !this.viewport || !global.EyeKartVtoRenderer) return;
+      const canvas = document.createElement('canvas');
+      canvas.id = 'vto-overlay-canvas';
+      canvas.className = 'w-full h-full absolute inset-0 pointer-events-none';
+      canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
+      canvas.setAttribute('aria-hidden', 'true');
+      this.viewport.append(canvas);
+      this.overlayCanvas = canvas;
+      this.renderer = new global.EyeKartVtoRenderer(canvas, { onStatus: status => {
+        this.assetStatus = status;
+        if (status === 'ready') this._renderFit();
         this._updateStatusUI();
-      }, () => { /* the raced promise below reports the failure; never unhandled */ });
-      const timeoutMs = this._mpLoadTimeoutMs || 30000;
-      const timeout = new Promise((_, reject) => {
-        this._mpLoadTimer = setTimeout(() => {
-          this._mpLoadTimer = null;
-          reject(new Error('Face tracking model took too long to load (' + Math.round(timeoutMs / 1000) + 's) — check your connection and try again.'));
-        }, timeoutMs);
-      });
-      this._mediaPipePromise = Promise.race([load, timeout]).then(() => {
-        // Success is marked on the load handler above; this keeps the
-        // raced promise resolved for callers that awaited it.
-      }).catch((err) => {
-        if (this._mpLoadTimer) { clearTimeout(this._mpLoadTimer); this._mpLoadTimer = null; }
-        this._mediaPipePromise = null;
-        this.modelLoading = false;
-        this.mediaPipeError = err;
-        throw err;
-      });
-      return this._mediaPipePromise;
+      } });
     }
 
-    async _loadMediaPipe() {
-      // Lazy-load MediaPipe Vision bundle script
+    _selectedFrame() {
+      return global.CatalogService?.getAll().find(frame => frame.sku === this.activeSku);
+    }
+
+    async _selectAsset() {
+      this._ensureRenderer();
+      if (!this.renderer) {
+        this.assetStatus = 'unavailable';
+        this._updateStatusUI();
+        return;
+      }
+      const key = `${this.activeSku}:${this.activeVariant}`;
+      this.assetKey = key;
+      this.renderer.clear();
+      const selected = await this.renderer.select(this._selectedFrame(), this.activeVariant);
+      if (selected && this.assetKey === key) this._renderFit();
+    }
+
+    _initMediaPipe(mode = 'VIDEO') {
+      if (this.faceLandmarker) return Promise.resolve(this.faceLandmarker);
+      if (this._mediaPipePromise) return this._mediaPipePromise;
+      const version = this.trackerVersion;
+      this.mediaPipeError = null;
+      this.modelLoading = true;
+      let timer;
+      let expired = false;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error('Face tracking took too long to load.'));
+        }, 30000);
+      });
+      const loaded = this._loadMediaPipe(mode).then(detector => {
+        if (expired || version !== this.trackerVersion) {
+          detector.close();
+          return null;
+        }
+        return detector;
+      });
+      const pending = Promise.race([loaded, timeout]).then(detector => {
+        if (detector && version === this.trackerVersion) {
+          this.faceLandmarker = detector;
+          this.detectorMode = mode;
+          this.isModelLoaded = true;
+        }
+        return detector;
+      }).catch(error => {
+        if (version === this.trackerVersion) this.mediaPipeError = error;
+        throw error;
+      }).finally(() => {
+        clearTimeout(timer);
+        if (this._mediaPipePromise === pending) {
+          this._mediaPipePromise = null;
+          this.modelLoading = false;
+          this._updateStatusUI();
+        }
+      });
+      this._mediaPipePromise = pending;
+      return pending;
+    }
+
+    async _loadMediaPipe(mode) {
       if (!global.Vision) {
-        await new Promise((resolve, reject) => {
+        this.visionScript ||= new Promise((resolve, reject) => {
           const script = document.createElement('script');
           script.src = '/assets/vendor/mediapipe/vision_bundle.js';
-          script.async = true;
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error('Failed to load /assets/vendor/mediapipe/vision_bundle.js'));
+          script.onload = resolve;
+          script.onerror = () => {
+            script.remove();
+            this.visionScript = null;
+            reject(new Error('Face tracking could not be loaded.'));
+          };
           document.head.appendChild(script);
         });
+        await this.visionScript;
       }
-
       const { FilesetResolver, FaceLandmarker } = global.Vision;
       const vision = await FilesetResolver.forVisionTasks('/assets/vendor/mediapipe');
-
-      // Attempt WebGL/GPU delegate; fallback to CPU if unavailable
+      const options = delegate => ({
+        baseOptions: { modelAssetPath: '/assets/vendor/mediapipe/face_landmarker.task', delegate },
+        runningMode: mode, numFaces: mode === 'IMAGE' ? 2 : 1, outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: true
+      });
+      // A still needs a single pass. Avoid constructing a second GPU context
+      // and rebuilding a VIDEO graph before the first IMAGE detection.
+      if (mode === 'IMAGE') return FaceLandmarker.createFromOptions(vision, options('CPU'));
       try {
-        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: '/assets/vendor/mediapipe/face_landmarker.task',
-            delegate: 'GPU'
-          },
-          runningMode: 'VIDEO',
-          numFaces: 1,
-          outputFaceBlendshapes: false,
-          // Pose matrix ON (was: false). _updatePoseFromMatrix() consumes it for
-          // yaw/pitch-aware rendering; landmark proxies remain as fallback.
-          outputFacialTransformationMatrixes: true
-        });
-      } catch (gpuErr) {
-        console.info('[EyeKart VTO] WebGL GPU delegate unavailable for MediaPipe, using CPU delegate.');
-        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: '/assets/vendor/mediapipe/face_landmarker.task',
-            delegate: 'CPU'
-          },
-          runningMode: 'VIDEO',
-          numFaces: 1,
-          outputFaceBlendshapes: false,
-          outputFacialTransformationMatrixes: true
-        });
+        return await FaceLandmarker.createFromOptions(vision, options('GPU'));
+      } catch {
+        return FaceLandmarker.createFromOptions(vision, options('CPU'));
+      }
+    }
+
+    _withDetector(mode, source) {
+      const version = this.trackerVersion;
+      const detector = this.faceLandmarker;
+      if (!detector) return Promise.resolve(null);
+      this.modeJobs++;
+      const job = this.modeQueue.then(async () => {
+        if (version !== this.trackerVersion) return null;
+        if (this.detectorMode !== mode) {
+          await detector.setOptions({ runningMode: mode, numFaces: mode === 'IMAGE' ? 2 : 1 });
+          if (version !== this.trackerVersion) return null;
+          this.detectorMode = mode;
+        }
+        return source ? detector.detect(source) : detector;
+      }).finally(() => { this.modeJobs--; });
+      this.modeQueue = job.catch(() => {});
+      return job;
+    }
+
+    async detectImage(source) {
+      try {
+        return await this._withDetector('IMAGE', source);
+      } finally {
+        if (this.mediaMode === 'camera' && this.faceLandmarker) await this._withDetector('VIDEO');
       }
     }
 
     async startCamera() {
-      // If already active with live tracks, do not restart
-      if (this.stream && this.stream.getVideoTracks().some(t => t.readyState === 'live')) {
-        this.isCameraActive = true;
-        this.cameraStatus = 'ACTIVE';
-        return;
-      }
-      // GAL-1: a second tap while the first request is still pending
-      // must not open a second camera stream (the first stream would
-      // be overwritten and leaked). The status line below now says
-      // "starting" while the browser permission prompt is pending, so
-      // the shopper is not left staring at "Camera: off".
-      if (this.cameraStatus === 'STARTING') return;
-      const arModelFace = document.getElementById('arModelFace');
+      if (!this.viewport || this.cameraStatus === 'STARTING' || this.isCameraActive) return;
+      const version = this._resetSource('camera');
       this.cameraStatus = 'STARTING';
       this._updateStatusUI();
-
-      // QA11: the model loads on this tap, not on page entry (see init()
-      // step 5) — but it loads IN PARALLEL with the camera, never ahead
-      // of it. Awaiting the ~16 MB model download before showing the
-      // camera would delay camera feedback by seconds on a slow
-      // connection (and would hang startCamera() outright in the QA8
-      // jsdom harness, where the injected vision_bundle.js script never
-      // loads). The render loop is null-landmarker-safe and picks up
-      // face tracking the moment the model is ready — exactly as it did
-      // before, when init()'s background load was slow or failed.
-      this._initMediaPipe().catch((mpErr) => {
-        console.warn('[EyeKart VTO] MediaPipe did not load; camera runs without face tracking.', mpErr);
-        // QA9: a failed model load is visible state, not a console-only
-        // warning. The camera still goes live, but the fit line must say
-        // tracking is unavailable instead of inviting the shopper to move
-        // their face into frame as if tracking will engage, and the Start
-        // control stays available so stopping + starting again retries
-        // the load (the shared promise clears on failure — see above).
-        this.mediaPipeError = mpErr;
-        this._updateStatusUI();
-        // If the camera is already live, the "frame follows your face"
-        // toast has already shown — correct it now. If the camera is not
-        // live yet, the success branch below reads the recorded error
-        // and toasts honestly instead, so this path stays silent.
-        if (this.isCameraActive && global.EyeKartStore) {
-          global.EyeKartStore.showToast('Face tracking unavailable — the camera is live but no frame is placed. Tap Stop, then Start again to retry.', 'info');
-        }
-      });
-
       try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Camera API (getUserMedia) not supported in this browser');
-        }
-
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera unavailable');
+        const constraints = { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
         let stream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: 'user',
-              width: { ideal: 1280 },
-              height: { ideal: 720 }
-            }
-          });
-        } catch (constraintErr) {
+          stream = await navigator.mediaDevices.getUserMedia({ video: constraints });
+        } catch (error) {
+          if (error.name !== 'OverconstrainedError' || version !== this.sourceVersion) throw error;
           stream = await navigator.mediaDevices.getUserMedia({ video: true });
         }
+        if (version !== this.sourceVersion || document.hidden) {
+          stream.getTracks().forEach(track => track.stop());
+          if (version === this.sourceVersion) this.stopCamera();
+          return;
+        }
         this.stream = stream;
-
-        if (this.videoEl) {
-          this.videoEl.srcObject = this.stream;
-          try {
-            await this.videoEl.play();
-          } catch (playErr) {
-            // Autoplay policy: video will stream muted
-          }
-          this.videoEl.classList.remove('hidden');
-          if (arModelFace) arModelFace.classList.add('hidden');
-          this.isCameraActive = true;
-          this.cameraStatus = 'ACTIVE';
-          this.cameraUnavailable = false;
-          this.classification = 'PASS — PHASE 4.2 REAL VTO COMPLETE';
+        for (const track of stream.getVideoTracks()) {
+          track.addEventListener('ended', () => {
+            if (version === this.sourceVersion) this.useFallbackPortrait();
+          }, { once: true });
+        }
+        this.videoEl.srcObject = stream;
+        this.videoEl.classList.remove('hidden');
+        this._updateStatusUI();
+        await this._waitForCameraVideo();
+        if (version !== this.sourceVersion) return;
+        this.portrait?.classList.add('hidden');
+        this.isCameraActive = true;
+        this.cameraStatus = 'ACTIVE';
+        this._updateStatusUI();
+        this._selectAsset();
+        await this._prepareVideoTracking(version);
+      } catch (error) {
+        if (version !== this.sourceVersion) return;
+        if (this.isCameraActive) {
+          this.mediaPipeError = error;
           this._updateStatusUI();
-        }
-
-        if (global.EyeKartStore) {
-          // QA9: when the model failed to load, the "frame follows your
-          // face" claim would be false — no landmarks means no frame is
-          // drawn at all. Toast the honest state instead; the fit line
-          // (see the status UI) carries the retry path.
-          global.EyeKartStore.showToast(
-            this.mediaPipeError
-              ? 'Live camera on — face tracking did not load, so no frame is placed yet. Tap Stop, then Start again to retry.'
-              : 'Live camera on — the frame follows your face.',
-            'videocam');
-        }
-
-        // Start real-time tracking animation loop
-        this._startRenderLoop();
-
-      } catch (err) {
-        console.info('[EyeKart VTO] Camera access denied or unavailable; showing the sample portrait fallback.', err.name || err.message);
-        this.cameraStatus = 'DENIED';
-        this.cameraUnavailable = true;
-        this.useFallbackPortrait();
+        } else this.useFallbackPortrait();
       }
     }
 
-    async detectImage(source) {
-      if (!this.faceLandmarker) return null;
-      try {
-        await this.faceLandmarker.setOptions({ runningMode: 'IMAGE' });
-        const results = this.faceLandmarker.detect(source);
-        await this.faceLandmarker.setOptions({ runningMode: 'VIDEO' });
-        return results;
-      } catch (err) {
-        console.warn('[EyeKart VTO] detectImage error:', err);
-        try { await this.faceLandmarker.setOptions({ runningMode: 'VIDEO' }); } catch (e) {}
-        return null;
-      }
+    _waitForCameraVideo() {
+      const video = this.videoEl;
+      return new Promise((resolve, reject) => {
+        let playing = false;
+        const finish = error => {
+          clearTimeout(timer);
+          video.removeEventListener('loadeddata', check);
+          video.removeEventListener('canplay', check);
+          if (this.cancelCameraStartup === cancel) this.cancelCameraStartup = null;
+          if (error) reject(error);
+          else resolve();
+        };
+        const check = () => {
+          if (playing && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) finish();
+        };
+        const cancel = () => finish();
+        const timer = setTimeout(() => finish(new Error('The camera did not deliver a video frame.')), 10000);
+        this.cancelCameraStartup = cancel;
+        video.addEventListener('loadeddata', check);
+        video.addEventListener('canplay', check);
+        Promise.resolve().then(() => video.play()).then(() => {
+          playing = true;
+          check();
+        }, finish);
+      });
     }
 
     useFallbackPortrait() {
-      this.isCameraActive = false;
+      this.stopCamera();
+      this.cameraUnavailable = true;
+      this._updateStatusUI();
+    }
+
+    _resetSource(mode) {
+      this.sourceVersion++;
+      this.cancelCameraStartup?.();
+      this._cancelFrame();
+      this._cancelFitAnimation();
+      for (const track of this.stream?.getTracks() || []) track.stop();
+      this.stream = null;
       if (this.videoEl) {
+        this.videoEl.srcObject = null;
         this.videoEl.classList.add('hidden');
-        if (this.stream) {
-          this.stream.getTracks().forEach(t => t.stop());
-          this.stream = null;
-        }
       }
-
-      const arModelFace = document.getElementById('arModelFace');
-      if (arModelFace) {
-        arModelFace.classList.remove('hidden');
+      if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
+      this.photoUrl = null;
+      if (this.portrait) {
+        if (this.samplePhoto) this.portrait.src = this.samplePhoto;
+        this.portrait.classList.remove('hidden');
       }
-
-      if (global.EyeKartStore) {
-        global.EyeKartStore.showToast('Camera unavailable — sample portrait shown. Upload your own photo to try on.', 'portrait');
-      }
-
-      // Start render loop on fallback portrait image
-      this._startRenderLoop();
-      this._updateStatusUI();
-    }
-
-    // Stop the live camera and return to the portrait (sample or uploaded
-    // photo). The stream tracks are released so the camera light goes out.
-    stopCamera() {
-      if (this.stream) {
-        try { this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-        this.stream = null;
-      }
-      this.isCameraActive = false;
+      this.mediaMode = mode;
+      this.photoMode = mode === 'photo';
+      this.trackingDelegate = null;
+      this.averageInferenceMs = null;
+      if (this.renderer) this.renderer.lowPower = false;
+      document.documentElement.classList.remove('go03-camera-economy');
+      this.cameraUnavailable = false;
       this.cameraStatus = 'IDLE';
+      this.isCameraActive = false;
       this.latestLandmarks = null;
-      this.smoothed.initialized = false;
-      this.trackingState = 'IDLE';
-      if (this.videoEl) this.videoEl.classList.add('hidden');
-      const arModelFace = document.getElementById('arModelFace');
-      if (arModelFace) arModelFace.classList.remove('hidden');
-      this._updateStatusUI();
-      this._startRenderLoop();
+      this.fit = null;
+      this.lastVideoTime = -1;
+      this.lastInferenceTime = 0;
+      this.inferenceInterval = 32;
+      this.mediaPipeError = null;
+      this.photoMessage = '';
+      this.worker?.close();
+      this.worker = null;
+      this.renderer?.clear();
+      return this.sourceVersion;
     }
 
-    // Load a user-uploaded photo as the try-on portrait. The photo is read
-    // locally (FileReader data URL) — nothing is uploaded anywhere. The
-    // frame overlay is re-detected on the new photo by the render loop.
-    loadPhotoFile(file) {
-      if (!file || !file.type || !file.type.startsWith('image/')) {
-        if (global.EyeKartStore) global.EyeKartStore.showToast('Please choose an image file.', 'info');
+    stopCamera() {
+      this._resetSource('idle');
+      this._disposeTracker();
+      this.renderer?.dispose();
+      this.renderer = null;
+      this.overlayCanvas?.remove();
+      this.overlayCanvas = null;
+      this.assetKey = null;
+      this.assetStatus = 'idle';
+      this._updateStatusUI();
+    }
+
+    _disposeTracker() {
+      this.trackerVersion++;
+      this._mediaPipePromise = null;
+      this.isModelLoaded = false;
+      this.modelLoading = false;
+      const detector = this.faceLandmarker;
+      this.faceLandmarker = null;
+      if (detector) this.modeQueue.then(() => detector.close()).catch(() => {});
+    }
+
+    async loadPhotoFile(file) {
+      if (!this.portrait || !file || !/^image\/(jpeg|png|webp|avif)$/i.test(file.type) || file.size > 12 * 1024 * 1024) {
+        this.photoMessage = 'Choose a JPEG, PNG, WebP or AVIF photo no larger than 12 MB.';
+        this._updateStatusUI();
         return;
       }
-      // QA11: a photo upload is a try-on gesture, so it starts the model
-      // load (see init() step 5 — nothing loads on page entry any more).
-      // Fire-and-forget: the render loop detects the photo with the
-      // landmarker once it is ready, and draws untracked until then.
-      this._initMediaPipe().catch((err) => {
-        console.warn('[EyeKart VTO] MediaPipe did not load; photo try-on runs without face tracking.', err);
-        // QA9: same honest-state rule as the camera path — record the
-        // failure so the fit line says tracking is unavailable instead
-        // of "no face detected", which would imply a better photo is
-        // the fix when the real fault is the model load.
-        this.mediaPipeError = err;
+      const version = this._resetSource('photo');
+      this.photoMessage = 'Preparing your photo…';
+      this._updateStatusUI();
+      const url = URL.createObjectURL(file);
+      this.photoUrl = url;
+      const image = new Image();
+      image.src = url;
+      let decoded = false;
+      try {
+        await image.decode();
+        if (version !== this.sourceVersion) return;
+        if (image.naturalWidth * image.naturalHeight > 24_000_000) throw new Error('Image dimensions are too large.');
+        this.portrait.src = url;
+        this.portrait.style.display = '';
+        await this.portrait.decode();
+        if (version !== this.sourceVersion) return;
+        decoded = true;
+        this.photoMessage = 'Looking for a face…';
         this._updateStatusUI();
-      });
-      const self = this;
-      const reader = new FileReader();
-      reader.onload = function (ev) {
-        if (self.stream) {
-          try { self.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-          self.stream = null;
-        }
-        self.isCameraActive = false;
-        self.cameraStatus = 'IDLE';
-        self.photoMode = true;
-        self.latestLandmarks = null;
-        self.smoothed.initialized = false;
-        self.trackingState = 'IDLE';
-        if (self.videoEl) self.videoEl.classList.add('hidden');
-        const arModelFace = document.getElementById('arModelFace');
-        if (arModelFace) {
-          arModelFace.style.display = '';
-          arModelFace.classList.remove('hidden');
-          arModelFace.src = ev.target.result;
-        }
-        self._updateStatusUI();
-        self._startRenderLoop();
-      };
-      reader.onerror = function () {
-        if (global.EyeKartStore) global.EyeKartStore.showToast('That photo could not be read. Try another image.', 'info');
-      };
-      reader.readAsDataURL(file);
+        this._selectAsset();
+        if (!await this._initMediaPipe('IMAGE') || version !== this.sourceVersion) return;
+        const results = await this.detectImage(image);
+        if (version !== this.sourceVersion) return;
+        const faces = results?.faceLandmarks || [];
+        this.latestLandmarks = faces.length === 1 ? faces[0] : null;
+        this.photoMessage = faces.length > 1 ? 'Choose a photo with just one face.' :
+          (!this.latestLandmarks ? 'No face found. Try a clear, front-facing photo.' : '');
+        this._renderFit();
+      } catch {
+        if (version !== this.sourceVersion) return;
+        if (!decoded) this.photoMessage = 'The photo could not be processed. Try a smaller JPEG, PNG, WebP or AVIF.';
+        else if (this.assetStatus === 'unavailable') this.photoMessage = '3D preview is unavailable for this frame or browser.';
+        else this.photoMessage = 'Face tracking is unavailable. Check browser graphics support or try another browser.';
+      }
+      this._updateStatusUI();
     }
 
-    // A face counts as detected when the camera is tracking, or when the
-    // portrait/photo fallback has real landmarks. (In portrait mode the
-    // trackingState is never set, so latestLandmarks is the signal there.)
     _faceDetected() {
-      if (this.isCameraActive) return this.trackingState === 'TRACKING';
-      return !!(this.latestLandmarks && this.latestLandmarks.length >= 468);
+      return Boolean(this.latestLandmarks?.length >= 468);
     }
 
-    // Honest status UI: every live/calibrated claim on the page is driven
-    // from real state — "Camera: live" only while the camera is actually
-    // live, "Photo preview" only for an uploaded photo, "Camera: off"
-    // otherwise. The PD is labelled "(sample)" unless it was really
-    // measured on the PD calibration page (see init() / pdSource).
-    // Every element is guarded: the engine also runs on pages without
-    // these status elements, where this is a no-op.
     _updateStatusUI() {
-      const live = !!this.isCameraActive;
-      const photo = !live && !!this.photoMode;
+      const live = this.isCameraActive;
+      const photo = this.mediaMode === 'photo';
       const starting = this.cameraStatus === 'STARTING';
-      const face = this._faceDetected();
-      const pdText = 'PD: ' + Number(this.calibratedPd || 63.5).toFixed(1) + ' mm (' + (this.pdSource || 'sample') + ')';
-
-      const camStatus = document.getElementById('vtoCameraStatus');
-      if (camStatus) camStatus.textContent = live ? 'Camera: live' : (starting ? 'Camera: starting…' : (photo ? 'Photo preview' : 'Camera: off'));
-      const camDot = document.getElementById('vtoCameraStatusDot');
-      if (camDot) camDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(11, 28, 48, 0.3)');
-      const trkStatus = document.getElementById('vtoTrackingStatus');
-      if (trkStatus) trkStatus.textContent = face ? 'Face tracking: live' : 'Face tracking: off';
-      const liveStatus = document.getElementById('vtoLiveStatus');
-      if (liveStatus) {
-        liveStatus.textContent = live ? 'Camera: live'
-          : (photo ? 'Photo preview'
-          : (starting ? 'Camera: starting — allow camera access when your browser asks.'
-          : (this.cameraUnavailable ? 'Camera unavailable — upload a photo to try on' : 'Camera off — start the camera or upload a photo')));
+      const camera = live ? 'Camera on' : starting ? (this.stream ? 'Starting camera…' : 'Waiting for camera permission…') : photo ? 'Photo preview' :
+        this.cameraUnavailable ? 'Camera unavailable. Try a photo or check your browser permissions.' : 'Camera off';
+      const fit = this.photoMessage || (this.mediaPipeError ? 'Face tracking is unavailable. Try again.' :
+        this.assetStatus === 'unavailable' || this.assetStatus === 'context-lost' ? '3D preview is unavailable for this frame or browser.' :
+        this.assetStatus === 'loading' ? 'Loading the selected frame…' :
+        this.isBareFaceActive && (photo || live) ? 'Frame hidden.' :
+        this._faceDetected() && this.renderer?.drawn ? 'Frame aligned for a visual preview.' :
+        this._faceDetected() ? 'Face forward to align the frame.' :
+        live ? 'Face the camera in even light.' : 'Start the camera or choose a photo.');
+      for (const [id, value] of [['vtoCameraStatus', camera], ['vtoLiveStatus', camera], ['vtoViewportStatus', camera], ['vtoFitStatus', fit]]) {
+        const node = document.getElementById(id);
+        if (node && node.textContent !== value) node.textContent = value;
       }
-      const liveDot = document.getElementById('vtoLiveDot');
-      if (liveDot) liveDot.style.background = live ? '#00A859' : (photo ? '#A3E635' : 'rgba(255,255,255,0.4)');
-      const pdHeader = document.getElementById('vtoPdStatus');
-      if (pdHeader) pdHeader.textContent = pdText;
-      const pdDock = document.getElementById('vtoPdStatusDock');
-      if (pdDock) pdDock.textContent = pdText;
-      const hudPd = document.getElementById('hudPdText');
-      if (hudPd) hudPd.textContent = pdText;
-
-      const fit = document.getElementById('vtoFitStatus');
-      if (fit) {
-        fit.textContent = live
-          ? (face ? 'Face detected — the frame is placed on your live camera feed.' : (this.mediaPipeError ? 'Face tracking unavailable — the frame cannot follow your face yet. Tap Stop, then Start again to retry.' : 'Camera is live — move your face into the frame.'))
-          : (photo
-            ? (face ? 'Face detected — the frame is placed on your photo.' : (this.mediaPipeError ? 'Face tracking unavailable — the frame cannot be placed on this photo.' : 'Photo loaded — no face detected in this photo.'))
-            : 'Start the camera or upload a photo — the frame will be placed on your face so you can check the fit.');
+      document.getElementById('vtoCameraOffOverlay')?.classList.toggle('hidden', live || photo || starting);
+      const stop = document.getElementById('vtoStopCameraDock');
+      const start = document.getElementById('vtoStartCameraDock');
+      if (stop) {
+        const hidden = !live && !starting && !photo;
+        stop.classList.toggle('hidden', hidden);
+        if (stop.hidden !== hidden) stop.hidden = hidden;
+        const label = photo ? 'Clear photo' : 'Stop camera';
+        if (stop.getAttribute('aria-label') !== label) {
+          stop.setAttribute('aria-label', label);
+          stop.lastElementChild.textContent = label;
+        }
       }
-      const faceCell = document.getElementById('vtoFaceCell');
-      if (faceCell) faceCell.textContent = face ? 'Detected' : 'Not detected';
-
-      const vpStatus = document.getElementById('vtoViewportStatus');
-      if (vpStatus) {
-        vpStatus.textContent = this.cameraUnavailable
-          ? 'Camera unavailable — upload a photo to try on.'
-          : 'Camera off — start the camera or upload a photo to try on.';
+      if (start) {
+        start.classList.toggle('hidden', live || starting);
+        if (start.hidden !== (live || starting)) start.hidden = live || starting;
       }
-      const overlay = document.getElementById('vtoCameraOffOverlay');
-      if (overlay) overlay.classList.toggle('hidden', live || photo);
-      const startDock = document.getElementById('vtoStartCameraDock');
-      if (startDock) startDock.classList.toggle('hidden', live);
-      const stopDock = document.getElementById('vtoStopCameraDock');
-      if (stopDock) stopDock.classList.toggle('hidden', !live);
-      // GAL-1: while the camera request is pending, the Start controls
-      // are disabled — a second tap cannot open a second stream.
-      const startBtn = document.getElementById('vtoStartCamera');
-      if (startBtn) startBtn.disabled = starting;
-      if (startDock) startDock.disabled = starting;
+      const snapshot = document.getElementById('btnCaptureSnapshot');
+      const canCapture = live || (photo && this.portrait?.src === this.photoUrl && this.portrait.complete);
+      if (snapshot && snapshot.disabled === Boolean(canCapture)) snapshot.disabled = !canCapture;
+      const primary = document.getElementById('vtoStartCamera');
+      if (primary && primary.disabled !== starting) primary.disabled = starting;
     }
 
-    _startRenderLoop() {
-      if (this.animFrameId) {
-        cancelAnimationFrame(this.animFrameId);
-        this.animFrameId = null;
+    async _prepareVideoTracking(version, allowWorker = true) {
+      const WorkerClient = global.EyeKartVTOWorker;
+      if (allowWorker && WorkerClient?.isSupported()) {
+        try {
+          const worker = new WorkerClient();
+          this.worker = worker;
+          await worker.ready();
+          if (version !== this.sourceVersion || this.worker !== worker) return;
+          this.trackingDelegate = 'worker';
+          this._scheduleFrame();
+          return;
+        } catch {
+          if (version !== this.sourceVersion) return;
+          this.worker?.close();
+          this.worker = null;
+        }
       }
-
-      const loop = (timestamp) => {
-        this._processFrame(timestamp);
-        this.animFrameId = requestAnimationFrame(loop);
-      };
-
-      this.animFrameId = requestAnimationFrame(loop);
+      if (!await this._initMediaPipe() || version !== this.sourceVersion) return;
+      await this._withDetector('VIDEO');
+      if (version === this.sourceVersion) {
+        this.trackingDelegate = 'main';
+        this._scheduleFrame();
+      }
     }
 
-    /**
-     * Extract yaw/pitch/roll from MediaPipe's 4x4 facial transformation
-     * matrix (column-major). Euler YXZ convention. This is a rendering
-     * aid for perspective-aware overlay, not a clinical measurement.
-     */
-    _updatePoseFromMatrix(m) {
-      if (!m || m.length < 16) return;
-      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-      this.pose.yawRad = clamp(Math.atan2(m[2], m[10]), -1.2, 1.2);
-      this.pose.pitchRad = clamp(Math.asin(Math.max(-1, Math.min(1, -m[6]))), -1.0, 1.0);
-      this.pose.rollRad = clamp(Math.atan2(m[4], m[5]), -1.2, 1.2);
-      this.pose.source = 'matrix';
-    }
-
-    /**
-     * Map a normalized landmark from camera-sensor space into the displayed
-     * (object-cover) video space of the overlay canvas. The video element
-     * uses object-cover, so the sensor image is scaled to fill and cropped;
-     * mapping landmarks naively (x * canvasWidth) produced a systematic
-     * offset on any aspect mismatch — the bigger the mismatch, the bigger
-     * the error (measured per-device by the EyeKart Baseline Kit).
-     * Photo / sample-portrait mode uses the same mapping against the
-     * portrait image's natural size: the portrait is also object-cover
-     * cropped into the viewport, so the old "legacy" pass-through placed
-     * the frame wrong whenever the portrait's aspect differed from the
-     * viewport (e.g. the square sample photo in a 16:10 viewport).
-     */
-    _coverMap(pt) {
-      if (!pt || !this.overlayCanvas) return pt;
-      const cw = this.overlayCanvas.width, ch = this.overlayCanvas.height;
-      if (!cw || !ch) return pt;
-      // Live camera: map the video's cover-cropped coordinates to the canvas.
-      if (this.isCameraActive && this.videoEl && this.videoEl.videoWidth) {
-        const vw = this.videoEl.videoWidth, vh = this.videoEl.videoHeight;
-        if (!vw || !vh) return pt;
-        const scale = Math.max(cw / vw, ch / vh);
-        const offX = (vw * scale - cw) / 2;
-        const offY = (vh * scale - ch) / 2;
-        return { x: (pt.x * vw * scale - offX) / cw, y: (pt.y * vh * scale - offY) / ch, z: pt.z };
-      }
-      // Photo / sample portrait: map the portrait image's natural
-      // coordinates through the same object-cover crop.
-      const arModelFace = document.getElementById('arModelFace');
-      if (arModelFace && arModelFace.naturalWidth > 0 && arModelFace.naturalHeight > 0) {
-        const iw = arModelFace.naturalWidth, ih = arModelFace.naturalHeight;
-        const scale = Math.max(cw / iw, ch / ih);
-        const offX = (iw * scale - cw) / 2;
-        const offY = (ih * scale - ch) / 2;
-        return { x: (pt.x * iw * scale - offX) / cw, y: (pt.y * ih * scale - offY) / ch, z: pt.z };
-      }
-      return pt;
-    }
-
-    _processFrame(timestamp) {
-      this.telemetry.frameCount++;
-      if (timestamp - this.telemetry.lastFpsUpdate >= 1000) {
-        this.telemetry.fps = Math.round((this.telemetry.frameCount * 1000) / (timestamp - this.telemetry.lastFpsUpdate));
-        this.telemetry.frameCount = 0;
-        this.telemetry.lastFpsUpdate = timestamp;
-      }
-
-      const canvas = this.overlayCanvas;
-      const ctx = this.overlayCtx;
-      if (!canvas || !ctx) return;
-
-      const width = canvas.width;
-      const height = canvas.height;
-
-      // 1. Live Camera Mode Inference
-      if (this.isCameraActive && this.videoEl && this.videoEl.readyState >= 2) {
-        // Run inference throttled to ~30 FPS to preserve main thread performance
-        if (this.faceLandmarker && (timestamp - this.lastInferenceTime >= 32)) {
+    _scheduleFrame() {
+      if (this.frameRequest != null || !this.isCameraActive || document.hidden) return;
+      const useVideoCallback = typeof this.videoEl.requestVideoFrameCallback === 'function';
+      this.videoCallback = useVideoCallback;
+      const version = this.sourceVersion;
+      const run = async (timestamp, frame) => {
+        this.frameRequest = null;
+        if (!this.isCameraActive || document.hidden || version !== this.sourceVersion) return;
+        const mediaTime = frame?.mediaTime ?? this.videoEl.currentTime;
+        const canDetect = this.worker || (this.faceLandmarker && !this.modeJobs && this.detectorMode === 'VIDEO');
+        if (this.videoEl.readyState >= 2 && canDetect && mediaTime !== this.lastVideoTime && timestamp - this.lastInferenceTime >= this.inferenceInterval) {
+          this.lastVideoTime = mediaTime;
+          const started = performance.now();
+          try {
+            const results = this.worker ? await this.worker.detect(this.videoEl, timestamp) :
+              this.faceLandmarker.detectForVideo(this.videoEl, timestamp);
+            if (version !== this.sourceVersion) return;
+            this.latestLandmarks = results?.faceLandmarks?.[0] || null;
+          } catch {
+            if (version !== this.sourceVersion) return;
+            this.latestLandmarks = null;
+            if (this.worker) {
+              this.worker.close();
+              this.worker = null;
+              this._renderFit();
+              this._prepareVideoTracking(version, false).catch(() => this._updateStatusUI());
+              return;
+            }
+          }
+          const cost = performance.now() - started;
+          this.metrics.inferences++;
+          this.metrics.inferenceMs += cost;
+          this.metrics.maxInferenceMs = Math.max(this.metrics.maxInferenceMs, cost);
+          this.averageInferenceMs = this.averageInferenceMs == null ? cost : this.averageInferenceMs * 0.8 + cost * 0.2;
+          if (this.renderer) {
+            // Hysteresis avoids reallocating the framebuffer around the threshold.
+            if (this.averageInferenceMs > 130) this.renderer.lowPower = true;
+            else if (this.averageInferenceMs < 60) this.renderer.lowPower = false;
+            document.documentElement.classList.toggle('go03-camera-economy', Boolean(this.renderer.lowPower));
+            if (this.worker) this.worker.maxInputEdge = this.renderer.lowPower ? 400 : 640;
+          }
           this.lastInferenceTime = timestamp;
-          const startTime = performance.now();
-          try {
-            const results = this.faceLandmarker.detectForVideo(this.videoEl, timestamp);
-            this.telemetry.latencyMs = Math.round(performance.now() - startTime);
-
-            if (results && results.faceLandmarks && results.faceLandmarks.length > 0) {
-              this.telemetry.faceCount = results.faceLandmarks.length;
-              this.latestLandmarks = results.faceLandmarks[0];
-              this.framesWithoutFace = 0;
-              if (this.trackingState === 'LOST') {
-                this.classification = 'REAL VTO — TRACKING RECOVERED';
-              }
-              this.trackingState = 'TRACKING';
-              if (results.facialTransformationMatrixes && results.facialTransformationMatrixes.length > 0) {
-                this.latestPoseMatrix = results.facialTransformationMatrixes[0].data;
-                this._updatePoseFromMatrix(this.latestPoseMatrix);
-              }
-            } else {
-              this.telemetry.faceCount = 0;
-              this.framesWithoutFace++;
-              // Tracking-loss recovery: after ~10 missed inferences, clear the
-              // stale frame instead of freezing the last glasses on screen
-              // (previous behaviour), and reset smoothing so re-acquisition
-              // starts from the real face position, not the stale one.
-              if (this.framesWithoutFace >= 10 && this.latestLandmarks) {
-                this.latestLandmarks = null;
-                this.latestPoseMatrix = null;
-                this.smoothed.initialized = false;
-                this.trackingState = 'LOST';
-                this.classification = 'TRACKING LOST — FACE NOT VISIBLE';
-              }
-            }
-          } catch (inferErr) {
-            // Silently handle transient video frame drops
-          }
+          this.inferenceInterval = Math.max(32, Math.min(120, cost * 1.6));
+          this._renderFit(performance.now());
+          this._updateStatusUI();
         }
-      }
-
-      // 2. Fallback Portrait Mode Inference (Run once or on demand).
-      // Throttled to at most once a second: a photo with no face would
-      // otherwise be re-scanned every animation frame.
-      if (!this.isCameraActive && !this.latestLandmarks && this.faceLandmarker && ((timestamp || 0) - (this.lastFallbackDetectAt || -1000) >= 1000)) {
-        this.lastFallbackDetectAt = timestamp || 0;
-        const arModelFace = document.getElementById('arModelFace');
-        if (arModelFace && arModelFace.complete && arModelFace.naturalWidth > 0) {
-          try {
-            // Use offscreen canvas for same-origin buffer
-            const off = document.createElement('canvas');
-            off.width = arModelFace.naturalWidth;
-            off.height = arModelFace.naturalHeight;
-            const offCtx = off.getContext('2d');
-            offCtx.drawImage(arModelFace, 0, 0);
-            const results = this.faceLandmarker.detect(off);
-            if (results && results.faceLandmarks && results.faceLandmarks.length > 0) {
-              this.latestLandmarks = results.faceLandmarks[0];
-              this.telemetry.faceCount = 1;
-            }
-          } catch (e) {
-            // Portrait CORS or fallback
-          }
-        }
-      }
-
-      // Clear overlay canvas
-      ctx.clearRect(0, 0, width, height);
-
-      // If landmarks are available, compute geometry and render eyewear
-      if (this.latestLandmarks && this.latestLandmarks.length >= 468) {
-        const l = this.latestLandmarks;
-
-        // Optical landmarks: Right pupil (468 or midpoint 33, 133), Left pupil (473 or midpoint 362, 263)
-        // Mapped through _coverMap so they live in displayed-video space.
-        const rightEye = this._coverMap(l[468] || { x: (l[33].x + l[133].x) / 2, y: (l[33].y + l[133].y) / 2 });
-        const leftEye = this._coverMap(l[473] || { x: (l[362].x + l[263].x) / 2, y: (l[362].y + l[263].y) / 2 });
-        const nasion = this._coverMap(l[168] || { x: (rightEye.x + leftEye.x) / 2, y: (rightEye.y + leftEye.y) / 2 });
-
-        // Real Measured Geometry
-        const eyeMidX = (rightEye.x + leftEye.x) / 2;
-        const eyeMidY = (rightEye.y + leftEye.y) / 2;
-        const dx = (leftEye.x - rightEye.x) * width;
-        const dy = (leftEye.y - rightEye.y) * height;
-        const interEyeDist = Math.hypot(dx, dy);
-        const rollRad = Math.atan2(dy, dx);
-
-        // Landmark yaw proxy (fallback when no pose matrix): nose-tip offset
-        // from the eye midpoint, normalised by inter-eye distance. A proxy
-        // for rendering compensation — not a measured head angle.
-        const noseTip = this._coverMap(l[1] || nasion);
-        const eyeSpan = Math.max(1e-6, leftEye.x - rightEye.x);
-        this.pose.yawProxy = Math.max(-0.6, Math.min(0.6, (noseTip.x - eyeMidX) / eyeSpan));
-        if (this.pose.source !== 'matrix') {
-          this.pose.yawRad = this.pose.yawProxy * 1.15;
-          this.pose.rollRad = rollRad;
-        }
-
-        // Temporal Smoothing (Exponential Moving Average)
-        if (!this.smoothed.initialized) {
-          this.smoothed.midX = eyeMidX;
-          this.smoothed.midY = eyeMidY;
-          this.smoothed.interEyeDist = interEyeDist;
-          this.smoothed.rollRad = rollRad;
-          this.smoothed.initialized = true;
-        } else {
-          const a = this.smoothingAlpha;
-          this.smoothed.midX = a * eyeMidX + (1 - a) * this.smoothed.midX;
-          this.smoothed.midY = a * eyeMidY + (1 - a) * this.smoothed.midY;
-          this.smoothed.interEyeDist = a * interEyeDist + (1 - a) * this.smoothed.interEyeDist;
-          this.smoothed.rollRad = a * rollRad + (1 - a) * this.smoothed.rollRad;
-        }
-
-        // Dynamically update SVG HUD Reticles to follow pupils
-        this._updateSvgHud(rightEye, leftEye, interEyeDist, width, height);
-
-        // Render Eyewear overlay on canvas
-        if (!this.isBareFaceActive) {
-          this._drawEyewear(ctx, width, height);
-        }
-      }
-
-      // Honest status UI: refresh only when the face-detected state flips,
-      // so the DOM is not rewritten every frame.
-      const faceNow = this._faceDetected();
-      if (faceNow !== this._lastFaceDetected) {
-        this._lastFaceDetected = faceNow;
-        this._updateStatusUI();
-      }
-      // Honest yaw readout (real pose only; "—" when no face is tracked).
-      const yawDeg = Math.round(this.pose.yawRad * 180 / Math.PI);
-      const yawText = faceNow ? ('Yaw: ' + (yawDeg >= 0 ? '+' : '') + yawDeg + '°') : 'Yaw: —';
-      if (yawText !== this._lastYawText) {
-        this._lastYawText = yawText;
-        const yawEl = document.getElementById('vtoYawIndicator');
-        if (yawEl) yawEl.textContent = yawText;
-      }
+        this._scheduleFrame();
+      };
+      this.frameRequest = useVideoCallback ? this.videoEl.requestVideoFrameCallback(run) : requestAnimationFrame(run);
     }
 
-    _updateSvgHud(rightEye, leftEye, interEyeDist, width, height) {
-      const hudPupilRight = document.getElementById('hudPupilRight');
-      const hudPupilLeft = document.getElementById('hudPupilLeft');
-      if (!hudPupilRight || !hudPupilLeft) return;
-
-      // Map normalized coordinates [0, 1] to SVG viewBox space [800 x 600]
-      const targetRightX = (this.isMirrored ? (1 - rightEye.x) : rightEye.x) * 800;
-      const targetRightY = rightEye.y * 600;
-      const targetLeftX = (this.isMirrored ? (1 - leftEye.x) : leftEye.x) * 800;
-      const targetLeftY = leftEye.y * 600;
-
-      // SVG base coords in Stitch HTML: OD=(330, 275), OS=(470, 275)
-      const transRightX = Math.round(targetRightX - 330);
-      const transRightY = Math.round(targetRightY - 275 + this.verticalOffsetMm * 3);
-      const transLeftX = Math.round(targetLeftX - 470);
-      const transLeftY = Math.round(targetLeftY - 275 + this.verticalOffsetMm * 3);
-
-      hudPupilRight.style.transform = `translate(${transRightX}px, ${transRightY}px)`;
-      hudPupilLeft.style.transform = `translate(${transLeftX}px, ${transLeftY}px)`;
+    _cancelFrame() {
+      if (this.frameRequest == null) return;
+      if (this.videoCallback) this.videoEl.cancelVideoFrameCallback(this.frameRequest);
+      else cancelAnimationFrame(this.frameRequest);
+      this.frameRequest = null;
     }
 
+    _cancelFitAnimation() {
+      if (this.fitAnimation != null) cancelAnimationFrame(this.fitAnimation);
+      this.fitAnimation = null;
+    }
+
+    _renderFit(timestamp = performance.now()) {
+      this._cancelFitAnimation();
+      if (!this.renderer || !this.viewport || document.hidden) return;
+      if (!this.latestLandmarks || this.isBareFaceActive) {
+        this.fit = null;
+        this.renderer.clear();
+        return;
+      }
+      const fitting = global.EyeKartVTOFit;
+      const frame = this._selectedFrame();
+      const source = this.isCameraActive ? this.videoEl : this.portrait;
+      const sourceWidth = source?.videoWidth || source?.naturalWidth;
+      const sourceHeight = source?.videoHeight || source?.naturalHeight;
+      const { width, height } = this.viewport.getBoundingClientRect();
+      if (!fitting || !frame || !sourceWidth || !sourceHeight || !width || !height) return;
+      const projection = fitting.createProjection({ sourceWidth, sourceHeight, width, height, mirror: this.isMirrored });
+      const next = fitting.fitFace(this.latestLandmarks, projection, frame);
+      if (!next) {
+        this.fit = null;
+        this.renderer.clear();
+        return;
+      }
+      next.y += this.verticalOffsetMm * next.pxPerMm;
+      const occlusion = { landmarks: this.latestLandmarks, projection };
+      const paint = now => {
+        this.fitAnimation = null;
+        if (!this.renderer || document.hidden) return;
+        this.fit = this.isCameraActive ? fitting.smoothFit(this.fit, next, now - this.lastFitAt) : next;
+        this.lastFitAt = now;
+        const start = performance.now();
+        if (!this.renderer.render(this.fit, width, height, occlusion)) return;
+        this.metrics.renders++;
+        // Settle significant movement on display ticks between camera inferences.
+        // Still photos, stationary faces and slow renders need no extra draws.
+        const residualPx = Math.max(Math.hypot(next.x - this.fit.x, next.y - this.fit.y),
+          Math.abs(next.frameWidth - this.fit.frameWidth),
+          next.frameWidth * Math.hypot(...next.basis.forward.map((v, i) => v - this.fit.basis.forward[i])),
+          next.frameWidth * Math.hypot(...next.basis.right.map((v, i) => v - this.fit.basis.right[i])));
+        if (this.isCameraActive && residualPx > 0.6 && now - timestamp < 90 && !this.renderer.lowPower && performance.now() - start < 20) {
+          this.fitAnimation = requestAnimationFrame(paint);
+        }
+      };
+      paint(timestamp);
+    }
+
+    // Legacy collection thumbnails still use this deliberately approximate 2D path.
     _drawEyewear(ctx, width, height) {
       const s = this.smoothed;
       const frame = (global.CatalogService && global.CatalogService.getBySku(this.activeSku)) || {
@@ -1069,6 +893,9 @@
             arModelFace.style.transform = this.isMirrored ? 'scaleX(-1)' : 'none';
           }
           mirrorToggle.classList.toggle('text-cyan-accent', this.isMirrored);
+          mirrorToggle.setAttribute('aria-pressed', String(this.isMirrored));
+          this.fit = null;
+          this._renderFit();
         });
       }
 
@@ -1121,33 +948,14 @@
       if (!toggleBare || toggleBare.__eyekart_bare_bound) return;
       toggleBare.__eyekart_bare_bound = true;
 
-      const activateBare = () => {
-        this.isBareFaceActive = true;
-        // Real behaviour (audit 2026-12-01 §3.5): hide the eyewear overlay
-        // canvas itself while held, so the frames genuinely disappear —
-        // not just a dimming scrim over the top of them. _processFrame
-        // also skips drawing while this flag is set; hiding the canvas
-        // covers the case where the render loop is stalled.
-        if (this.overlayCanvas) this.overlayCanvas.style.visibility = 'hidden';
-        if (bareFaceNotice) {
-          bareFaceNotice.classList.remove('hidden');
-          bareFaceNotice.classList.add('flex');
-        }
-      };
-      const deactivateBare = () => {
-        this.isBareFaceActive = false;
-        if (this.overlayCanvas) this.overlayCanvas.style.visibility = '';
-        if (bareFaceNotice) {
-          bareFaceNotice.classList.add('hidden');
-          bareFaceNotice.classList.remove('flex');
-        }
-      };
-
-      toggleBare.addEventListener('mousedown', activateBare);
-      toggleBare.addEventListener('mouseup', deactivateBare);
-      toggleBare.addEventListener('mouseleave', deactivateBare);
-      toggleBare.addEventListener('touchstart', (e) => { e.preventDefault(); activateBare(); });
-      toggleBare.addEventListener('touchend', deactivateBare);
+      toggleBare.addEventListener('click', () => {
+        this.isBareFaceActive = !this.isBareFaceActive;
+        toggleBare.setAttribute('aria-pressed', String(this.isBareFaceActive));
+        bareFaceNotice?.classList.toggle('hidden', !this.isBareFaceActive);
+        bareFaceNotice?.classList.toggle('flex', this.isBareFaceActive);
+        this._renderFit();
+        this._updateStatusUI();
+      });
     }
 
     _bindOffsetSlider(dom) {
@@ -1160,8 +968,10 @@
         const val = parseFloat(e.target.value) || 0;
         this.verticalOffsetMm = val;
         if (readout) {
-          readout.textContent = (val > 0 ? '+' : '') + val.toFixed(1) + ' mm';
+          readout.textContent = val ? (val > 0 ? '+' : '') + val.toFixed(1) : 'Centered';
         }
+        this.fit = null;
+        this._renderFit();
       });
     }
 
@@ -1225,9 +1035,10 @@
           if (finishLabel) finishLabel.textContent = finish;
           swatches.forEach(s => s.classList.remove('scale-110', 'ring-2', 'ring-primary'));
           swatch.classList.add('scale-110');
-          if (global.EyeKartStore) {
-            global.EyeKartStore.setActiveVariant(finish);
-          }
+          swatches.forEach(item => item.setAttribute('aria-pressed', String(item === swatch)));
+          document.querySelectorAll('[data-vto-selected-product]').forEach(link => { link.dataset.variant = finish; });
+          global.EyeKartStore?.setActiveVariant(finish);
+          if (this.mediaMode !== 'idle') this._selectAsset();
         });
       });
     }
@@ -1262,15 +1073,48 @@
           card.classList.add('bg-optical-white/20');
           card.classList.remove('bg-optical-white/5');
 
-          // Update right-hand precision panel
+          frameCards.forEach(item => item.setAttribute('aria-pressed', String(item === card)));
+          this.fit = null;
           this._updateProductPanel(sku);
+          if (this.mediaMode !== 'idle') this._selectAsset();
         });
       });
     }
 
     _updateProductPanel(sku) {
-      const frame = global.CatalogService?.getBySku(sku);
-      if (!frame) return;
+      const frame = this._selectedFrame();
+      const details = document.querySelector('.go03-vto-details');
+      if (!frame) {
+        if (details) details.hidden = true;
+        return;
+      }
+      if (details) details.hidden = false;
+      for (const action of details?.querySelectorAll('[data-ek-sku]') || []) action.dataset.ekSku = sku;
+
+      if (!frame.variants?.some(variant => variant.name === this.activeVariant)) {
+        this.activeVariant = frame.variants?.[0]?.name || '';
+      }
+      const variants = document.querySelector('[data-vto-finishes]');
+      if (variants) {
+        variants.replaceChildren(...(frame.variants || []).map(variant => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'finish-swatch';
+          button.dataset.finish = variant.name;
+          button.title = variant.name;
+          button.setAttribute('aria-label', variant.name);
+          button.setAttribute('aria-pressed', String(variant.name === this.activeVariant));
+          button.style.setProperty('--vto-finish', variant.colorHex || '#222');
+          return button;
+        }));
+        const label = document.getElementById('currentFinishLabel');
+        if (label) label.textContent = this.activeVariant;
+        this._bindFinishSwatches({});
+      }
+      document.querySelectorAll('[data-vto-selected-product]').forEach(link => {
+        link.dataset.sku = sku;
+        link.dataset.variant = this.activeVariant;
+      });
 
       // Update Frame Title
       const titleEl = document.querySelector('h2.font-headline-md');
@@ -1326,54 +1170,41 @@
         setTimeout(() => flash.classList.remove('active'), 250);
       }
 
-      // Create offscreen canvas for real composite
+      const source = this.isCameraActive ? this.videoEl : this.mediaMode === 'photo' ? this.portrait : null;
+      const sourceWidth = source?.videoWidth || source?.naturalWidth;
+      const sourceHeight = source?.videoHeight || source?.naturalHeight;
+      const bounds = this.viewport?.getBoundingClientRect();
+      if (!sourceWidth || !sourceHeight || !bounds?.width || !bounds.height) {
+        global.EyeKartStore?.showToast('Start the camera or choose a photo before saving a snapshot.', 'info');
+        return;
+      }
+      const scale = Math.min(2, 1280 / Math.max(bounds.width, bounds.height));
       const offscreen = document.createElement('canvas');
-      const w = 1280;
-      const h = 720;
-      offscreen.width = w;
-      offscreen.height = h;
+      const w = offscreen.width = Math.round(bounds.width * scale);
+      const h = offscreen.height = Math.round(bounds.height * scale);
       const ctx = offscreen.getContext('2d');
-
-      // 1. Draw live video feed or fallback portrait
-      if (this.isCameraActive && this.videoEl && this.videoEl.readyState >= 2) {
-        if (this.isMirrored) {
-          ctx.save();
-          ctx.translate(w, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(this.videoEl, 0, 0, w, h);
-          ctx.restore();
-        } else {
-          ctx.drawImage(this.videoEl, 0, 0, w, h);
-        }
-      } else {
-        const arModelFace = document.getElementById('arModelFace');
-        if (arModelFace && arModelFace.complete && arModelFace.naturalWidth > 0) {
-          try {
-            ctx.drawImage(arModelFace, 0, 0, w, h);
-          } catch (imgErr) {
-            ctx.fillStyle = '#2A2E35';
-            ctx.fillRect(0, 0, w, h);
-          }
-        } else {
-          ctx.fillStyle = '#2A2E35';
-          ctx.fillRect(0, 0, w, h);
-        }
+      const cover = Math.max(w / sourceWidth, h / sourceHeight);
+      const sw = sourceWidth * cover;
+      const sh = sourceHeight * cover;
+      ctx.save();
+      if (this.isMirrored) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
       }
-
-      // 2. Draw eyewear overlay canvas
-      if (this.overlayCanvas) {
-        ctx.drawImage(this.overlayCanvas, 0, 0, w, h);
-      }
+      ctx.drawImage(source, (w - sw) / 2, (h - sh) / 2, sw, sh);
+      ctx.restore();
+      this.renderer?.drawSnapshot(ctx, 0, 0, w, h);
 
       // 3. Brand Watermark Seal
       ctx.fillStyle = 'rgba(17, 20, 24, 0.75)';
-      ctx.fillRect(w - 380, h - 55, 360, 40);
+      const sealX = Math.max(0, w - 380);
+      ctx.fillRect(sealX, h - 55, Math.min(w, 360), 40);
       ctx.fillStyle = '#06B6D4';
       ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('EYEKART NAIROBI ATELIER • AR TRY-ON', w - 365, h - 35);
+      ctx.fillText('EYEKART NAIROBI ATELIER • AR TRY-ON', sealX + 12, h - 35);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '11px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(`${this.activeSku} (${this.activeVariant})`, w - 365, h - 22);
+      ctx.fillText(`${this.activeSku} (${this.activeVariant})`, sealX + 12, h - 22);
 
       // 4. Trigger Real Download
       let downloaded = false;
@@ -1680,29 +1511,10 @@
     }
 
     cleanup() {
-      console.info('[EyeKart VTO] Teardown & Privacy Cleanup: releasing camera tracks and inference resources...');
-      if (this.animFrameId) {
-        cancelAnimationFrame(this.animFrameId);
-        this.animFrameId = null;
-      }
-      if (this.stream) {
-        this.stream.getTracks().forEach(track => {
-          track.stop();
-        });
-        this.stream = null;
-      }
-      if (this.videoEl) {
-        this.videoEl.srcObject = null;
-      }
-      if (this.faceLandmarker) {
-        try {
-          this.faceLandmarker.close();
-        } catch (e) {}
-        this.faceLandmarker = null;
-      }
-      this.isCameraActive = false;
-      this.cameraStatus = 'IDLE';
+      this._stopPdStream();
+      this.stopCamera();
     }
+
   }
 
   global.EyeKartVTO = new VTOEngine();
