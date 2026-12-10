@@ -18,15 +18,14 @@
  *    speeds up while hovered (pointer x -> +/-0.7 rad yaw + 0.58 rad/s
  *    drift, smoothing 1-exp(-10*dt), shortest-path return).
  *  - drag: pointer drag rotates the frame (yaw + clamped pitch); it
- *    turns slowly when untouched. Used by the hero specimen.
- * A stage marked data-ek-3d-hero re-tints its frame when a hero finish
- * dot (#hero-finish-dots .swatch-btn) is picked.
+ *    turns slowly when untouched. (No drag-mode stage remains on the
+ *    site after the hero 360° stage was removed 2026-12-11; the mode
+ *    is kept for future stages.)
  *
  * HERO-1: a stage may carry data-ek-3d-fit="0.9" for tighter framing
  * than the default 1.06 (the bounding-sphere fit is rotation-invariant,
  * so a 0.9 margin still fits at every yaw — it only makes the frame
- * project larger). The hero stage uses it; tiles keep 1.0, other
- * stages keep 1.06. showFallback also hides the stage's hint label
+ * project larger). Tiles keep 1.0, other stages keep 1.06. showFallback also hides the stage's hint label
  * ([data-ek-3d-hint], "Drag to rotate" / "Hover to turn") — before,
  * the hint stayed visible over the grey fallback text.
  *
@@ -138,7 +137,6 @@
         tint: tint,
         fit: fit,
         mode: el.getAttribute('data-ek-3d-mode') === 'drag' ? 'drag' : 'turntable',
-        hero: el.hasAttribute('data-ek-3d-hero'),
         canvas2d: canvas2d,
         ctx2d: null,
         fallback: el.querySelector('[data-ek-3d-fallback]'),
@@ -193,29 +191,6 @@
       }
     });
 
-    // Hero specimen: re-tint the live frame when a finish dot is picked.
-    // (GO01 frame-contrast: a dot pick is an explicit user choice — it
-    // re-tints to the picked finish in matte form, and the next theme
-    // flip re-asserts the black/white contrast tint.)
-    var heroStage = null;
-    stages.forEach(function (stage) { if (stage.hero) heroStage = stage; });
-    if (heroStage) {
-      var dots = document.getElementById('hero-finish-dots');
-      if (dots) {
-        dots.addEventListener('click', function (e) {
-          var btn = e.target && e.target.closest ? e.target.closest('.swatch-btn') : null;
-          if (!btn) return;
-          var hex = dotColour(btn);
-          if (hex === null) return;
-          heroStage.tint = hex;
-          if (heroStage.model && shared.tintFrameMaterials) {
-            try { shared.tintFrameMaterials(heroStage.model, hex); } catch (err) { /* keep the old tint */ }
-            heroStage.dirty = true;
-            wake();
-          }
-        });
-      }
-    }
 
     // GO01 frame-contrast (Oram 2026-12-07): the theme toggle flips the
     // `dark` class LIVE (no reload — eyekart-theme.js dispatches
@@ -311,10 +286,9 @@
         observeVisibility(stage);
         observeResize(stage);
         resizeStage(stage);
-        // QA12: hero loads now (visible on entry); other stages load
-        // when they approach the viewport, or immediately where
-        // IntersectionObserver is unavailable (today's behaviour).
-        if (stage.hero) { requestStageModel(stage); return; }
+        // QA12: stages load when they approach the viewport, or
+        // immediately where IntersectionObserver is unavailable
+        // (today's behaviour).
         if (typeof IntersectionObserver === 'undefined') { requestStageModel(stage); return; }
         var io = new IntersectionObserver(function (entries) {
           for (var i = 0; i < entries.length; i++) {
