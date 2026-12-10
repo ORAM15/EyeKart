@@ -14,6 +14,7 @@
       this.frameTimeoutMs = frameTimeoutMs;
       this.firstFrameTimeoutMs = firstFrameTimeoutMs;
       this.warmed = false;
+      this.maxInputEdge = 640;
       this.sequence = 0;
       this.worker = new global.Worker('/assets/js/eyekart-vto-worker.js');
       this.worker.onmessage = event => {
@@ -47,7 +48,7 @@
       this.framePending = true;
       try {
         await this.ready();
-        const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+        const scale = Math.min(1, this.maxInputEdge / Math.max(video.videoWidth, video.videoHeight));
         // The WASM graph can compile on the first inference. Keep the shorter
         // watchdog for subsequent frames and never queue a second capture.
         const timeout = this.warmed ? this.frameTimeoutMs : this.firstFrameTimeoutMs;

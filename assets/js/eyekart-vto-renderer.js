@@ -362,7 +362,8 @@
     }
 
     resize(width, height) {
-      const ratio = Math.min(root.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_RENDER_PIXELS / (width * height)));
+      const pixelBudget = this.lowPower ? 160000 : MAX_RENDER_PIXELS;
+      const ratio = Math.min(root.devicePixelRatio || 1, this.lowPower ? 1 : 1.5, Math.sqrt(pixelBudget / (width * height)));
       if (this.width === width && this.height === height && this.ratio === ratio) return;
       this.width = width;
       this.height = height;
@@ -425,6 +426,7 @@
     }
 
     clear() {
+      if (!this.drawn) return;
       this.drawn = false;
       if (this.renderer && this.status !== 'context-lost') this.renderer.clear(true, true, true);
     }

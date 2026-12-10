@@ -402,6 +402,8 @@
       this.mediaMode = mode;
       this.photoMode = mode === 'photo';
       this.trackingDelegate = null;
+      this.averageInferenceMs = null;
+      if (this.renderer) this.renderer.lowPower = false;
       this.cameraUnavailable = false;
       this.cameraStatus = 'IDLE';
       this.isCameraActive = false;
@@ -578,6 +580,13 @@
           this.metrics.inferences++;
           this.metrics.inferenceMs += cost;
           this.metrics.maxInferenceMs = Math.max(this.metrics.maxInferenceMs, cost);
+          this.averageInferenceMs = this.averageInferenceMs == null ? cost : this.averageInferenceMs * 0.8 + cost * 0.2;
+          if (this.renderer) {
+            // Hysteresis avoids reallocating the framebuffer around the threshold.
+            if (this.averageInferenceMs > 130) this.renderer.lowPower = true;
+            else if (this.averageInferenceMs < 60) this.renderer.lowPower = false;
+            if (this.worker) this.worker.maxInputEdge = this.renderer.lowPower ? 400 : 640;
+          }
           this.lastInferenceTime = timestamp;
           this.inferenceInterval = Math.max(32, Math.min(120, cost * 1.6));
           this._renderFit(performance.now());
@@ -638,7 +647,7 @@
           Math.abs(next.frameWidth - this.fit.frameWidth),
           next.frameWidth * Math.hypot(...next.basis.forward.map((v, i) => v - this.fit.basis.forward[i])),
           next.frameWidth * Math.hypot(...next.basis.right.map((v, i) => v - this.fit.basis.right[i])));
-        if (this.isCameraActive && residualPx > 0.6 && now - timestamp < 90 && performance.now() - start < 20) {
+        if (this.isCameraActive && residualPx > 0.6 && now - timestamp < 90 && !this.renderer.lowPower && performance.now() - start < 20) {
           this.fitAnimation = requestAnimationFrame(paint);
         }
       };
