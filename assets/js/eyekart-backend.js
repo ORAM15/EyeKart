@@ -364,6 +364,9 @@
     }
   }
   function applyProductFromBackend(p) {
+    if (p && typeof p.brand === 'string' && global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.normalizePublicBrand) {
+      p = Object.assign({}, p, { brand: global.SpexlensBusinessAuthority.normalizePublicBrand(p.brand) });
+    }
     state.product = p;
     state.productVariants = {};
     (p.variants || []).forEach(function (v) {

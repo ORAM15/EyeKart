@@ -82,7 +82,10 @@
     var out = clone(p || {});
     out.sku = String(out.sku || '').trim();
     out.name = String(out.name || '').trim();
-    out.brand = out.brand || DEFAULT_BRAND;
+    var normBrand = (window.SpexlensBusinessAuthority && window.SpexlensBusinessAuthority.normalizePublicBrand)
+      ? window.SpexlensBusinessAuthority.normalizePublicBrand(out.brand)
+      : (typeof out.brand === 'string' && /^eyekart/i.test(out.brand.trim()) ? DEFAULT_BRAND : out.brand);
+    out.brand = normBrand || DEFAULT_BRAND;
     out.category = out.category || 'eyeglasses';
     out.gender = out.gender || 'unisex';
     out.shape = out.shape || '';

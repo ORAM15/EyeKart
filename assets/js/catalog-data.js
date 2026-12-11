@@ -191,7 +191,7 @@
         { name: "Gunmetal Shadow", colorHex: "#4A4D52", price: 15200, skuSuffix: "-GUN" }
       ],
       gallery: [
-        "https://lh3.googleusercontent.com/aida-public/AB6AXuCPpciKRtSKwCuJlr9xYFHz7K-nIepSb6hRIDV2iOEWML4o3YXHr8UOBASbOljE6s7GvpnnM2dGglS5r3ZgkQGWLMb4s5umi9ihiu4SDGuwe9Oqiu2ML3bTjrFCp7T6C9_h9sJQzsw14myOKb71CMfBHb13lpq_ORIFZ0962slMHqKZu21q0MlI0Ry4SVJnMo73l6CgZuq9Q4evwP3XKxXhRKburtGGArE_hLHQZhy4EwDGzoUqo1mwfg"
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBVKDGyaGFAhUJRgfZJpywEu-2ehcZ0SAwyHPasa_Hz_JgY9o_SwiDH-SEAc8G9RE7Inu06JtgdtQPJhRq_HQVfiNvWiN9H9jng6ZJlefIah3dFpzyMqnqV-50Te-5yPh1nO2ARW1aOQnZBtM7uCaHqhfpe8YYDYjS90EK0IlFhwdUeHlRrMIhMa-0OWau_iIrp1BEGJtM83Ck7jcxea49CI2VBFTMp6MsH-wcx3C8rxHSF7YUIjNgchw"
       ],
       asset3D: {
         modelUrl: "assets/models/ek915.glb",

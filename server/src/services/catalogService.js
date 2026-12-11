@@ -4,6 +4,7 @@
  */
 const { query } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
+const { normalizePublicBrand } = require('../config/businessAuthority');
 
 async function getAllProducts() {
   const res = await query(`
@@ -29,7 +30,7 @@ async function getAllProducts() {
   return res.rows.map(row => ({
     sku: row.sku,
     name: row.name,
-    brand: row.brand,
+    brand: normalizePublicBrand(row.brand),
     categoryId: row.category_id,
     collectionId: row.collection_id,
     gender: row.gender,
@@ -79,7 +80,7 @@ async function getProductBySku(sku) {
   return {
     sku: row.sku,
     name: row.name,
-    brand: row.brand,
+    brand: normalizePublicBrand(row.brand),
     categoryId: row.category_id,
     collectionId: row.collection_id,
     gender: row.gender,
@@ -153,6 +154,7 @@ async function getAdminProducts({ limit = 50, offset = 0, search = null } = {}) 
   return {
     products: res.rows.map(row => ({
       ...row,
+      brand: normalizePublicBrand(row.brand),
       basePrice: parseFloat(row.base_price),
       compareAtPrice: row.compare_at_price ? parseFloat(row.compare_at_price) : null,
       stock: parseInt(row.stock, 10),

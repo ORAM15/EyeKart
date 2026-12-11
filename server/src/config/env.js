@@ -5,10 +5,12 @@
 const path = require('path');
 const fs = require('fs');
 const dotenv = require('dotenv');
-const BUSINESS_AUTHORITY = require('./businessAuthority');
 
-// Load .env from workspace root if present
+// Load .env from workspace root BEFORE loading businessAuthority so
+// PUBLIC_* environment overrides take effect deterministically.
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+const BUSINESS_AUTHORITY = require('./businessAuthority');
 
 const isTest = process.env.NODE_ENV === 'test';
 const isProd = process.env.NODE_ENV === 'production';
@@ -240,7 +242,10 @@ const config = {
     ttlHours: parseInt(process.env.SESSION_TTL_HOURS || '24', 10)
   },
   cors: {
-    origin: (process.env.CORS_ORIGIN || 'http://127.0.0.1:3000,http://localhost:3000').split(',').map(s => s.trim()).filter(Boolean)
+    origin: Array.from(new Set([
+      ...(process.env.CORS_ORIGIN || 'http://127.0.0.1:3000,http://localhost:3000').split(',').map(s => s.trim()).filter(Boolean),
+      ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, '')] : [])
+    ]))
   },
   integrations: {
     mpesa: {

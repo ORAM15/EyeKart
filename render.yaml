@@ -46,8 +46,18 @@ services:
         generateValue: true # Generates secure 32+ char secret
       - key: COOKIE_SECRET
         generateValue: true # Generates secure 32+ char secret
+      # CORS_ORIGIN: keep the active hosted origin (e.g. https://eyekart.onrender.com)
+      # functional until spexlens.com is officially connected, then include https://spexlens.com.
       - key: CORS_ORIGIN
-        sync: false # Set to production domain (e.g. https://eyekart.onrender.com)
+        sync: false # Set to production origin(s) in dashboard
+      - key: PUBLIC_BRAND_NAME
+        value: Spexlens
+      - key: PUBLIC_DOMAIN
+        value: spexlens.com
+      - key: PUBLIC_DOMAIN_CONNECTED
+        value: "false"
+      - key: PUBLIC_CONTACT_EMAIL
+        value: spexlens1@gmail.com
 
 # No databases block: the Render free database eyekart-db expired
 # 2026-11-24 and is gone. The database is Neon (see DATABASE_URL above).

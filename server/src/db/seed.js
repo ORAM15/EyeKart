@@ -277,7 +277,7 @@ async function seed() {
         "stock": 11,
         "source_conflict": null,
         "source_conflict_details": null,
-        "gallery": "[\"https://lh3.googleusercontent.com/aida-public/AB6AXuCPpciKRtSKwCuJlr9xYFHz7K-nIepSb6hRIDV2iOEWML4o3YXHr8UOBASbOljE6s7GvpnnM2dGglS5r3ZgkQGWLMb4s5umi9ihiu4SDGuwe9Oqiu2ML3bTjrFCp7T6C9_h9sJQzsw14myOKb71CMfBHb13lpq_ORIFZ0962slMHqKZu21q0MlI0Ry4SVJnMo73l6CgZuq9Q4evwP3XKxXhRKburtGGArE_hLHQZhy4EwDGzoUqo1mwfg\"]",
+        "gallery": "[\"https://lh3.googleusercontent.com/aida-public/AB6AXuBVKDGyaGFAhUJRgfZJpywEu-2ehcZ0SAwyHPasa_Hz_JgY9o_SwiDH-SEAc8G9RE7Inu06JtgdtQPJhRq_HQVfiNvWiN9H9jng6ZJlefIah3dFpzyMqnqV-50Te-5yPh1nO2ARW1aOQnZBtM7uCaHqhfpe8YYDYjS90EK0IlFhwdUeHlRrMIhMa-0OWau_iIrp1BEGJtM83Ck7jcxea49CI2VBFTMp6MsH-wcx3C8rxHSF7YUIjNgchw\"]",
         "prescription_compatibility": "{\"sphMin\":-6,\"sphMax\":4,\"cylMax\":-2.5,\"supportsHighIndex\":true}",
         "asset_3d": "{\"modelUrl\":\"assets/models/ek915.glb\",\"hasCadBlueprint\":true,\"defaultFov\":45}",
         "asset_vto": "{\"overlayUrl\":\"assets/vto/ek915_vto.png\",\"scaleFactor\":1.05,\"bridgeOffset\":[0,1.3,0]}",
