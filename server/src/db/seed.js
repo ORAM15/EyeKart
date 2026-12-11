@@ -119,7 +119,7 @@ async function seed() {
     {
         "sku": "EK-902",
         "name": "Kibera Minimalist Titanium",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "nairobi_precision",
         "gender": "unisex",
@@ -173,7 +173,7 @@ async function seed() {
     {
         "sku": "EK-804",
         "name": "The Westlands Octagonal",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "nairobi_precision",
         "gender": "unisex",
@@ -215,7 +215,7 @@ async function seed() {
     {
         "sku": "EK-102",
         "name": "The Karen Round Acetate",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "equatorial_edition",
         "gender": "women",
@@ -257,7 +257,7 @@ async function seed() {
     {
         "sku": "EK-915",
         "name": "The Safari Aviator Wire",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "sunglasses",
         "collection_id": "savannah_air",
         "gender": "men",
@@ -299,7 +299,7 @@ async function seed() {
     {
         "sku": "EK-505",
         "name": "The Gigiri Browline Hybrid",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "executive_club",
         "gender": "unisex",
@@ -341,7 +341,7 @@ async function seed() {
     {
         "sku": "EK-308",
         "name": "The Muthaiga Lucent Poly",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "crystal_series",
         "gender": "unisex",
@@ -383,7 +383,7 @@ async function seed() {
     {
         "sku": "EK-612",
         "name": "The Lavington Winged Cat-Eye",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "cat_eye_atelier",
         "gender": "women",
@@ -437,7 +437,7 @@ async function seed() {
     {
         "sku": "EK-007",
         "name": "The Upper Hill Zero-Rim",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "pure_rimless",
         "gender": "men",
@@ -485,7 +485,7 @@ async function seed() {
     {
         "sku": "EK-420",
         "name": "The Kilimani Heavy Square",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "bold_silhouette",
         "gender": "men",
@@ -533,7 +533,7 @@ async function seed() {
     {
         "sku": "EK-204",
         "name": "The Silicon TR90 Flex",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "screen",
         "collection_id": "nairobi_tech",
         "gender": "unisex",
@@ -575,7 +575,7 @@ async function seed() {
     {
         "sku": "EK-714",
         "name": "The Parklands Supra Wire",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "semi_rimless",
         "gender": "unisex",
@@ -617,7 +617,7 @@ async function seed() {
     {
         "sku": "EK-522",
         "name": "The Naivasha Polarized Sun-Rx",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "sunglasses",
         "collection_id": "equatorial_sun_rx",
         "gender": "unisex",
@@ -659,7 +659,7 @@ async function seed() {
     {
         "sku": "EK-001",
         "name": "The Grand Rift Artisan Horn",
-        "brand": "EyeKart Nairobi Atelier",
+        "brand": "Spexlens Nairobi Atelier",
         "category_id": "eyeglasses",
         "collection_id": "bespoke_horn",
         "gender": "unisex",

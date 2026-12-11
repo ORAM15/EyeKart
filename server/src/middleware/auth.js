@@ -86,7 +86,7 @@ async function authenticate(req, reply) {
   if (!csrfCheckPassed(req)) {
     return reply.status(403).send({
       success: false,
-      error: 'Cross-site request rejected. This action must come from the EyeKart site.',
+      error: 'Cross-site request rejected. This action must come from the Spexlens site.',
       code: 'CSRF_VALIDATION_FAILED'
     });
   }

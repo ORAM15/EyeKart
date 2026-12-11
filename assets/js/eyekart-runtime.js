@@ -1443,7 +1443,7 @@
               cell.innerHTML = `
                 <span class="font-title-md text-title-md text-on-surface">KSh ${Number(frame.price).toLocaleString('en-KE')}</span>
               `;
-            } else if (rowLabel.includes('EyeKart Circle VIP')) {
+            } else if (rowLabel.includes('Spexlens Circle VIP') || rowLabel.includes('EyeKart Circle VIP')) {
               const vipPrice = Math.round(frame.price * 0.8);
               const savings = Math.round(frame.price * 0.2);
               cell.innerHTML = `
@@ -1572,7 +1572,7 @@
       shareBtn.addEventListener('click', (e) => {
         e.preventDefault();
         const url = encodeURIComponent(window.location.href);
-        window.open(`https://wa.me/?text=Compare%20EyeKart%20Optical%20Specs%3A%20${url}`, '_blank');
+        window.open(`https://wa.me/?text=Compare%20Spexlens%20Optical%20Specs%3A%20${url}`, '_blank');
       });
     }
   }
@@ -2105,7 +2105,7 @@
       head.className = 'ek-mobile-nav-head';
       var title = document.createElement('span');
       title.className = 'ek-mobile-nav-title';
-      title.textContent = 'EyeKart';
+      title.textContent = (global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.customerFacing && global.SpexlensBusinessAuthority.customerFacing.tradingName) || 'Spexlens';
       var closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ek-mobile-nav-close';

@@ -6,6 +6,7 @@
 
 const { NotificationProvider, NOTIFICATION_STATES, FAILURE_CATEGORIES } = require('./NotificationProvider');
 const { isValidEmail } = require('./phoneUtils');
+const BUSINESS_AUTHORITY = require('../../config/businessAuthority');
 
 class EmailProvider extends NotificationProvider {
   constructor(options = {}) {
@@ -14,8 +15,8 @@ class EmailProvider extends NotificationProvider {
     this.smtpHost = process.env.SMTP_HOST || options.host || null;
     this.smtpPort = process.env.SMTP_PORT || options.port || 587;
     this.smtpUser = process.env.SMTP_USER || options.user || null;
-    this.senderAddress = process.env.SMTP_FROM || options.from || 'no-reply@eyekart.ke';
-    this.senderName = process.env.SMTP_SENDER_NAME || options.senderName || 'EyeKart Healthcare';
+    this.senderAddress = process.env.SMTP_FROM || options.from || BUSINESS_AUTHORITY.customerFacing.emailSenderAddress;
+    this.senderName = process.env.SMTP_SENDER_NAME || options.senderName || BUSINESS_AUTHORITY.customerFacing.emailSenderName;
   }
 
   isConfigured() {

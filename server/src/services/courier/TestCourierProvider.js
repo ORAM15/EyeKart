@@ -37,7 +37,7 @@ class TestCourierProvider extends CourierProvider {
       parcelType,
       status: 'BOOKED',
       milestones: [
-        { status: 'BOOKED', location: 'EyeKart Westlands Central Lab', timestamp: new Date().toISOString() }
+        { status: 'BOOKED', location: 'Spexlens Westlands Central Lab', timestamp: new Date().toISOString() }
       ],
       createdAt: new Date().toISOString()
     };

@@ -412,7 +412,7 @@ async function bookAppointment({
           payload: {
             bookingReference: appointment.booking_reference,
             patientName: appointment.patient_name,
-            clinicName: clinic.name || 'EyeKart Optical Clinic',
+            clinicName: clinic.name || 'Spexlens Optical Clinic',
             clinicLocation: clinic.address || 'Corner Plaza, Westlands, Nairobi',
             startTime: eatFormattedTime
           },
@@ -430,7 +430,7 @@ async function bookAppointment({
           payload: {
             bookingReference: appointment.booking_reference,
             patientName: appointment.patient_name,
-            clinicName: clinic.name || 'EyeKart Optical Clinic',
+            clinicName: clinic.name || 'Spexlens Optical Clinic',
             clinicLocation: clinic.address || 'Corner Plaza, Westlands, Nairobi',
             startTime: eatFormattedTime
           },
@@ -573,7 +573,7 @@ async function confirmAppointment({
           templateId: 'APPOINTMENT_CONFIRMED',
           payload: {
             bookingReference: apt.booking_reference,
-            clinicName: clinic.name || 'EyeKart Optical Clinic',
+            clinicName: clinic.name || 'Spexlens Optical Clinic',
             clinicLocation: clinic.address || 'Corner Plaza, Westlands, Nairobi',
             startTime: eatFormattedTime
           },
@@ -855,7 +855,7 @@ async function sendAppointmentReminder({
       templateId: 'APPOINTMENT_REMINDER',
       payload: {
         bookingReference: apt.booking_reference,
-        clinicName: apt.clinic_name || 'EyeKart Optical Clinic',
+        clinicName: apt.clinic_name || 'Spexlens Optical Clinic',
         clinicLocation: apt.clinic_address || 'Corner Plaza, Westlands, Nairobi',
         startTime: eatFormattedTime
       },
@@ -871,7 +871,7 @@ async function sendAppointmentReminder({
       templateId: 'APPOINTMENT_REMINDER',
       payload: {
         bookingReference: apt.booking_reference,
-        clinicName: apt.clinic_name || 'EyeKart Optical Clinic',
+        clinicName: apt.clinic_name || 'Spexlens Optical Clinic',
         clinicLocation: apt.clinic_address || 'Corner Plaza, Westlands, Nairobi',
         startTime: eatFormattedTime
       },
@@ -1216,7 +1216,7 @@ async function rescheduleAppointment({
           templateId: 'APPOINTMENT_CONFIRMED',
           payload: {
             bookingReference: apt.booking_reference,
-            clinicName: clinic.name || 'EyeKart Optical Clinic',
+            clinicName: clinic.name || 'Spexlens Optical Clinic',
             clinicLocation: clinic.address || 'Corner Plaza, Westlands, Nairobi',
             startTime: eatFormattedTime
           },

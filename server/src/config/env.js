@@ -5,6 +5,7 @@
 const path = require('path');
 const fs = require('fs');
 const dotenv = require('dotenv');
+const BUSINESS_AUTHORITY = require('./businessAuthority');
 
 // Load .env from workspace root if present
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -152,12 +153,12 @@ function validateConfig(cfg) {
     // to the API — the allow-list would be meaningless. Production must
     // name its real origins; '*' stays usable in dev only.
     if (origins.some(o => o.trim() === '*')) {
-      throw new Error("[Security Fatal] CORS_ORIGIN cannot contain '*' in production mode. Specify authentic production origins (e.g. https://eyekart.co.ke).");
+      throw new Error("[Security Fatal] CORS_ORIGIN cannot contain '*' in production mode. Specify authentic production origins (e.g. https://spexlens.com).");
     }
     const hasLocalhost = origins.some(o => o.includes('localhost') || o.includes('127.0.0.1'));
     const allowLocalCorsInProd = process.env.ALLOW_LOCAL_CORS_IN_PROD === 'true';
     if (hasLocalhost && !allowLocalCorsInProd) {
-      throw new Error('[Security Fatal] CORS_ORIGIN cannot contain localhost/127.0.0.1 in production mode. Specify authentic production origins (e.g. https://eyekart.co.ke).');
+      throw new Error('[Security Fatal] CORS_ORIGIN cannot contain localhost/127.0.0.1 in production mode. Specify authentic production origins (e.g. https://spexlens.com).');
     }
 
     // 5. M-PESA webhook authentication (fail closed, with a choice).
@@ -266,7 +267,15 @@ const config = {
     },
     notifications: {
       provider: process.env.NOTIFICATION_PROVIDER || 'TEST',
-      smsSenderId: process.env.SMS_SENDER_ID || 'EyeKart'
+      smsSenderId: process.env.SMS_SENDER_ID || BUSINESS_AUTHORITY.customerFacing.smsSenderId
+    },
+    brand: {
+      tradingName: BUSINESS_AUTHORITY.customerFacing.tradingName,
+      atelierName: BUSINESS_AUTHORITY.customerFacing.atelierName,
+      contactEmail: BUSINESS_AUTHORITY.customerFacing.contactEmail,
+      domain: BUSINESS_AUTHORITY.customerFacing.domain,
+      website: BUSINESS_AUTHORITY.customerFacing.website,
+      legalEntityName: BUSINESS_AUTHORITY.legal.legalEntityName
     },
     courier: {
       provider: process.env.COURIER_PROVIDER || 'TEST'

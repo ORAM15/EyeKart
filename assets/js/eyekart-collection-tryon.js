@@ -207,7 +207,7 @@
       '<div style="background:#FDFBF6;border-radius:16px;max-width:1060px;width:100%;padding:24px;">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;"><h2 style="font-size:22px;font-weight:700;">See yourself in every frame</h2>' +
       '<button id="ek-ct-close" style="font-size:22px;line-height:1;padding:4px 10px;">×</button></div>' +
-      '<p style="color:#555;margin:6px 0 16px;">Upload one clear front-facing photo. Your photo stays in this browser — it is never uploaded to a server — and every EyeKart frame is drawn on it below.</p>' +
+      '<p style="color:#555;margin:6px 0 16px;">Upload one clear front-facing photo. Your photo stays in this browser — it is never uploaded to a server — and every Spexlens frame is drawn on it below.</p>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">' +
       '<label style="background:#0b1c30;color:#fff;padding:10px 16px;border-radius:8px;cursor:pointer;">Upload photo<input id="ek-ct-file" type="file" accept="image/*" style="display:none;"></label>' +
       '<button id="ek-ct-portrait" style="background:#eef2f7;padding:10px 16px;border-radius:8px;">Use studio portrait</button>' +

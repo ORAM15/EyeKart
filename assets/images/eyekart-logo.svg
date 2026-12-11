@@ -1,27 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60" fill="none">
-  <title>EyeKart</title>
-  <!-- Provisional EyeKart brand mark (F02, 2026-12-03). Mark only — no
-       wordmark text inside the asset: the header/footer/checkout markup
-       already renders "EYEKART / Nairobi Atelier" as text next to the
-       image, and the old asset duplicated that wordmark (plus a
-       "NAIROBI • OPTICAL LUXURY" tagline) inside the SVG. Single colour
-       #111418 on transparent, so the existing dark-mode treatment
-       (.dark header/footer img: brightness(0) invert(1)) still renders
-       it clean white on the navy header, and it stays legible dark on
-       the light checkout header. The previous asset is preserved as
-       eyekart-logo-legacy.svg; the final commercial identity remains
-       subject to approval. -->
-  <g stroke="#111418" stroke-width="3.5" stroke-linecap="round" fill="none">
-    <!-- Twin lenses -->
-    <circle cx="33" cy="30" r="19"/>
-    <circle cx="87" cy="30" r="19"/>
-    <!-- Bridge -->
-    <path d="M52 26 Q60 20 68 26"/>
-    <!-- Temples -->
-    <path d="M14 27 L4 28"/>
-    <path d="M106 27 L116 28"/>
-  </g>
-  <!-- Optical cores -->
-  <circle cx="33" cy="30" r="2.5" fill="#111418"/>
-  <circle cx="87" cy="30" r="2.5" fill="#111418"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 48" fill="none">
+  <title>Spexlens</title>
+  <!-- Temporary typographic Spexlens wordmark (GO 05). Kept at legacy path for cache/asset fallback; primary asset is spexlens-wordmark.svg. -->
+  <text x="4" y="27" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="25" font-weight="700" letter-spacing="-0.03em" fill="#0b1c30">Spexlens</text>
+  <text x="5" y="40" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.22em" fill="#006781">NAIROBI ATELIER</text>
 </svg>

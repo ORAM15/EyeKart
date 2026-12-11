@@ -733,10 +733,10 @@
 
       // 2. Dynamic Series / SKU Badge
       const badgeEls = Array.from(document.querySelectorAll('span')).filter(el => 
-        el.textContent.includes('EYEKART ATELIER') && (el.textContent.includes('EK-') || el.textContent.includes('SERIES'))
+        (el.textContent.includes('Spexlens Atelier') || el.textContent.includes('EYEKART ATELIER')) && (el.textContent.includes('EK-') || el.textContent.includes('SERIES') || el.textContent.includes('Series'))
       );
       badgeEls.forEach(el => {
-        el.textContent = `EYEKART ATELIER • ${frame.collection || 'NAIROBI PRECISION'} ${frame.sku}`;
+        el.textContent = `Spexlens Atelier • ${frame.collection || 'Nairobi Precision'} ${frame.sku}`;
       });
 
       // 3. Price Display

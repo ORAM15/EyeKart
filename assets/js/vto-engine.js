@@ -1201,7 +1201,7 @@
       ctx.fillRect(sealX, h - 55, Math.min(w, 360), 40);
       ctx.fillStyle = '#06B6D4';
       ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('EYEKART NAIROBI ATELIER • AR TRY-ON', sealX + 12, h - 35);
+      ctx.fillText('Spexlens Nairobi Atelier • AR Try-On', sealX + 12, h - 35);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '11px "Plus Jakarta Sans", sans-serif';
       ctx.fillText(`${this.activeSku} (${this.activeVariant})`, sealX + 12, h - 22);
@@ -1211,7 +1211,7 @@
       try {
         const dataUrl = offscreen.toDataURL('image/jpeg', 0.92);
         const link = document.createElement('a');
-        link.download = `EyeKart_${this.activeSku}_${this.activeVariant.replace(/\s+/g, '_')}_TryOn.jpg`;
+        link.download = `Spexlens_${this.activeSku}_${this.activeVariant.replace(/\s+/g, '_')}_TryOn.jpg`;
         link.href = dataUrl;
         document.body.appendChild(link);
         link.click();
