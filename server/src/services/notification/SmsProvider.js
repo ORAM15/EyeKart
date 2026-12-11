@@ -6,12 +6,13 @@
 
 const { NotificationProvider, NOTIFICATION_STATES, FAILURE_CATEGORIES } = require('./NotificationProvider');
 const { normalizeKenyanPhone } = require('./phoneUtils');
+const BUSINESS_AUTHORITY = require('../../config/businessAuthority');
 
 class SmsProvider extends NotificationProvider {
   constructor(options = {}) {
     super('SMS_PROVIDER');
     this.providerType = process.env.SMS_PROVIDER || options.provider || null;
-    this.senderId = process.env.SMS_SENDER_ID || options.senderId || 'EyeKart';
+    this.senderId = process.env.SMS_SENDER_ID || options.senderId || BUSINESS_AUTHORITY.customerFacing.smsSenderId;
   }
 
   isConfigured() {

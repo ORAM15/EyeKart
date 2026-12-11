@@ -14,9 +14,12 @@
   // them here. The Junction Mall wording discrepancy (map "Ngong Road,
   // 1st Level" vs clinic list "1st Floor Arcade") is Oram's open call —
   // both wordings are left exactly as they are on the site.
+  var F05_AUTH = (global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.customerFacing) || {};
+  var F05_BRAND = F05_AUTH.tradingName || 'Spexlens';
+  var F05_EMAIL = F05_AUTH.contactEmail || 'spexlens1@gmail.com';
   var F05_PHONE_DISPLAY = '+254 700 393 527';
   var F05_PHONE_TEL = 'tel:+254700393527';
-  var F05_WHATSAPP = 'https://wa.me/254700393527?text=Hello%20EyeKart%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
+  var F05_WHATSAPP = 'https://wa.me/254700393527?text=Hello%20Spexlens%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
   var F05_HOURS = 'Mon – Sat: 8:30 AM – 7:30 PM EAT, Sun: 10:00 AM – 5:00 PM EAT';
   var F05_HEAD_OFFICE = 'Corner Plaza Building, 4th Floor, Westlands, Nairobi, Kenya';
   var F05_CLINICS = [
@@ -277,7 +280,7 @@
         const isFarida = waBtn.textContent.includes('Dr. Farida');
         const waText = isFarida
           ? 'Hello%20Dr.%20Farida%2C%20I%20have%20a%20question%20about%20my%20prescription%20and%20frame%20fitting'
-          : 'Hello%20EyeKart%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
+          : 'Hello%20Spexlens%20Nairobi%20Atelier%2C%20I%20have%20an%20inquiry%20regarding%20my%20order';
         waBtn.addEventListener('click', (e) => {
           e.preventDefault();
           window.open('https://wa.me/254700393527?text=' + waText, '_blank');
@@ -714,13 +717,13 @@
         'Privacy & Patient Records',
         'privacy_tip',
         'Privacy & Patient Records',
-        'How EyeKart handles your records on this website.',
+        `How ${this._esc(F05_BRAND)} handles your records on this website.`,
         `
           <p>On this website, your orders, prescriptions and try-on choices are saved on this device, in this browser's storage. That is how the shop remembers your bag, your saved frames and your prescription between visits.</p>
           <p>Your prescription is shown to you in the Clinical Prescriptions Vault and is only used to configure lenses for your frames. A prescription you enter yourself is marked as customer-entered until an optometrist reviews it.</p>
-          <p>EyeKart does not sell your personal information.</p>
+          <p>${this._esc(F05_BRAND)} does not sell your personal information.</p>
           <p>This account page is a demonstration account. The patient, orders and records shown here are demonstration records. Demo content is replaced with real clinic records after handover.</p>
-          <p>Questions about your records? Message the concierge on WhatsApp (+254 700 393 527) or visit any EyeKart clinic.</p>
+          <p>Questions about your records? Email <a href="mailto:${this._esc(F05_EMAIL)}" class="text-primary underline">${this._esc(F05_EMAIL)}</a>, message the concierge on WhatsApp (+254 700 393 527), or visit any ${this._esc(F05_BRAND)} clinic.</p>
         `
       );
     }
@@ -755,13 +758,13 @@
         'Warranty Protocol',
         'verified_user',
         'Warranty Protocol',
-        'The warranty and fit-guarantee wording shown across the EyeKart site, in one place.',
+        `The warranty and fit-guarantee wording shown across the ${this._esc(F05_BRAND)} site, in one place.`,
         `
           <p><strong class="text-primary">2-Year Structural Warranty</strong> — Complimentary screw &amp; pad maintenance.</p>
           <p><strong class="text-primary">2-Year Titanium Structural Warranty:</strong> Complete replacement if weld or screw mechanics fail.</p>
           <p><strong class="text-primary">30-Day Prescription Fit Guarantee</strong> — Free re-test &amp; lens adjustment if needed.</p>
-          <p><strong class="text-primary">EyeKart 30-Day Refractive Guarantee:</strong> Lenses eligible for free optical adjustment within 30 days of dispensing.</p>
-          <p>These are included with every bespoke EyeKart frame. To use the warranty, visit any EyeKart clinic or message the concierge on WhatsApp (+254 700 393 527). The clinic confirms coverage for your frame at fitting.</p>
+          <p><strong class="text-primary">${this._esc(F05_BRAND)} 30-Day Refractive Guarantee:</strong> Lenses eligible for free optical adjustment within 30 days of dispensing.</p>
+          <p>These are included with every bespoke ${this._esc(F05_BRAND)} frame. To use the warranty, visit any ${this._esc(F05_BRAND)} clinic or message the concierge on WhatsApp (+254 700 393 527). The clinic confirms coverage for your frame at fitting.</p>
         `
       );
     }
@@ -829,7 +832,7 @@
               <span class="material-symbols-outlined text-secondary text-[22px]">person</span>
               <span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-bold">My Account</span>
             </div>
-            <h2 class="font-headline-md text-headline-md text-primary mt-1">Sign in to your EyeKart account</h2>
+            <h2 class="font-headline-md text-headline-md text-primary mt-1">Sign in to your ${this._esc(F05_BRAND)} account</h2>
             <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Demonstration account — sign in with any email address. Nothing leaves this device; there is no real account behind this demo.</p>
           </div>
           <form id="ek-signin-form" novalidate>
@@ -851,7 +854,7 @@
                 <p id="ek-recovery-error" class="font-body-sm text-body-sm text-error" hidden></p>
                 <button type="submit" class="px-5 py-2.5 bg-surface-cream text-primary font-label-md text-label-md rounded shadow-sm hover:bg-surface-subtle transition-colors">Send reset link</button>
               </form>
-              <p id="ek-recovery-note" class="font-body-sm text-body-sm text-on-surface-variant mt-3" hidden>This is a demonstration account, so no reset email is sent. To recover access, message the concierge on WhatsApp (${F05_PHONE_DISPLAY}) or visit any EyeKart clinic.</p>
+              <p id="ek-recovery-note" class="font-body-sm text-body-sm text-on-surface-variant mt-3" hidden>This is a demonstration account, so no reset email is sent. To recover access, email <a href="mailto:${this._esc(F05_EMAIL)}" class="text-primary underline">${this._esc(F05_EMAIL)}</a>, message the concierge on WhatsApp (${F05_PHONE_DISPLAY}), or visit any ${this._esc(F05_BRAND)} clinic.</p>
             </div>
           </div>
           <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
@@ -1039,7 +1042,7 @@
         const st = this._appointmentStatus(a);
         return `
         <li class="ek-f05-clinic">
-          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(a.id || 'Appointment')} — ${this._esc(a.clinicName || 'EyeKart clinic')}</span>
+          <span class="font-label-md text-label-md text-primary font-bold">${this._esc(a.id || 'Appointment')} — ${this._esc(a.clinicName || `${F05_BRAND} clinic`)}</span>
           <span class="font-body-sm text-body-sm text-on-surface-variant">${this._esc(a.date || '')}${a.time ? ' • ' + this._esc(a.time) : ''}${a.optometrist ? ' • ' + this._esc(a.optometrist) : ''}</span>
           <span class="px-2.5 py-1 rounded-full ${st.pill} font-label-sm text-label-sm font-bold self-start">${st.label}</span>
         </li>`;
@@ -1059,7 +1062,7 @@
             : `<div class="py-8 flex flex-col items-center justify-center text-center space-y-3 bg-surface-cream/40 rounded-xl p-8">
               <span class="material-symbols-outlined text-[48px] text-outline">calendar_month</span>
               <h3 class="font-title-md text-title-md text-primary font-bold">No appointments yet</h3>
-              <p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm">Book a 28-point eye exam at any EyeKart clinic and it will appear here once saved.</p>
+              <p class="font-body-sm text-body-sm text-on-surface-variant max-w-sm">Book a 28-point eye exam at any ${this._esc(F05_BRAND)} clinic and it will appear here once saved.</p>
             </div>`}
           <div class="pt-4 border-t border-outline-variant/30 flex flex-wrap gap-2">
             <a href="${bookHref}" data-path="book-eye-test" class="px-5 py-2.5 bg-primary text-on-primary font-label-md text-label-md rounded shadow-sm hover:bg-graphite transition-colors inline-flex items-center gap-2">
@@ -1083,12 +1086,12 @@
       const faqs = [
         ['How fast is delivery?', 'Same-day across Nairobi County • Next-day Mombasa &amp; Kisumu. Delivery across Nairobi and East Africa is complimentary.'],
         ['How do I pay?', 'Pay with M-PESA STK Push, pay at the clinic, or use M-PESA Till 889211. Saved orders are pending until the clinic confirms — “Payment pending — no M-PESA push was sent. Pay at the clinic or via M-PESA Till 889211.”'],
-        ['Do I need an eye test before ordering lenses?', 'Your prescription needs optometrist review before lenses are surfaced in the lab. Book a 28-point eye exam at any EyeKart clinic, or upload your existing prescription from the lens configurator.'],
+        ['Do I need an eye test before ordering lenses?', `Your prescription needs optometrist review before lenses are surfaced in the lab. Book a 28-point eye exam at any ${this._esc(F05_BRAND)} clinic, or upload your existing prescription from the lens configurator.`],
         ['What if my prescription changes?', 'The 30-Day Prescription Fit Guarantee covers a free re-test &amp; lens adjustment if needed. You can also re-glaze your existing frame with new lenses.'],
         ['Can I try frames at home?', 'Home fitting is not currently available. The Home Try-On Trial Box saves up to 4 frames on this device so you can shortlist them — ask the clinic by phone about home try-on.'],
         ['How do I book an eye test?', 'Bookings are requests, not held slots. Your request is saved and the clinic confirms by phone. No SMS is sent automatically, and no slot is held until the clinic confirms.'],
         ['What does the warranty cover?', 'The 2-Year Structural Warranty includes complimentary screw &amp; pad maintenance. The 2-Year Titanium Structural Warranty covers complete replacement if weld or screw mechanics fail.'],
-        ['How do I contact EyeKart?', 'Call the Direct Care Hotline on ' + this._esc(F05_PHONE_DISPLAY) + ' (Mon – Sat: 8:30 AM – 7:30 PM, Sun: 10:00 AM – 5:00 PM), message the concierge on WhatsApp, or visit any clinic — see <a href="' + supportHref + '" data-path="account-support" class="text-primary underline">Help &amp; Contact</a>.']
+        [`How do I contact ${this._esc(F05_BRAND)}?`, 'Email <a href="mailto:' + this._esc(F05_EMAIL) + '" class="text-primary underline">' + this._esc(F05_EMAIL) + '</a>, call the Direct Care Hotline on ' + this._esc(F05_PHONE_DISPLAY) + ' (Mon – Sat: 8:30 AM – 7:30 PM, Sun: 10:00 AM – 5:00 PM), message the concierge on WhatsApp, or visit any clinic — see <a href="' + supportHref + '" data-path="account-support" class="text-primary underline">Help &amp; Contact</a>.']
       ];
       const items = faqs.map(([q, a]) => `
         <details>
@@ -1099,7 +1102,7 @@
         'Help & Support',
         'help',
         'Frequently Asked Questions',
-        'Answers from the EyeKart site itself — delivery, payment, prescriptions, warranty and booking.',
+        `Answers from the ${this._esc(F05_BRAND)} site itself — delivery, payment, prescriptions, warranty and booking.`,
         `<div class="ek-f05-faq space-y-3">${items}</div>`
       );
     }
@@ -1120,12 +1123,13 @@
         'Help & Contact',
         'support_agent',
         'Help & Contact',
-        'Talk to the EyeKart team, or visit a clinic.',
+        `Talk to the ${this._esc(F05_BRAND)} team, or visit a clinic.`,
         `
+          <p><strong class="text-primary">Email:</strong> <a href="mailto:${this._esc(F05_EMAIL)}" class="text-primary underline">${this._esc(F05_EMAIL)}</a></p>
           <p><strong class="text-primary">Direct Care Hotline:</strong> <a href="${F05_PHONE_TEL}" class="text-primary underline">${F05_PHONE_DISPLAY}</a></p>
           <p><strong class="text-primary">Opening hours:</strong> ${F05_HOURS}</p>
           <p><strong class="text-primary">Head office:</strong> ${F05_HEAD_OFFICE}</p>
-          <p><strong class="text-primary">WhatsApp concierge:</strong> <a href="${F05_WHATSAPP}" target="_blank" rel="noopener" class="text-primary underline">Message EyeKart on WhatsApp</a></p>
+          <p><strong class="text-primary">WhatsApp concierge:</strong> <a href="${F05_WHATSAPP}" target="_blank" rel="noopener" class="text-primary underline">Message ${this._esc(F05_BRAND)} on WhatsApp</a></p>
           <h3 class="font-title-md text-title-md text-primary font-bold pt-2">Nairobi clinics</h3>
           <ul class="space-y-3">${clinicRows}</ul>
           <p>To change or cancel an appointment, message the concierge or call the hotline — the clinic confirms by phone.</p>

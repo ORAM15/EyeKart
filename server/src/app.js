@@ -173,7 +173,7 @@ function buildApp(opts = {}) {
       if (allowed.includes(origin) || allowed.includes('*')) {
         return cb(null, true);
       }
-      return cb(new Error(`Origin '${origin}' not permitted by EyeKart CORS policy.`), false);
+      return cb(new Error(`Origin '${origin}' not permitted by Spexlens CORS policy.`), false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -276,7 +276,7 @@ function buildApp(opts = {}) {
     if (fs.existsSync(rootIndex)) {
       return reply.sendFile('index.html', projectRoot);
     }
-    return reply.status(200).send({ message: 'EyeKart API Ready' });
+    return reply.status(200).send({ message: 'Spexlens API Ready' });
   });
 
   app.get('/index.html', async (req, reply) => {
@@ -287,7 +287,7 @@ function buildApp(opts = {}) {
     if (fs.existsSync(rootIndex)) {
       return reply.sendFile('index.html', projectRoot);
     }
-    return reply.status(200).send({ message: 'EyeKart API Ready' });
+    return reply.status(200).send({ message: 'Spexlens API Ready' });
   });
 
   const faviconPath = path.join(projectRoot, 'favicon.ico');

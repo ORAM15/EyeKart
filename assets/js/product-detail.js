@@ -247,8 +247,8 @@
     var el = document.getElementById('ek-availability');
     if (!el || !frame) return;
     var stock = typeof frame.stock === 'number' ? frame.stock : null;
-    if (stock === null) { el.textContent = 'Availability: ask at any EyeKart clinic.'; return; }
-    if (stock <= 0) el.textContent = 'Currently out of stock — ask at any EyeKart clinic about ordering.';
+    if (stock === null) { el.textContent = 'Availability: ask at any Spexlens clinic.'; return; }
+    if (stock <= 0) el.textContent = 'Currently out of stock — ask at any Spexlens clinic about ordering.';
     else if (stock <= 5) el.textContent = 'In stock — only ' + stock + ' left.';
     else el.textContent = 'In stock — ' + stock + ' available.';
     el.setAttribute('data-ek-stock', String(stock));
@@ -366,7 +366,7 @@
     if (nameEl && variant) nameEl.textContent = variant;
     // Dimensions line in the fit modal title is handled by three-studio;
     // keep the page title honest too.
-    document.title = 'EyeKart — ' + frame.sku + ' ' + frame.name;
+    document.title = 'Spexlens — ' + frame.sku + ' ' + frame.name;
   }
 
   function init() {

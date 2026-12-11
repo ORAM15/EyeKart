@@ -157,9 +157,9 @@ async function createOrderFromQuote({
     throw err;
   }
 
-  // Currency validation: EyeKart strictly operates in KES
+  // Currency validation: Spexlens strictly operates in KES
   if (quote.currency && quote.currency.toUpperCase() !== 'KES') {
-    const err = new Error(`EyeKart only supports orders in 'KES' currency. Provided: '${quote.currency}'.`);
+    const err = new Error(`Spexlens only supports orders in 'KES' currency. Provided: '${quote.currency}'.`);
     err.statusCode = 400;
     err.code = 'INVALID_CURRENCY';
     throw err;

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- EyeKart sitemap (J03a, pre-domain).
-     <loc> values are relative paths on purpose: no production domain is
-     approved yet (L02 gate), so no domain is hardcoded. At deploy time,
-     prepend the production origin to every <loc> (e.g. with a build step
-     or a server rewrite) and add the absolute Sitemap URL to robots.txt.
+<!-- Spexlens sitemap (J03a, pre-domain).
+     <loc> values are relative paths on purpose: until spexlens.com is
+     officially connected and search-engine indexing is enabled, no
+     production origin is hardcoded here. At deploy time, prepend the
+     configured domain origin to every <loc> and add the absolute Sitemap
+     URL to robots.txt.
      Only the 13 public, indexable pages are listed. Transactional,
      account, and clinical pages carry robots=noindex and are excluded. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

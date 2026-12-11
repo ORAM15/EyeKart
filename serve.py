@@ -38,7 +38,7 @@ class ThreadingEyeKartServer(socketserver.ThreadingMixIn, http.server.HTTPServer
 def run_server(port=PORT):
     httpd = ThreadingEyeKartServer(("", port), EyeKartHTTPRequestHandler)
     print("==================================================")
-    print("  EyeKart Optical Commerce Platform — Local Server")
+    print("  Spexlens Optical Commerce Platform — Local Server")
     print("  Visual Freeze & Stitch Preservation Protocol v1.1")
     print("==================================================")
     print(f"  Running at: http://localhost:{port}/")
@@ -47,7 +47,7 @@ def run_server(port=PORT):
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down EyeKart server.")
+        print("\nShutting down Spexlens server.")
         httpd.server_close()
 
 if __name__ == '__main__':

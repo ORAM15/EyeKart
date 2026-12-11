@@ -364,6 +364,9 @@
     }
   }
   function applyProductFromBackend(p) {
+    if (p && typeof p.brand === 'string' && global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.normalizePublicBrand) {
+      p = Object.assign({}, p, { brand: global.SpexlensBusinessAuthority.normalizePublicBrand(p.brand) });
+    }
     state.product = p;
     state.productVariants = {};
     (p.variants || []).forEach(function (v) {
@@ -376,7 +379,7 @@
     // Stock line — same wording as product-detail.js bindAvailability.
     var av = $('ek-availability');
     if (av && typeof p.stock === 'number') {
-      if (p.stock <= 0) setText(av, 'Currently out of stock — ask at any EyeKart clinic about ordering.');
+      if (p.stock <= 0) setText(av, 'Currently out of stock — ask at any Spexlens clinic about ordering.');
       else if (p.stock <= 5) setText(av, 'In stock — only ' + p.stock + ' left.');
       else setText(av, 'In stock — ' + p.stock + ' available.');
       av.setAttribute('data-ek-stock', String(p.stock));
@@ -453,7 +456,7 @@
       // design-system rule — the F01 enumeration stays unchanged).
       banner.className = 'mx-4 mt-4 p-4 bg-surface-cream/50 rounded-xl border border-outline-variant/30 font-body-sm text-body-sm text-on-surface';
       setText(banner, 'This frame (' + sku + ') is not in the current catalog — it may have been archived. ' +
-        'Ask at any EyeKart clinic about ordering it.');
+        'Ask at any Spexlens clinic about ordering it.');
       var main = d.querySelector('main');
       main.insertBefore(banner, main.firstChild);
     }
@@ -549,7 +552,7 @@
   // programmatic call is stopped the same way a tap is.
   function requireSignedIn() {
     if (state.signedIn) return true;
-    checkoutStatus('Sign in to check out — online checkout needs your EyeKart account.');
+    checkoutStatus('Sign in to check out — online checkout needs your Spexlens account.');
     showEl($('ek-backend-signin'), true);
     return false;
   }
@@ -659,7 +662,7 @@
       return;
     }
     if (!state.signedIn) {
-      checkoutStatus('Sign in to check out — online checkout needs your EyeKart account.');
+      checkoutStatus('Sign in to check out — online checkout needs your Spexlens account.');
       setDisabled('ek-get-quote', true);
       setDisabled('ek-place-order', true);
       setDisabled('ek-simulate-payment', true);

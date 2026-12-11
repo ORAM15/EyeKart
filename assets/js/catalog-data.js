@@ -11,7 +11,7 @@
     {
       sku: "EK-902",
       name: "Kibera Minimalist Titanium",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "round",
@@ -62,14 +62,14 @@
       collection: "The Nairobi Precision Series",
       status: "ACTIVE_DEMO",
       seoMetadata: {
-        title: "EK-902 Kibera Minimalist Titanium | EyeKart Nairobi",
+        title: "EK-902 Kibera Minimalist Titanium | Spexlens Nairobi",
         description: "Ultra-light Japanese titanium round spectacle frame handcrafted for Nairobi."
       }
     },
     {
       sku: "EK-804",
       name: "The Westlands Octagonal",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "octagonal",
@@ -112,14 +112,14 @@
       collection: "The Nairobi Precision Series",
       status: "ACTIVE_DEMO",
       seoMetadata: {
-        title: "EK-804 The Westlands Octagonal | EyeKart Nairobi",
+        title: "EK-804 The Westlands Octagonal | Spexlens Nairobi",
         description: "Architectural octagonal silhouette crafted in featherweight Japanese titanium."
       }
     },
     {
       sku: "EK-102",
       name: "The Karen Round Acetate",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "women",
       shape: "round",
@@ -162,14 +162,14 @@
       collection: "Equatorial Edition",
       status: "ACTIVE_DEMO",
       seoMetadata: {
-        title: "EK-102 The Karen Round Acetate | EyeKart Nairobi",
+        title: "EK-102 The Karen Round Acetate | Spexlens Nairobi",
         description: "Italian Mazzucchelli bio-acetate frame with hand-pinned five-barrel hinges."
       }
     },
     {
       sku: "EK-915",
       name: "The Safari Aviator Wire",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "sunglasses",
       gender: "men",
       shape: "aviator",
@@ -191,7 +191,7 @@
         { name: "Gunmetal Shadow", colorHex: "#4A4D52", price: 15200, skuSuffix: "-GUN" }
       ],
       gallery: [
-        "https://lh3.googleusercontent.com/aida-public/AB6AXuCPpciKRtSKwCuJlr9xYFHz7K-nIepSb6hRIDV2iOEWML4o3YXHr8UOBASbOljE6s7GvpnnM2dGglS5r3ZgkQGWLMb4s5umi9ihiu4SDGuwe9Oqiu2ML3bTjrFCp7T6C9_h9sJQzsw14myOKb71CMfBHb13lpq_ORIFZ0962slMHqKZu21q0MlI0Ry4SVJnMo73l6CgZuq9Q4evwP3XKxXhRKburtGGArE_hLHQZhy4EwDGzoUqo1mwfg"
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBVKDGyaGFAhUJRgfZJpywEu-2ehcZ0SAwyHPasa_Hz_JgY9o_SwiDH-SEAc8G9RE7Inu06JtgdtQPJhRq_HQVfiNvWiN9H9jng6ZJlefIah3dFpzyMqnqV-50Te-5yPh1nO2ARW1aOQnZBtM7uCaHqhfpe8YYDYjS90EK0IlFhwdUeHlRrMIhMa-0OWau_iIrp1BEGJtM83Ck7jcxea49CI2VBFTMp6MsH-wcx3C8rxHSF7YUIjNgchw"
       ],
       asset3D: {
         modelUrl: "assets/models/ek915.glb",
@@ -212,14 +212,14 @@
       collection: "Savannah Air",
       status: "ACTIVE_DEMO",
       seoMetadata: {
-        title: "EK-915 The Safari Aviator Wire | EyeKart Nairobi",
+        title: "EK-915 The Safari Aviator Wire | Spexlens Nairobi",
         description: "Equatorial teardrop silhouette engineered for East African solar protection."
       }
     },
     {
       sku: "EK-505",
       name: "The Gigiri Browline Hybrid",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "browline",
@@ -248,12 +248,12 @@
       prescriptionCompatibility: { sphMin: -9.00, sphMax: 6.00, cylMax: -3.50 },
       collection: "Executive Club",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-505 The Gigiri Browline Hybrid | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-505 The Gigiri Browline Hybrid | Spexlens Nairobi" }
     },
     {
       sku: "EK-308",
       name: "The Muthaiga Lucent Poly",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "square",
@@ -282,12 +282,12 @@
       prescriptionCompatibility: { sphMin: -10.00, sphMax: 6.00, cylMax: -4.00 },
       collection: "Crystal Series",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-308 Muthaiga Lucent Poly | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-308 Muthaiga Lucent Poly | Spexlens Nairobi" }
     },
     {
       sku: "EK-612",
       name: "The Lavington Winged Cat-Eye",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "women",
       shape: "cat-eye",
@@ -318,12 +318,12 @@
       prescriptionCompatibility: { sphMin: -8.00, sphMax: 5.00, cylMax: -3.00 },
       collection: "Cat-Eye Atelier",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-612 The Lavington Winged Cat-Eye | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-612 The Lavington Winged Cat-Eye | Spexlens Nairobi" }
     },
     {
       sku: "EK-007",
       name: "The Upper Hill Zero-Rim",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "men",
       shape: "rimless",
@@ -353,12 +353,12 @@
       prescriptionCompatibility: { sphMin: -6.00, sphMax: 4.00, cylMax: -2.00, supportsHighIndex: true },
       collection: "Pure Rimless",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-007 The Upper Hill Zero-Rim | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-007 The Upper Hill Zero-Rim | Spexlens Nairobi" }
     },
     {
       sku: "EK-420",
       name: "The Kilimani Heavy Square",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "men",
       shape: "square",
@@ -388,12 +388,12 @@
       prescriptionCompatibility: { sphMin: -14.00, sphMax: 8.00, cylMax: -5.00 },
       collection: "Bold Silhouette",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-420 The Kilimani Heavy Square | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-420 The Kilimani Heavy Square | Spexlens Nairobi" }
     },
     {
       sku: "EK-204",
       name: "The Silicon TR90 Flex",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "screen",
       gender: "unisex",
       shape: "rectangle",
@@ -422,12 +422,12 @@
       prescriptionCompatibility: { sphMin: -6.00, sphMax: 4.00, cylMax: -2.00 },
       collection: "Nairobi Tech",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-204 The Silicon TR90 Flex | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-204 The Silicon TR90 Flex | Spexlens Nairobi" }
     },
     {
       sku: "EK-714",
       name: "The Parklands Supra Wire",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "semi-rimless",
@@ -456,12 +456,12 @@
       prescriptionCompatibility: { sphMin: -8.00, sphMax: 5.00, cylMax: -3.00 },
       collection: "Semi-Rimless",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-714 The Parklands Supra Wire | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-714 The Parklands Supra Wire | Spexlens Nairobi" }
     },
     {
       sku: "EK-522",
       name: "The Naivasha Polarized Sun-Rx",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "sunglasses",
       gender: "unisex",
       shape: "aviator",
@@ -490,12 +490,12 @@
       prescriptionCompatibility: { sphMin: -6.00, sphMax: 4.00, cylMax: -2.50 },
       collection: "Equatorial Sun Rx",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-522 The Naivasha Polarized Sun-Rx | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-522 The Naivasha Polarized Sun-Rx | Spexlens Nairobi" }
     },
     {
       sku: "EK-001",
       name: "The Grand Rift Artisan Horn",
-      brand: "EyeKart Nairobi Atelier",
+      brand: "Spexlens Nairobi Atelier",
       category: "eyeglasses",
       gender: "unisex",
       shape: "round",
@@ -524,7 +524,7 @@
       prescriptionCompatibility: { sphMin: -10.00, sphMax: 6.00, cylMax: -3.50 },
       collection: "Bespoke Horn",
       status: "ACTIVE_DEMO",
-      seoMetadata: { title: "EK-001 The Grand Rift Artisan Horn | EyeKart Nairobi" }
+      seoMetadata: { title: "EK-001 The Grand Rift Artisan Horn | Spexlens Nairobi" }
     }
   ];
 

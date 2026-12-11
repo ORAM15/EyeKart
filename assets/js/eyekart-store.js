@@ -702,7 +702,7 @@
         total: calculatedTotal,
         customer: Object.assign({
           name: "Zawadi Kamau",
-          email: "zawadi.kamau@eyekart.co.ke",
+          email: "zawadi.kamau@spexlens.com",
           phone: orderData?.userPhone || "+254 712 345 678",
           clientId: "EK-NRB-" + Math.floor(1000 + Math.random() * 9000)
         }, this.state.user || {}),

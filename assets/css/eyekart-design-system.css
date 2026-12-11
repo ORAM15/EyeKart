@@ -454,7 +454,9 @@ html:not(.dark) [data-ek-shelf-stage] {
  * transparent, so it vanished on the navy header/footer). Render it
  * white in dark mode. */
 .dark header img[src*="eyekart-logo.svg"],
-.dark footer img[src*="eyekart-logo.svg"] {
+.dark footer img[src*="eyekart-logo.svg"],
+.dark header img[src*="spexlens-wordmark.svg"],
+.dark footer img[src*="spexlens-wordmark.svg"] {
   filter: brightness(0) invert(1);
 }
 /* Nav fit (fix: the nav overflowed at 1919px). The header rows are now
@@ -1148,3 +1150,55 @@ header a[aria-expanded="false"] + .ek-mega-panel { display: none !important; }
 header a[aria-expanded="true"] + .ek-mega-panel { display: block !important; }
 html.ek-mobile-nav-scroll-lock,
 html.ek-mobile-nav-scroll-lock body { overflow: hidden; }
+
+/* ---- Spexlens temporary typographic wordmark (GO 05) ---- */
+/* Pure typographic lockup matching the existing Plus Jakarta Sans / Saltmere
+   visual language across light & dark themes and mobile/desktop viewports.
+   Marked with data-brand-slot="spexlens-logo" in HTML for trivial replacement
+   when the permanent Spexlens logo asset is ready. */
+.spexlens-wordmark {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1;
+  user-select: none;
+}
+.spexlens-wordmark__name {
+  font-family: var(--ek-font-sans);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--ek-color-on-background);
+}
+.spexlens-wordmark__sub {
+  margin-top: 0.1875rem;
+  font-family: var(--ek-font-sans);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--ek-color-secondary);
+}
+@media (min-width: 640px) {
+  .spexlens-wordmark__name {
+    font-size: 1.375rem;
+  }
+}
+.spexlens-wordmark--footer .spexlens-wordmark__name {
+  font-size: 1.375rem;
+}
+.spexlens-wordmark--compact .spexlens-wordmark__name {
+  font-size: 1.0625rem;
+}
+.spexlens-wordmark--compact .spexlens-wordmark__sub {
+  font-size: 0.5rem;
+  letter-spacing: 0.18em;
+}
+.dark .spexlens-wordmark__name {
+  color: #f4f7fc;
+}
+.dark .spexlens-wordmark__sub {
+  color: #81d1f0;
+}

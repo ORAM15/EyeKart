@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). GO 03 caches the inference bundle and model
  * on their first use so ordinary storefront visits skip that download.
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -83,6 +83,7 @@ const PRECACHE_STATIC = [
   // JS — every script the 4 pages load on start (static tags + the dynamic
   // import of eyekart-api-adapter.js). No page-specific engine is omitted:
   // account/booking/mpesa/lens engines load on the homepage too.
+  '/assets/js/business-authority.js',
   '/assets/js/catalog-data.js',
   '/assets/js/eyekart-store.js',
   '/assets/js/eyekart-router.js',
@@ -114,6 +115,7 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-three-shared.js',
   '/assets/js/eyekart-envmap.js',
   // Images, manifest, icons, favicon.
+  '/assets/images/spexlens-wordmark.svg',
   '/assets/images/eyekart-logo.svg',
   '/assets/img/hero-model.jpg',
   '/assets/manifest.webmanifest',

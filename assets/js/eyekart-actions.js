@@ -601,10 +601,10 @@
       claimform: 'Pre-filled claim form draft prepared on this device — file it with your insurer.',
       certificate: 'Certificate summary generated on this device. Verify serial numbers at the clinic.'
     };
-    var lines = ['EyeKart — ' + kind, 'Reference: ' + (ref || 'not shown on page'), 'Generated: ' + today, 'Page: ' + doc.title];
+    var lines = ['Spexlens — ' + kind, 'Reference: ' + (ref || 'not shown on page'), 'Generated: ' + today, 'Page: ' + doc.title];
     if (amounts.length) { lines.push('', 'Amounts shown on screen:'); amounts.forEach(function (a) { lines.push('- ' + a); }); }
     lines.push('', disclaimers[kind] || 'Generated on this device.');
-    download(((ref || 'eyekart') + '-' + kind + '.txt').replace(/[^A-Za-z0-9._-]+/g, '_'), lines.join('\n'));
+    download(((ref || 'spexlens') + '-' + kind + '.txt').replace(/[^A-Za-z0-9._-]+/g, '_'), lines.join('\n'));
     toast('Downloaded ' + kind + ' summary.', 'download');
   }
 
@@ -816,12 +816,12 @@
         var addrJ = footerEmail(btn);
         if (addrJ) {
           if (isValidEmail(addrJ)) {
-            global.open(WA + enc("Hi EyeKart, I'd like to join the Inner Circle. My email is " + addrJ + "."), '_blank');
+            global.open(WA + enc("Hi Spexlens, I'd like to join the Inner Circle. My email is " + addrJ + "."), '_blank');
           } else {
             toast('Please enter a valid email address.', 'info');
           }
         } else {
-          global.open(WA + enc("Hi EyeKart, I'd like to join the Inner Circle."), '_blank');
+          global.open(WA + enc("Hi Spexlens, I'd like to join the Inner Circle."), '_blank');
         }
         break;
       }
@@ -829,12 +829,12 @@
         var addrS = footerEmail(btn);
         if (addrS) {
           if (isValidEmail(addrS)) {
-            global.open(WA + enc('Hi EyeKart, please add me to your updates list. My email is ' + addrS + '.'), '_blank');
+            global.open(WA + enc('Hi Spexlens, please add me to your updates list. My email is ' + addrS + '.'), '_blank');
           } else {
             toast('Please enter a valid email address.', 'info');
           }
         } else {
-          global.open(WA + enc('Hi EyeKart, please add me to your updates list.'), '_blank');
+          global.open(WA + enc('Hi Spexlens, please add me to your updates list.'), '_blank');
         }
         break;
       }
@@ -1292,14 +1292,14 @@
         var start = dateStr + 'T103000';
         var end = dateStr + 'T113000';
         if (kind === 'google') {
-          global.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + enc('EyeKart eye test') +
-            '&dates=' + start + '/' + end + '&details=' + enc('28-point eye exam — EyeKart clinic. Request — clinic confirms by phone.') +
+          global.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + enc('Spexlens eye test') +
+            '&dates=' + start + '/' + end + '&details=' + enc('28-point eye exam — Spexlens clinic. Request — clinic confirms by phone.') +
             '&location=' + enc('Nairobi'), '_blank');
         } else {
-          var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'SUMMARY:EyeKart eye test',
+          var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'SUMMARY:Spexlens eye test',
             'DTSTART:' + start, 'DTEND:' + end, 'LOCATION:Nairobi',
-            'DESCRIPTION:28-point eye exam - EyeKart clinic. Request - clinic confirms by phone.', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-          download('eyekart-eye-test.ics', ics);
+            'DESCRIPTION:28-point eye exam - Spexlens clinic. Request - clinic confirms by phone.', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+          download('spexlens-eye-test.ics', ics);
         }
         break;
       }
@@ -1310,7 +1310,7 @@
         break;
       }
       case 'map': {
-        var clinic = btn.getAttribute('data-ek-clinic') || savedClinic() || 'EyeKart Westlands Square Nairobi';
+        var clinic = btn.getAttribute('data-ek-clinic') || savedClinic() || 'Spexlens Westlands Square Nairobi';
         global.open('https://www.google.com/maps/search/?api=1&query=' + enc(clinic), '_blank');
         break;
       }
@@ -1389,8 +1389,8 @@
         break;
       }
       case 'mailto-hr': {
-        var subject = 'EyeKart invoice / pre-auth' + (ref ? ' — ' + ref : '');
-        var body = 'Hello,%0D%0A%0D%0APlease find my EyeKart details below.%0D%0AReference: ' + enc(ref || 'not shown') +
+        var subject = 'Spexlens invoice / pre-auth' + (ref ? ' — ' + ref : '');
+        var body = 'Hello,%0D%0A%0D%0APlease find my Spexlens details below.%0D%0AReference: ' + enc(ref || 'not shown') +
           '%0D%0APage: ' + enc(doc.title) + '%0D%0A%0D%0A(Details prepared on this device.)';
         global.location.href = 'mailto:?subject=' + enc(subject) + '&body=' + body;
         break;
@@ -1493,7 +1493,7 @@
         break;
       }
       case 'consult':
-        global.open(WA + enc("Hi EyeKart, I'd like a tele-optometry consult with Dr. Farida."), '_blank');
+        global.open(WA + enc("Hi Spexlens, I'd like a tele-optometry consult with Dr. Farida."), '_blank');
         break;
       case 'print': global.print(); break;
       case 'book': nav('book-eye-test'); break;
@@ -1656,7 +1656,7 @@
       }
       case 'wa-track': {
         var oref = ref || scrapeRef([/EK-[A-Z0-9-]+/]) || 'your order';
-        global.open(WA + enc('Hi EyeKart, tracking order ' + oref + '.'), '_blank');
+        global.open(WA + enc('Hi Spexlens, tracking order ' + oref + '.'), '_blank');
         break;
       }
       default:

@@ -27,7 +27,7 @@
   'use strict';
 
   var STORAGE_KEY = 'eyekart-catalog-admin-v1';
-  var DEFAULT_BRAND = 'EyeKart Nairobi Atelier';
+  var DEFAULT_BRAND = 'Spexlens Nairobi Atelier';
   var LENS_OPTIONS = ['single_vision', 'progressive', 'office', 'polarized'];
 
   // Collection names (catalog-data.js `collection`) -> ids (seed.js collections).
@@ -82,7 +82,10 @@
     var out = clone(p || {});
     out.sku = String(out.sku || '').trim();
     out.name = String(out.name || '').trim();
-    out.brand = out.brand || DEFAULT_BRAND;
+    var normBrand = (window.SpexlensBusinessAuthority && window.SpexlensBusinessAuthority.normalizePublicBrand)
+      ? window.SpexlensBusinessAuthority.normalizePublicBrand(out.brand)
+      : (typeof out.brand === 'string' && /^eyekart/i.test(out.brand.trim()) ? DEFAULT_BRAND : out.brand);
+    out.brand = normBrand || DEFAULT_BRAND;
     out.category = out.category || 'eyeglasses';
     out.gender = out.gender || 'unisex';
     out.shape = out.shape || '';
@@ -569,7 +572,7 @@
     });
     return {
       exported_at: new Date().toISOString(),
-      exported_by: 'EyeKart catalog admin (localStorage only — not connected to live database)',
+      exported_by: 'Spexlens catalog admin (localStorage only — not connected to live database)',
       note: 'Products + product_variants in the shop database shape (server/src/db/seed.js). Load into the live database only through the owner-approved database step.',
       products: outProducts,
       product_variants: outVariants

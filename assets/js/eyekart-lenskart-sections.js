@@ -165,7 +165,7 @@
     var wrap = document.createElement('div');
     wrap.innerHTML =
       sectionHtml('Find Your Shape', 'Find your shape.', 'Not sure where to start? Narrow by the silhouette that suits your face — every count below is a real frame in the catalog.', shapeTiles) +
-      sectionHtml('Material Stories', 'Material stories.', 'What a frame is made of decides how it feels all day. These are the material families EyeKart actually stocks.', matTiles);
+      sectionHtml('Material Stories', 'Material stories.', 'What a frame is made of decides how it feels all day. These are the material families Spexlens actually stocks.', matTiles);
     // F06: no Try @ Home section — see the file header. Home-visit
     // operations are not confirmed, so the section stays hidden.
     hero.parentNode.insertBefore(wrap, hero.nextSibling);

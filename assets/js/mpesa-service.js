@@ -158,7 +158,7 @@
       }
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
-        promptEl.textContent = 'Demo checkout — no payment is requested. Your bag is empty — add a frame to see the amount here, then pay EyeKart Optical Ltd via M-PESA Till 889211 at the clinic.';
+        promptEl.textContent = 'Demo checkout — no payment is requested. Your bag is empty — add a frame to see the amount here, then pay Spexlens (EYE KART HEALTHCARE LIMITED) via M-PESA Till 889211 at the clinic.';
       }
       const authAmountEls = document.querySelectorAll('[class*="col-span-7"] .font-data-metric, .auth-amount-val');
       authAmountEls.forEach(el => { if (!el.matches('input')) el.textContent = fmt(0); });
@@ -257,7 +257,7 @@
       // SIM Toolkit alert text with the real order total
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
-        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + fmt(cart.total) + '</span> to EyeKart Optical Ltd, use M-PESA Till 889211 at the clinic.';
+        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + fmt(cart.total) + '</span> to Spexlens (EYE KART HEALTHCARE LIMITED), use M-PESA Till 889211 at the clinic.';
       }
     }
 
@@ -397,7 +397,7 @@
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
         const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
-        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + totalStr + '</span> to EyeKart Optical Ltd, use M-PESA Till 889211 at the clinic.';
+        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + totalStr + '</span> to Spexlens (EYE KART HEALTHCARE LIMITED), use M-PESA Till 889211 at the clinic.';
       }
     }
 
@@ -610,7 +610,7 @@
               simulatorStatus.className = 'font-label-sm text-[11px] text-mpesa-green font-bold uppercase';
             }
             if (promptText) {
-              promptText.innerHTML = `<span class="text-secondary-fixed">${totalStr} paid to EyeKart Optical Ltd.</span> Verification token generated.`;
+              promptText.innerHTML = `<span class="text-secondary-fixed">${totalStr} paid to Spexlens (EYE KART HEALTHCARE LIMITED).</span> Verification token generated.`;
             }
 
             this._completePaymentDemo(phone);

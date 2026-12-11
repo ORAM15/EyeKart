@@ -319,7 +319,7 @@ class MpesaDarajaProvider extends PaymentProvider {
         phone: formattedPhone,
         amount: authoritativeAmount,
         accountReference: order.order_number,
-        transactionDesc: `EyeKart Order ${order.order_number}`
+        transactionDesc: `Spexlens Order ${order.order_number}`
       });
     } catch (pushErr) {
       // Record failure on attempt

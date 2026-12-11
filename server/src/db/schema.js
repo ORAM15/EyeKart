@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS collections (
 CREATE TABLE IF NOT EXISTS products (
   sku VARCHAR(64) PRIMARY KEY,
   name VARCHAR(128) NOT NULL,
-  brand VARCHAR(64) NOT NULL DEFAULT 'EyeKart Nairobi Atelier',
+  brand VARCHAR(64) NOT NULL DEFAULT 'Spexlens Nairobi Atelier',
   category_id VARCHAR(64) REFERENCES categories(id) ON DELETE SET NULL,
   collection_id VARCHAR(64) REFERENCES collections(id) ON DELETE SET NULL,
   gender VARCHAR(16) NOT NULL DEFAULT 'unisex',

@@ -6,8 +6,11 @@ const path = require('path');
 const fs = require('fs');
 const dotenv = require('dotenv');
 
-// Load .env from workspace root if present
+// Load .env from workspace root BEFORE loading businessAuthority so
+// PUBLIC_* environment overrides take effect deterministically.
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+const BUSINESS_AUTHORITY = require('./businessAuthority');
 
 const isTest = process.env.NODE_ENV === 'test';
 const isProd = process.env.NODE_ENV === 'production';
@@ -152,12 +155,12 @@ function validateConfig(cfg) {
     // to the API — the allow-list would be meaningless. Production must
     // name its real origins; '*' stays usable in dev only.
     if (origins.some(o => o.trim() === '*')) {
-      throw new Error("[Security Fatal] CORS_ORIGIN cannot contain '*' in production mode. Specify authentic production origins (e.g. https://eyekart.co.ke).");
+      throw new Error("[Security Fatal] CORS_ORIGIN cannot contain '*' in production mode. Specify authentic production origins (e.g. https://spexlens.com).");
     }
     const hasLocalhost = origins.some(o => o.includes('localhost') || o.includes('127.0.0.1'));
     const allowLocalCorsInProd = process.env.ALLOW_LOCAL_CORS_IN_PROD === 'true';
     if (hasLocalhost && !allowLocalCorsInProd) {
-      throw new Error('[Security Fatal] CORS_ORIGIN cannot contain localhost/127.0.0.1 in production mode. Specify authentic production origins (e.g. https://eyekart.co.ke).');
+      throw new Error('[Security Fatal] CORS_ORIGIN cannot contain localhost/127.0.0.1 in production mode. Specify authentic production origins (e.g. https://spexlens.com).');
     }
 
     // 5. M-PESA webhook authentication (fail closed, with a choice).
@@ -239,7 +242,10 @@ const config = {
     ttlHours: parseInt(process.env.SESSION_TTL_HOURS || '24', 10)
   },
   cors: {
-    origin: (process.env.CORS_ORIGIN || 'http://127.0.0.1:3000,http://localhost:3000').split(',').map(s => s.trim()).filter(Boolean)
+    origin: Array.from(new Set([
+      ...(process.env.CORS_ORIGIN || 'http://127.0.0.1:3000,http://localhost:3000').split(',').map(s => s.trim()).filter(Boolean),
+      ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, '')] : [])
+    ]))
   },
   integrations: {
     mpesa: {
@@ -266,7 +272,15 @@ const config = {
     },
     notifications: {
       provider: process.env.NOTIFICATION_PROVIDER || 'TEST',
-      smsSenderId: process.env.SMS_SENDER_ID || 'EyeKart'
+      smsSenderId: process.env.SMS_SENDER_ID || BUSINESS_AUTHORITY.customerFacing.smsSenderId
+    },
+    brand: {
+      tradingName: BUSINESS_AUTHORITY.customerFacing.tradingName,
+      atelierName: BUSINESS_AUTHORITY.customerFacing.atelierName,
+      contactEmail: BUSINESS_AUTHORITY.customerFacing.contactEmail,
+      domain: BUSINESS_AUTHORITY.customerFacing.domain,
+      website: BUSINESS_AUTHORITY.customerFacing.website,
+      legalEntityName: BUSINESS_AUTHORITY.legal.legalEntityName
     },
     courier: {
       provider: process.env.COURIER_PROVIDER || 'TEST'

@@ -166,7 +166,7 @@ class DarajaClient {
   /**
    * Initiate STK Push (Lipa Na M-PESA Online)
    */
-  async initiateStkPush({ phone, amount, accountReference, transactionDesc = 'EyeKart Purchase' }) {
+  async initiateStkPush({ phone, amount, accountReference, transactionDesc = 'Spexlens Purchase' }) {
     if (this.environment === 'DISABLED') {
       const err = new Error('M-PESA Daraja integration is currently disabled.');
       err.code = 'DARAJA_DISABLED';
@@ -214,7 +214,7 @@ class DarajaClient {
       PartyB: this.shortCode,
       PhoneNumber: formattedPhone,
       CallBackURL: this.callbackUrl,
-      AccountReference: String(accountReference || 'EyeKart').slice(0, 12),
+      AccountReference: String(accountReference || 'Spexlens').slice(0, 12),
       TransactionDesc: String(transactionDesc).slice(0, 100)
     };
 

@@ -227,7 +227,7 @@
         ? `SPH ${eye.sph || '—'} / CYL ${eye.cyl || '—'} / AXIS ${eye.axis || '—'} / ADD ${eye.add || '—'}`
         : 'not entered';
       const lines = [
-        'Hi EyeKart, here is my prescription for ' + (frame ? frame.sku + ' — ' + frame.name : this.activeSku) + ':',
+        'Hi Spexlens, here is my prescription for ' + (frame ? frame.sku + ' — ' + frame.name : this.activeSku) + ':',
         'Right eye (OD): ' + fmtEye(rx && rx.od),
         'Left eye (OS): ' + fmtEye(rx && rx.os),
         'PD: ' + (rx && rx.pd ? rx.pd + ' mm' : 'not measured yet'),

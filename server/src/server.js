@@ -57,7 +57,7 @@ async function shutdown(signal = 'MANUAL') {
 
 async function start() {
   console.info('============================================================');
-  console.info('EYEKART — PRODUCTION BACKEND FOUNDATION');
+  console.info('SPEXLENS — PRODUCTION BACKEND FOUNDATION');
   console.info(`Environment: ${config.env} | Node: ${process.version}`);
   console.info(`Proxy Trust: ${config.server?.trustProxy} | Host: ${config.host}:${config.port}`);
   console.info('============================================================');
@@ -103,7 +103,7 @@ async function start() {
 
   try {
     const address = await app.listen({ port: config.port, host: config.host });
-    console.info(`[Server Ready] EyeKart API listening at ${address}`);
+    console.info(`[Server Ready] Spexlens API listening at ${address}`);
     console.info(`[Endpoints Active] Liveness:  ${address}/health (and ${address}/api/health)`);
     console.info(`[Endpoints Active] Readiness: ${address}/ready (and ${address}/api/ready)`);
     console.info(`[Endpoints Active] Catalog:   ${address}/api/products`);
