@@ -217,10 +217,8 @@
     // stage loads when it approaches the viewport (600px rootMargin, so
     // it is ready before the user reaches it) or when the user interacts
     // with it first. Until then the stage keeps its static fallback and
-    // no GLB is fetched. On the homepage the opening film already
-    // fetches 12 of the 13 GLBs, so this saves the 13th (ek308) on
-    // entry plus the duplicate requests — and the full saving if the
-    // film is ever skipped. No-op until THREE + the renderer exist.
+    // no GLB is fetched. Each stage's GLB is fetched once, on demand,
+    // and cached by the shared loader. No-op until THREE + the renderer exist.
     var threeCtx = null;
     function requestStageModel(stage) {
       if (stage._loadStarted || !threeCtx) return;
