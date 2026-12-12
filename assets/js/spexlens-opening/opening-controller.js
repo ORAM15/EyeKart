@@ -26,7 +26,7 @@
   var MODEL_URL = '/assets/models/ek902.glb';
   var SCENE_INIT_TIMEOUT_MS = 3500;
   var CONTROLLER_INIT_GUARD_MS = 4500;
-  var MAX_DT = 0.05;
+  var MAX_DT = 0.16;
   var HANDOVER_START_SEC = 5.2;
   var UI_HANDOVER_TRIGGER_SEC = 5.55;
 
@@ -602,32 +602,61 @@
     unbindListeners();
     markSeenIntro();
 
-    if (!opts.immediate && ui && typeof ui.runHandover === 'function' && !handoverCalled) {
-      handoverCalled = true;
-      try { ui.runHandover(); } catch (e) {}
-    }
-
-    if (scene && typeof scene.dispose === 'function') {
-      try { scene.dispose(); } catch (e) {}
-    }
-    scene = null;
-
-    if (ui && typeof ui.destroy === 'function') {
-      try { ui.destroy(); } catch (e) {}
-    }
-    ui = null;
-
-    if (rootEl) {
-      try { rootEl.hidden = true; } catch (e) {}
-    }
-
     if (global.document && global.document.documentElement) {
       var docEl = global.document.documentElement;
       docEl.classList.remove('spexlens-opening-active');
       docEl.dataset.ekFilm = 'done';
     }
 
+    if (rootEl) {
+      try { rootEl.style.pointerEvents = 'none'; } catch (e) {}
+    }
+
+    // Wake downstream 3D / shelf immediately so handover leaves the storefront ready
     dispatchFinishedOnce();
+
+    function cleanupAfterHandover() {
+      if (scene && typeof scene.dispose === 'function') {
+        try { scene.dispose(); } catch (e) {}
+      }
+      scene = null;
+
+      if (ui && typeof ui.destroy === 'function') {
+        try { ui.destroy(); } catch (e) {}
+      }
+      ui = null;
+
+      if (rootEl) {
+        try { rootEl.hidden = true; } catch (e) {}
+      }
+    }
+
+    var waitHandover = !opts.immediate && ui && typeof ui.runHandover === 'function' && !opts.instantDestroy;
+    if (waitHandover) {
+      handoverCalled = true;
+      var cleaned = false;
+      var safeCleanup = function () {
+        if (cleaned) return;
+        cleaned = true;
+        cleanupAfterHandover();
+      };
+      var fallbackTimeout = global.setTimeout(safeCleanup, 520);
+      try {
+        Promise.resolve(ui.runHandover()).then(function () {
+          global.clearTimeout(fallbackTimeout);
+          safeCleanup();
+        }, function () {
+          global.clearTimeout(fallbackTimeout);
+          safeCleanup();
+        });
+      } catch (e) {
+        global.clearTimeout(fallbackTimeout);
+        safeCleanup();
+      }
+      return;
+    }
+
+    cleanupAfterHandover();
   }
 
   function skip() {

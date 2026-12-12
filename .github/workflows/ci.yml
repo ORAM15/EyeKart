@@ -52,8 +52,8 @@ jobs:
           done
           exit $fail
 
-      - name: Check virtual mirror fit, catalog models and worker lifecycle
-        run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs
+      - name: Check virtual mirror fit, catalog models, homepage integrity and GO 02 opening
+        run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-opening.test.cjs
 
       - name: Install ThreeUI island dependencies
         run: npm ci --ignore-scripts

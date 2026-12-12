@@ -230,6 +230,7 @@
     var imgAspect = 0.8; // 960x1200 hero portrait default
     var viewW = 1;
     var viewH = 1;
+    var fieldDirty = true;
 
     var lensCenterLocalL = null;
     var lensCenterLocalR = null;
@@ -270,8 +271,12 @@
         // Aligns vertical crop to CSS object-position: 50% 28% (top-biased for eyes/face)
         offY = (1.0 - scaleY) * 0.72;
       } else {
-        scaleX = viewAspect / imgAspect;
+        // Portrait mobile: align eyes vertically with centered Lens_L/R apertures
+        var portraitZoom = 0.85;
+        scaleX = (viewAspect / imgAspect) * portraitZoom;
+        scaleY = portraitZoom;
         offX = (1.0 - scaleX) * 0.5;
+        offY = 0.14;
       }
 
       portraitMat.uniforms.uUvScale.value.set(scaleX, scaleY);
@@ -336,6 +341,7 @@
       }
 
       updatePortraitCoverUniforms(viewW, viewH);
+      fieldDirty = true;
     }
 
     function setTheme(nextIsDark) {
@@ -415,29 +421,29 @@
 
       var frameMat = new THREE.MeshStandardMaterial({
         name: 'FrameMaterial',
-        color: 0xE5D7B7,
-        metalness: 0.9,
-        roughness: 0.24,
+        color: 0xD4B572,
+        metalness: 0.88,
+        roughness: 0.28,
         bumpMap: titaniumMaps.bumpMap,
         bumpScale: 0.008,
         roughnessMap: titaniumMaps.roughnessMap,
-        envMapIntensity: 0.95
+        envMapIntensity: 1.05
       });
 
       var tipMat = new THREE.MeshStandardMaterial({
         name: 'TempleTipMaterial',
-        color: 0x6B3E11,
+        color: 0x5C340E,
         metalness: 0.06,
-        roughness: 0.38,
-        envMapIntensity: 0.65
+        roughness: 0.36,
+        envMapIntensity: 0.72
       });
 
       var accentMat = new THREE.MeshStandardMaterial({
         name: 'AccentMaterial',
-        color: 0xE5D7B7,
-        metalness: 0.95,
-        roughness: 0.16,
-        envMapIntensity: 1.2
+        color: 0xDFC58A,
+        metalness: 0.92,
+        roughness: 0.20,
+        envMapIntensity: 1.15
       });
 
       var padMat = new THREE.MeshStandardMaterial({
@@ -787,9 +793,9 @@
         reticleMat.opacity = reticleOpacity * 0.72;
         reticleLines.visible = reticleOpacity > 0.005;
       }
-      if (dirKey) dirKey.intensity = 1.85 * lightIntensity;
-      if (dirRim) dirRim.intensity = 1.20 * lightIntensity;
-      if (hemiFill) hemiFill.intensity = 0.48 * lightIntensity;
+      if (dirKey) dirKey.intensity = 1.40 * lightIntensity;
+      if (dirRim) dirRim.intensity = 0.95 * lightIntensity;
+      if (hemiFill) hemiFill.intensity = 0.42 * lightIntensity;
 
       // Camera positioning with safe <0.85 aspect guard so Temple_L..Temple_R fit inside 86vw
       readVec3(s.camPos, 0.18, 0.08, isMobile ? 5.1 : 3.9, tmpCamPos);
@@ -816,6 +822,9 @@
       camera.position.copy(tmpCamPos);
       camera.lookAt(tmpCamTarget);
       camera.updateMatrixWorld(true);
+      if (modelRoot) {
+        modelRoot.visible = (tmpCamPos.z - tmpFramePos.z) > 0.35;
+      }
       frameGroup.updateMatrixWorld(true);
 
       // Project Lens_L & Lens_R centers to 0..1 screen-space UV coordinates
@@ -855,13 +864,15 @@
       }
 
       try {
-        // Pass 1: Crisp aspect-preserving portrait into rtSharp
-        renderer.setRenderTarget(rtSharp);
-        renderer.render(portraitScene, orthoCam);
+        if (fieldDirty) {
+          // Pass 1 & Pass 2: Static optical portrait & 6-tap Vogel bokeh cached until viewport resize
+          renderer.setRenderTarget(rtSharp);
+          renderer.render(portraitScene, orthoCam);
 
-        // Pass 2: 6-tap Vogel bokeh + directional equatorial streak into rtBlur
-        renderer.setRenderTarget(rtBlur);
-        renderer.render(blurScene, orthoCam);
+          renderer.setRenderTarget(rtBlur);
+          renderer.render(blurScene, orthoCam);
+          fieldDirty = false;
+        }
 
         // Pass 3: Main scene (radial clarity backdrop + articulated ek902.glb + reticle)
         renderer.setRenderTarget(null);

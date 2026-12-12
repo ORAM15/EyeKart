@@ -61,64 +61,61 @@ const visit = async (page, route = '/') => {
   await page.waitForSelector('main h1, main h2', { timeout: 30000 });
 };
 
-// The opening film is gone: no overlay, no lens canvas, no Skip button and no
-// data-ek-film state at any point after a fresh load, on desktop and on mobile.
-async function assertNoFilm(page) {
+// Homepage opening & storefront regression suite (updated for GO 02: Spexlens Optical Threshold).
+//
+// First-visit homepage loads show #spexlens-opening-root with Skip Intro and interactive
+// calibration, then cleanly hand over into the homepage (`dataset.ekFilm = 'done'`,
+// unlocking the Atelier 3D Shelf GLBs). Returning visits within the same session,
+// prefers-reduced-motion users, and deep links bypass straight to the storefront.
+// Without WebGL, the CSS optical fallback completes smoothly and shelf GLB loading still
+// runs according to WebGL availability without uncaught exceptions.
+async function assertStorefrontReady(page) {
   const state = await page.evaluate(() => ({
     ekFilm: document.documentElement.dataset.ekFilm || null,
-    filmCount: document.querySelectorAll('#ek-opening-film').length,
-    skipCount: [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Skip intro').length,
+    activeClass: document.documentElement.classList.contains('spexlens-opening-active'),
+    rootHidden: !!document.getElementById('spexlens-opening-root')?.hidden,
     heroVisible: !!document.querySelector('main h1, main h2')?.textContent.includes('Nairobi Precision Collection'),
     shelfCards: document.querySelectorAll('#atelier-shelf [data-ek-shelf-card]').length,
   }));
-  assert.equal(state.ekFilm, null, 'data-ek-film must never be set without the film');
-  assert.equal(state.filmCount, 0, '#ek-opening-film must not exist');
-  assert.equal(state.skipCount, 0, 'No "Skip intro" button must exist');
-  assert.equal(state.heroVisible, true, 'Hero heading must be visible straight away');
+  assert.equal(state.ekFilm, 'done', 'data-ek-film must be done after handover');
+  assert.equal(state.activeClass, false, 'spexlens-opening-active must clear after handover');
+  assert.equal(state.rootHidden, true, '#spexlens-opening-root must be hidden after handover');
+  assert.equal(state.heroVisible, true, 'Hero heading must be visible after handover');
   assert(state.shelfCards > 0, 'Shelf cards must be present');
 }
 
-test('homepage opens straight to the hero with no opening film, shelf loads immediately', { timeout: 120000 }, async () => {
+test('GO 02 opening plays/skips cleanly on first visit, skips on return, and wakes the shelf', { timeout: 120000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
-    const t0 = Date.now();
     await visit(page);
-    // Sample for 4 s: the old film would have been loading/playing in this window.
-    for (let i = 0; i < 8; i++) {
-      await assertNoFilm(page);
-      await page.waitForTimeout(500);
-    }
-    // The shelf must not wait on the removed film: scroll it into view and its
-    // first GLB must start loading. The real gate is that a GLB loads AT ALL —
-    // with the old film gate it would never load, because the
-    // 'eyekart:opening-finished' event no longer fires. The 60 s bound is
-    // generous on purpose: wall-clock here is slow (headed runs measured the
-    // first GLB at ~18–23 s after navigation), so this asserts "loads without
-    // the film", not an absolute load time.
+    await page.waitForSelector('#spexlens-opening-root:not([hidden]) [data-go02-skip]', { timeout: 15000 });
+    await page.click('[data-go02-skip]');
+    await page.waitForFunction(() => document.getElementById('spexlens-opening-root')?.hidden === true, null, { timeout: 8000 });
+    await assertStorefrontReady(page);
     await page.evaluate(() => document.querySelector('#atelier-shelf').scrollIntoView());
     await page.waitForFunction(() => performance.getEntriesByType('resource')
       .some(e => e.name.includes('.glb')), null, { timeout: 60000 });
-    const glbAt = await page.evaluate(() => Math.round(Math.min(...performance.getEntriesByType('resource')
-      .filter(e => e.name.includes('.glb')).map(e => e.startTime))));
-    assert(glbAt < 60000, `First shelf GLB should load without the film, got ${glbAt} ms after navigation`);
-    // eslint-disable-next-line no-console
-    console.log(`first shelf GLB at ${glbAt} ms after navigation (page age ${Date.now() - t0} ms)`);
-    await assertNoFilm(page);
+    await assertStorefrontReady(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    // Returning visit in same browser session skips straight to storefront
+    await visit(page);
+    await page.waitForTimeout(300);
+    await assertStorefrontReady(page);
   });
   await withPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async page => {
     await visit(page);
-    for (let i = 0; i < 6; i++) {
-      await assertNoFilm(page);
-      await page.waitForTimeout(500);
-    }
+    await page.waitForSelector('#spexlens-opening-root:not([hidden]) [data-go02-skip]', { timeout: 15000 });
+    await page.click('[data-go02-skip]');
+    await page.waitForFunction(() => document.getElementById('spexlens-opening-root')?.hidden === true, null, { timeout: 8000 });
+    await assertStorefrontReady(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
-  // Without WebGL the homepage must still open cleanly with no film and no errors.
+  // Without WebGL the fallback still resolves into a clean storefront with no JS exceptions.
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
     await withoutWebGL(page);
     await visit(page);
-    await page.waitForTimeout(2000);
-    await assertNoFilm(page);
+    await page.waitForFunction(() => document.documentElement.dataset.ekFilm === 'done' && document.getElementById('spexlens-opening-root')?.hidden === true, null, { timeout: 15000 });
+    await assertStorefrontReady(page);
   });
 });
 

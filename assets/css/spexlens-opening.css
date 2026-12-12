@@ -10,6 +10,16 @@ html.spexlens-opening-active body {
   height: 100dvh;
 }
 
+/* Suppress storefront floating chrome (theme toggle FAB, offline pill, nav) while opening runs */
+html.spexlens-opening-active #ek-theme-toggle,
+html.spexlens-opening-active #ek-offline-banner,
+html.spexlens-opening-active .ek-offline-banner,
+html.spexlens-opening-active [data-ek-offline-pill] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 /* Pre-paint lock: reveals #spexlens-opening-root immediately when active in <head>
    even before opening-ui.js mounts, preventing any storefront/white/black flash. */
 html.spexlens-opening-active #spexlens-opening-root {
@@ -45,7 +55,7 @@ html.spexlens-opening-active #spexlens-opening-root[hidden] {
 
   position: fixed;
   inset: 0;
-  z-index: 9990;
+  z-index: 2147483000;
   width: 100%;
   height: 100dvh;
   min-height: 100svh;
