@@ -1,0 +1,654 @@
+/* ==========================================================================
+   GO 02 — Spexlens Optical Threshold ("LIGHT CALIBRATED")
+   Scoped strictly to #spexlens-opening-root and html.spexlens-opening-active.
+   Does NOT alter general storefront header, hero, or card styles.
+   ========================================================================== */
+
+html.spexlens-opening-active,
+html.spexlens-opening-active body {
+  overflow: hidden;
+  height: 100dvh;
+}
+
+/* Pre-paint lock: reveals #spexlens-opening-root immediately when active in <head>
+   even before opening-ui.js mounts, preventing any storefront/white/black flash. */
+html.spexlens-opening-active #spexlens-opening-root {
+  display: block;
+}
+
+#spexlens-opening-root[hidden] {
+  display: none;
+}
+
+html.spexlens-opening-active #spexlens-opening-root[hidden] {
+  display: block;
+}
+
+#spexlens-opening-root {
+  --so-bg: #FDFBF6;
+  --so-surface: rgba(253, 251, 246, 0.82);
+  --so-surface-strong: rgba(253, 251, 246, 0.94);
+  --so-border: rgba(11, 28, 48, 0.16);
+  --so-border-strong: rgba(154, 107, 36, 0.42);
+  --so-text: #0b1c30;
+  --so-text-muted: #45474a;
+  --so-gold: #9a6b24;
+  --so-gold-bright: #E5D7B7;
+  --so-cyan: #06B6D4;
+  --so-cobalt: #0047BA;
+  --so-pill-bg: rgba(243, 238, 225, 0.88);
+  --so-track-bg: rgba(11, 28, 48, 0.16);
+  --so-btn-bg: #0b1c30;
+  --so-btn-text: #FDFBF6;
+  --so-shadow: 0 12px 32px rgba(11, 28, 48, 0.12);
+  --so-focus: 0.15;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100svh;
+  overflow: hidden;
+  background-color: var(--so-bg);
+  color: var(--so-text);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  isolation: isolate;
+}
+
+html.dark #spexlens-opening-root {
+  --so-bg: #05070d;
+  --so-surface: rgba(11, 18, 32, 0.72);
+  --so-surface-strong: rgba(11, 18, 32, 0.9);
+  --so-border: rgba(229, 215, 183, 0.22);
+  --so-border-strong: rgba(229, 215, 183, 0.48);
+  --so-text: #e8edf5;
+  --so-text-muted: #aab3c2;
+  --so-gold: #E5D7B7;
+  --so-gold-bright: #E5D7B7;
+  --so-cyan: #06B6D4;
+  --so-cobalt: #8fa3ff;
+  --so-pill-bg: rgba(13, 20, 38, 0.78);
+  --so-track-bg: rgba(229, 215, 183, 0.2);
+  --so-btn-bg: #E5D7B7;
+  --so-btn-text: #05070d;
+  --so-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+#spexlens-opening-root *,
+#spexlens-opening-root *::before,
+#spexlens-opening-root *::after {
+  box-sizing: border-box;
+}
+
+/* --- Interactive Stage & Canvas --- */
+#spexlens-opening-root .so-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+#spexlens-opening-root canvas[data-go02-canvas] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+#spexlens-opening-root canvas[data-go02-canvas][hidden] {
+  display: none;
+}
+
+/* --- Non-WebGL / Slow-Network Fallback Curtain --- */
+#spexlens-opening-root .so-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background-color: var(--so-bg);
+}
+
+#spexlens-opening-root .so-fallback[hidden] {
+  display: none;
+}
+
+#spexlens-opening-root .so-fallback__media {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  filter: blur(18px);
+  transform: scale(1.06);
+  opacity: 0.9;
+  transition:
+    filter 1.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1.2s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.9s ease;
+  will-change: filter, transform;
+}
+
+#spexlens-opening-root .so-fallback.is-resolved .so-fallback__media {
+  filter: blur(0px);
+  transform: scale(1.015);
+  opacity: 1;
+}
+
+#spexlens-opening-root .so-fallback__media picture,
+#spexlens-opening-root .so-fallback__media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#spexlens-opening-root .so-fallback__media img {
+  object-fit: cover;
+  object-position: center 28%;
+}
+
+#spexlens-opening-root .so-fallback__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(5, 7, 13, 0.45) 0%, rgba(5, 7, 13, 0.08) 38%, rgba(5, 7, 13, 0.62) 100%);
+}
+
+html:not(.dark) #spexlens-opening-root .so-fallback__vignette {
+  background:
+    linear-gradient(180deg, rgba(253, 251, 246, 0.55) 0%, rgba(253, 251, 246, 0.06) 38%, rgba(253, 251, 246, 0.72) 100%);
+}
+
+#spexlens-opening-root .so-fallback__reticle {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: min(56vw, 240px);
+  height: min(56vw, 240px);
+  transform: translate(-50%, -50%) scale(1.06);
+  border-radius: 9999px;
+  border: 1px solid rgba(6, 182, 212, 0.42);
+  box-shadow: 0 0 0 1px rgba(229, 215, 183, 0.16) inset;
+  pointer-events: none;
+  opacity: 0.85;
+  transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease;
+}
+
+#spexlens-opening-root .so-fallback.is-resolved .so-fallback__reticle {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0.25;
+}
+
+/* --- Loading Indicator (subtle optical crosshair while WebGL/GLB boots) --- */
+#spexlens-opening-root .so-loader {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+#spexlens-opening-root.is-loading .so-loader {
+  opacity: 1;
+}
+
+#spexlens-opening-root .so-loader__ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  border: 1px solid var(--so-border);
+  border-top-color: var(--so-cyan);
+  border-right-color: var(--so-gold);
+  animation: so-spin 1.15s linear infinite;
+}
+
+#spexlens-opening-root .so-loader__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--so-text-muted);
+}
+
+@keyframes so-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* --- Top Atelier HUD --- */
+#spexlens-opening-root .so-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    12px
+    max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+#spexlens-opening-root .so-topbar__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  max-width: calc(100% - 136px);
+}
+
+#spexlens-opening-root [data-go02-eyebrow] {
+  display: inline-flex;
+  align-items: center;
+  font-size: clamp(9px, 1.8vw, 11px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  color: var(--so-gold);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.28);
+}
+
+html:not(.dark) #spexlens-opening-root [data-go02-eyebrow] {
+  text-shadow: 0 1px 10px rgba(253, 251, 246, 0.9);
+}
+
+#spexlens-opening-root [data-go02-diopter] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--so-border);
+  background: var(--so-pill-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  color: var(--so-text);
+  box-shadow: var(--so-shadow);
+  transition: border-color 220ms ease, color 220ms ease;
+}
+
+#spexlens-opening-root [data-go02-diopter]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--so-gold);
+  transition: background-color 220ms ease, box-shadow 220ms ease;
+}
+
+#spexlens-opening-root [data-go02-diopter].is-locked {
+  border-color: rgba(6, 182, 212, 0.65);
+}
+
+#spexlens-opening-root [data-go02-diopter].is-locked::before {
+  background: var(--so-cyan);
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.8);
+}
+
+/* --- Accessible Buttons (>= 44x44px tap targets) --- */
+#spexlens-opening-root [data-go02-skip],
+#spexlens-opening-root [data-go02-enter] {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9999px;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+#spexlens-opening-root [data-go02-skip] {
+  flex-shrink: 0;
+  padding: 0 18px;
+  border: 1px solid var(--so-border);
+  background: var(--so-surface);
+  color: var(--so-text);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--so-shadow);
+}
+
+#spexlens-opening-root [data-go02-skip]:hover {
+  border-color: var(--so-border-strong);
+  background: var(--so-surface-strong);
+  transform: translateY(-1px);
+}
+
+#spexlens-opening-root [data-go02-enter] {
+  flex-shrink: 0;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  background: var(--so-btn-bg);
+  color: var(--so-btn-text);
+  box-shadow: var(--so-shadow);
+}
+
+#spexlens-opening-root [data-go02-enter]:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(6, 182, 212, 0.22);
+}
+
+#spexlens-opening-root [data-go02-skip]:focus-visible,
+#spexlens-opening-root [data-go02-enter]:focus-visible,
+#spexlens-opening-root [data-go02-slider]:focus-visible {
+  outline: 2px solid #06B6D4;
+  outline-offset: 2px;
+}
+
+/* --- Bottom Safe-Area Caption & Calibration Dock --- */
+#spexlens-opening-root .so-bottom-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.8vh, 16px);
+  padding:
+    8px
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+#spexlens-opening-root [data-go02-caption] {
+  margin: 0;
+  max-width: min(92vw, 600px);
+  text-align: center;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-size: clamp(1rem, 2.2vw, 1.65rem);
+  font-weight: 500;
+  font-style: italic;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: var(--so-text);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 260ms ease;
+}
+
+html:not(.dark) #spexlens-opening-root [data-go02-caption] {
+  text-shadow: 0 2px 16px rgba(253, 251, 246, 0.92);
+}
+
+#spexlens-opening-root [data-go02-caption].is-empty {
+  opacity: 0;
+}
+
+#spexlens-opening-root .so-dock {
+  pointer-events: auto;
+  width: min(100%, 660px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--so-border);
+  background: var(--so-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--so-shadow);
+}
+
+#spexlens-opening-root .so-scrubber {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#spexlens-opening-root .so-scrubber__labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--so-text-muted);
+}
+
+#spexlens-opening-root .so-scrubber__zero {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--so-cyan);
+}
+
+#spexlens-opening-root .so-scrubber__track-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+
+/* Cyan tick mark at 0.00 D calibration lock (right end of track) */
+#spexlens-opening-root .so-scrubber__tick {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  width: 2px;
+  height: 14px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+  background: var(--so-cyan);
+  box-shadow: 0 0 6px rgba(6, 182, 212, 0.75);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Tactile Diopter Calibration Range Scrubber */
+#spexlens-opening-root [data-go02-slider] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#spexlens-opening-root [data-go02-slider]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    var(--so-gold) 0%,
+    var(--so-gold) calc(var(--so-focus, 0.15) * 100%),
+    var(--so-track-bg) calc(var(--so-focus, 0.15) * 100%),
+    var(--so-track-bg) 100%
+  );
+}
+
+#spexlens-opening-root [data-go02-slider]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 9999px;
+  background: #05070d;
+  border: 2px solid var(--so-gold-bright);
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35), 0 3px 10px rgba(0, 0, 0, 0.4);
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+html:not(.dark) #spexlens-opening-root [data-go02-slider]::-webkit-slider-thumb {
+  background: #FDFBF6;
+  border-color: var(--so-gold);
+}
+
+#spexlens-opening-root [data-go02-slider]:hover::-webkit-slider-thumb,
+#spexlens-opening-root [data-go02-slider]:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+  border-color: var(--so-cyan);
+}
+
+#spexlens-opening-root [data-go02-slider]::-moz-range-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--so-track-bg);
+}
+
+#spexlens-opening-root [data-go02-slider]::-moz-range-progress {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--so-gold);
+}
+
+#spexlens-opening-root [data-go02-slider]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #05070d;
+  border: 2px solid var(--so-gold-bright);
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35), 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+html:not(.dark) #spexlens-opening-root [data-go02-slider]::-moz-range-thumb {
+  background: #FDFBF6;
+  border-color: var(--so-gold);
+}
+
+/* --- Screen-Reader Live Region --- */
+#spexlens-opening-root .so-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Storefront Handover Transition --- */
+#spexlens-opening-root.is-handover {
+  pointer-events: none;
+  transition: opacity 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#spexlens-opening-root.is-handover .so-stage {
+  transition:
+    transform 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#spexlens-opening-root.is-handover .so-topbar,
+#spexlens-opening-root.is-handover .so-bottom-hud {
+  transition: opacity 280ms ease;
+  opacity: 0;
+}
+
+/* --- Mobile & Compact Viewports (360x800, 390x844) --- */
+@media (max-width: 639.5px) {
+  #spexlens-opening-root .so-topbar {
+    align-items: center;
+  }
+
+  #spexlens-opening-root .so-topbar__meta {
+    max-width: calc(100% - 120px);
+    gap: 6px;
+  }
+
+  #spexlens-opening-root [data-go02-skip] {
+    padding: 0 14px;
+    font-size: 11px;
+  }
+
+  #spexlens-opening-root .so-bottom-hud {
+    gap: 10px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  #spexlens-opening-root [data-go02-caption] {
+    font-size: clamp(0.95rem, 4vw, 1.2rem);
+  }
+
+  #spexlens-opening-root .so-dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  #spexlens-opening-root [data-go02-enter] {
+    width: 100%;
+  }
+}
+
+/* --- Reduced Motion --- */
+@media (prefers-reduced-motion: reduce) {
+  #spexlens-opening-root .so-loader__ring {
+    animation: none;
+  }
+
+  #spexlens-opening-root .so-fallback__media,
+  #spexlens-opening-root .so-fallback__reticle {
+    filter: blur(0px);
+    transform: none;
+    opacity: 1;
+    transition: none;
+    animation: none;
+  }
+
+  #spexlens-opening-root.is-handover,
+  #spexlens-opening-root.is-handover .so-stage,
+  #spexlens-opening-root.is-handover .so-topbar,
+  #spexlens-opening-root.is-handover .so-bottom-hud,
+  #spexlens-opening-root [data-go02-caption],
+  #spexlens-opening-root [data-go02-skip],
+  #spexlens-opening-root [data-go02-enter],
+  #spexlens-opening-root [data-go02-diopter],
+  #spexlens-opening-root [data-go02-slider]::-webkit-slider-thumb {
+    transition: none;
+  }
+}
