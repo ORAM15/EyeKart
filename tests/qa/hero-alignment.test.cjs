@@ -21,6 +21,6 @@ test('hero grid is top-aligned with an intentional text-column offset', () => {
   assert(!grid[0].includes('items-center'), 'items-center caused the excessive hero whitespace');
   assert(home.includes('class="lg:col-span-6 space-y-5 lg:pt-8"'),
     'editorial column keeps its deliberate lg:pt-8 offset');
-  assert(home.includes('id="hero-photo-img"'), 'static hero portrait remains in place');
+  assert(home.includes('id="hero-carousel"'), 'hero editorial carousel remains in place');
   assert(home.includes('Kenyan Craft • Japanese Engineering'), 'hero eyebrow remains');
 });
