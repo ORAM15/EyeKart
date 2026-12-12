@@ -282,6 +282,23 @@ const config = {
       website: BUSINESS_AUTHORITY.customerFacing.website,
       legalEntityName: BUSINESS_AUTHORITY.legal.legalEntityName
     },
+    // GO 04: Google Business Ecosystem. All services default to DISABLED;
+    // see server/src/config/google.js for the full config + state model.
+    // Secrets are read as presence-only booleans here — values never leave
+    // server-side config and are never returned by any API.
+    google: {
+      projectName: process.env.GOOGLE_CLOUD_PROJECT_NAME || 'Spexlens Business Platform',
+      projectId: process.env.GOOGLE_CLOUD_PROJECT_ID || '',
+      signInEnabled: (process.env.GOOGLE_SIGN_IN_ENABLED || '').toLowerCase() === 'true',
+      clientId: process.env.GOOGLE_CLIENT_ID || '',
+      gmailEnabled: (process.env.GOOGLE_GMAIL_ENABLED || '').toLowerCase() === 'true',
+      driveEnabled: (process.env.GOOGLE_DRIVE_ENABLED || '').toLowerCase() === 'true',
+      sheetsEnabled: (process.env.GOOGLE_SHEETS_ENABLED || '').toLowerCase() === 'true',
+      calendarEnabled: (process.env.GOOGLE_CALENDAR_ENABLED || '').toLowerCase() === 'true',
+      docsEnabled: (process.env.GOOGLE_DOCS_ENABLED || '').toLowerCase() === 'true',
+      analyticsEnabled: (process.env.GA4_ENABLED || '').toLowerCase() === 'true',
+      searchConsoleEnabled: (process.env.GOOGLE_SEARCH_CONSOLE_ENABLED || '').toLowerCase() === 'true'
+    },
     courier: {
       provider: process.env.COURIER_PROVIDER || 'TEST'
     },

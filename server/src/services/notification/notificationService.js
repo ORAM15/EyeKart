@@ -17,6 +17,10 @@ const TestNotificationProvider = require('./TestNotificationProvider');
 const EmailProvider = require('./EmailProvider');
 const SmsProvider = require('./SmsProvider');
 const WhatsAppProvider = require('./WhatsAppProvider');
+// GO 04: Gmail API provider. It is selected for EMAIL only when the
+// operator explicitly sets NOTIFICATION_PROVIDER=GMAIL (see
+// getProviderForChannel). Default behaviour is unchanged (TEST provider).
+const { GmailProvider } = require('../google/gmailProvider');
 const {
   TEMPLATE_IDS,
   MANDATORY_TEMPLATES,
@@ -33,6 +37,7 @@ const defaultTestProvider = new TestNotificationProvider();
 const defaultEmailProvider = new EmailProvider();
 const defaultSmsProvider = new SmsProvider();
 const defaultWhatsAppProvider = new WhatsAppProvider();
+const defaultGmailProvider = new GmailProvider();
 
 class NotificationService {
   constructor() {
@@ -40,7 +45,11 @@ class NotificationService {
     this.emailProvider = defaultEmailProvider;
     this.smsProvider = defaultSmsProvider;
     this.whatsAppProvider = defaultWhatsAppProvider;
+    this.gmailProvider = defaultGmailProvider;
     this.useTestProvider = true; // By default, use deterministic TestProvider to avoid unconfigured network traffic
+    // GO 04: Gmail is opt-in via NOTIFICATION_PROVIDER=GMAIL. Any other
+    // value keeps the previous behaviour exactly (TEST by default).
+    this.emailViaGmail = (process.env.NOTIFICATION_PROVIDER || 'TEST').toUpperCase() === 'GMAIL';
   }
 
   get activeProvider() {
@@ -62,6 +71,13 @@ class NotificationService {
   }
 
   getProviderForChannel(channel) {
+    // GO 04: explicit Gmail opt-in only. The Gmail provider itself returns
+    // PROVIDER_DISABLED while unconfigured, and enforces the test-recipient
+    // allowlist until the owner approves live activation — so selecting it
+    // can never silently send to real customers.
+    if (channel === CHANNELS.EMAIL && this.emailViaGmail) {
+      return this.gmailProvider;
+    }
     if (this.useTestProvider) {
       return this.testProvider;
     }

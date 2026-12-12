@@ -633,6 +633,18 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON notification_outbox(status);
 CREATE INDEX IF NOT EXISTS idx_outbox_created ON notification_outbox(created_at ASC);
 
+-- 27. Google Integration Status table (GO 04 — Admin status UI probe data)
+-- One row per Google service: last successful provider call + last error.
+-- The admin status endpoint degrades honestly to config-only states when
+-- this table is empty or unreachable. No secrets are ever stored here.
+CREATE TABLE IF NOT EXISTS google_integration_status (
+  service VARCHAR(64) PRIMARY KEY,
+  status VARCHAR(32) NOT NULL DEFAULT 'NOT_CONFIGURED',
+  last_success_at TIMESTAMPTZ,
+  last_error TEXT,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 26. Notification Preferences table (Phase 8 Customer Communication Controls)
 CREATE TABLE IF NOT EXISTS notification_preferences (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -661,6 +673,14 @@ async function runMigrations() {
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS callback_received_at TIMESTAMPTZ;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS default_shipping_address TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb;
+      -- GO 04: Google Identity Services linkage. google_sub is the stable
+      -- Google account id (unique — one Google identity links to at most
+      -- one local account). Password auth is untouched; google_sub is NULL
+      -- for password-only accounts. Role is NEVER derived from Google.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_email VARCHAR(255);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_linked_at TIMESTAMPTZ;
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
       ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS document_id UUID REFERENCES stored_documents(id) ON DELETE SET NULL;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS reserved_stock INTEGER NOT NULL DEFAULT 0;
 
