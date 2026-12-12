@@ -1,0 +1,497 @@
+/* Spexlens Aurora Opening Experience — Luxury Editorial UI Layer (GO 02)
+ *
+ * Scoped to #spexlens-aurora-root and html.spexlens-aurora-* states.
+ * Design direction: understated Kenyan architectural luxury & editorial
+ * fashion film — Playfair Display + Plus Jakarta Sans, subtle gradient scrims,
+ * responsive focal framing, and restrained dissolve into the storefront hero.
+ */
+
+/* Default hidden state so bypassed, reduced-motion, deep-linked, and
+ * JS-disabled visits never flash or obstruct the storefront. */
+#spexlens-aurora-root {
+  display: none;
+}
+
+.spexlens-aurora-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+html.spexlens-aurora-lock,
+html.spexlens-aurora-lock body {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+/* Suppress floating storefront pills, offline bar, and starfield canvas while
+ * the full-screen film overlay is active. */
+html.spexlens-aurora-active .ek-theme-toggle,
+html.spexlens-aurora-active .ek-mode-indicator,
+html.spexlens-aurora-active .ek-offline-banner,
+html.spexlens-aurora-active #ek-starfield {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+html.spexlens-aurora-active #spexlens-aurora-root {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 10050;
+  overflow: hidden;
+  background-color: #0b1219;
+  color: #fdfbf6;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  opacity: 1;
+  transition: opacity 780ms cubic-bezier(0.22, 1, 0.36, 1);
+  outline: none;
+}
+
+html.spexlens-aurora-active #spexlens-aurora-root[data-aurora-phase="handover"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html.spexlens-aurora-active #spexlens-aurora-root[hidden] {
+  display: none !important;
+}
+
+/* --- Media Stage & Layered Playback --- */
+.spexlens-aurora__stage {
+  --aurora-obj-pos: 50% 50%;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: #0b1219;
+}
+
+@media (max-aspect-ratio: 1 / 1), (max-width: 767px) and (orientation: portrait) {
+  .spexlens-aurora__stage {
+    --aurora-obj-pos: 64% 56%;
+  }
+}
+
+.spexlens-aurora__poster,
+.spexlens-aurora__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--aurora-obj-pos, 50% 50%);
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.spexlens-aurora__poster {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 380ms ease;
+}
+
+.spexlens-aurora__poster[data-visible="false"] {
+  opacity: 0;
+}
+
+/* Inactive <video> elements stay rendered at opacity: 0 (never display:none or
+ * visibility:hidden) so requestVideoFrameCallback fires cleanly prior to swap. */
+.spexlens-aurora__video {
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.spexlens-aurora__video--daylight {
+  z-index: 2;
+}
+
+.spexlens-aurora__video--transition {
+  z-index: 3;
+}
+
+.spexlens-aurora__video--aurora {
+  z-index: 4;
+}
+
+.spexlens-aurora__video[data-active="true"],
+.spexlens-aurora__video[data-hold="true"] {
+  opacity: 1;
+}
+
+/* --- Subtle Editorial Scrims --- */
+.spexlens-aurora__scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.spexlens-aurora__scrim--top {
+  top: 0;
+  height: clamp(112px, 18vh, 176px);
+  background: linear-gradient(
+    to bottom,
+    rgba(8, 13, 20, 0.46) 0%,
+    rgba(8, 13, 20, 0.18) 54%,
+    rgba(8, 13, 20, 0) 100%
+  );
+}
+
+.spexlens-aurora__scrim--bottom {
+  bottom: 0;
+  height: clamp(176px, 32vh, 290px);
+  background: linear-gradient(
+    to top,
+    rgba(8, 13, 20, 0.66) 0%,
+    rgba(8, 13, 20, 0.28) 52%,
+    rgba(8, 13, 20, 0) 100%
+  );
+}
+
+/* --- Top Bar: Subtle Wordmark + Skip Intro --- */
+.spexlens-aurora__topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: max(18px, calc(env(safe-area-inset-top, 0px) + 12px));
+  padding-right: max(20px, calc(env(safe-area-inset-right, 0px) + 16px));
+  padding-left: max(20px, calc(env(safe-area-inset-left, 0px) + 16px));
+  pointer-events: none;
+}
+
+.spexlens-aurora__brand {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #fdfbf6;
+  text-shadow: 0 1px 14px rgba(6, 10, 16, 0.35);
+  transition: opacity 420ms ease;
+}
+
+.spexlens-aurora__brand-name {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+}
+
+.spexlens-aurora__brand-sub {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(253, 251, 246, 0.78);
+}
+
+.spexlens-aurora__skip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 251, 246, 0.32);
+  background: rgba(11, 18, 25, 0.36);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fdfbf6;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease, opacity 220ms ease;
+}
+
+.spexlens-aurora__skip:hover {
+  background: rgba(11, 18, 25, 0.62);
+  border-color: rgba(253, 251, 246, 0.68);
+}
+
+.spexlens-aurora__skip:active {
+  transform: scale(0.98);
+}
+
+.spexlens-aurora__skip:focus-visible {
+  outline: 2px solid #fdfbf6;
+  outline-offset: 3px;
+  background: rgba(11, 18, 25, 0.72);
+}
+
+/* --- Interactive Eyewear Hotspot Overlay --- */
+.spexlens-aurora__hotspot {
+  position: absolute;
+  z-index: 8;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity 360ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.spexlens-aurora__hotspot[data-active="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.spexlens-aurora__hotspot:focus-visible {
+  outline: 2px solid rgba(253, 251, 246, 0.92);
+  outline-offset: 4px;
+}
+
+.spexlens-aurora__halo {
+  position: absolute;
+  width: clamp(54px, 7vw, 76px);
+  height: clamp(54px, 7vw, 76px);
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 251, 246, 0.42);
+  background: radial-gradient(
+    circle,
+    rgba(253, 251, 246, 0.14) 0%,
+    rgba(253, 251, 246, 0.03) 62%,
+    rgba(253, 251, 246, 0) 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(253, 251, 246, 0.14),
+    0 4px 24px rgba(10, 16, 23, 0.24);
+  pointer-events: none;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease, box-shadow 280ms ease;
+}
+
+.spexlens-aurora__halo::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 251, 246, 0.28);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease;
+}
+
+.spexlens-aurora__hotspot:hover .spexlens-aurora__halo,
+.spexlens-aurora__hotspot:focus-visible .spexlens-aurora__halo {
+  transform: translate(-50%, -50%) scale(1.1);
+  border-color: rgba(253, 251, 246, 0.85);
+  box-shadow:
+    0 0 0 6px rgba(253, 251, 246, 0.10),
+    0 8px 32px rgba(10, 16, 23, 0.32);
+}
+
+.spexlens-aurora__hotspot:hover .spexlens-aurora__halo::after,
+.spexlens-aurora__hotspot:focus-visible .spexlens-aurora__halo::after {
+  transform: scale(0.92);
+  opacity: 0.9;
+}
+
+/* --- Editorial Scene Panels (Daylight & Aurora) --- */
+.spexlens-aurora__panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 0 max(20px, env(safe-area-inset-right, 20px))
+    max(32px, calc(env(safe-area-inset-bottom, 0px) + 28px))
+    max(20px, env(safe-area-inset-left, 20px));
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 520ms;
+  visibility: hidden;
+}
+
+.spexlens-aurora__panel[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition: opacity 640ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 720ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.spexlens-aurora__eyebrow {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(253, 251, 246, 0.78);
+}
+
+.spexlens-aurora__headline {
+  margin: 0;
+  max-width: 600px;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.35rem, 2.5vw, 2.05rem);
+  font-weight: 400;
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: #fdfbf6;
+  text-shadow: 0 2px 24px rgba(6, 10, 16, 0.45);
+}
+
+.spexlens-aurora__aurora-wordmark {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.15rem, 4.4vw, 3.45rem);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  color: #fdfbf6;
+  text-shadow: 0 4px 32px rgba(6, 10, 16, 0.52);
+}
+
+.spexlens-aurora__subcopy {
+  margin: 0;
+  max-width: 440px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.88rem, 1.15vw, 0.98rem);
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  color: rgba(253, 251, 246, 0.84);
+}
+
+.spexlens-aurora__cta {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 13px 30px;
+  border-radius: 9999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.spexlens-aurora__cta--daylight {
+  border: 1px solid rgba(253, 251, 246, 0.56);
+  background: rgba(11, 18, 25, 0.44);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #fdfbf6;
+  box-shadow: 0 10px 30px rgba(6, 10, 16, 0.28);
+}
+
+.spexlens-aurora__cta--daylight:hover {
+  background: #fdfbf6;
+  color: #0b1220;
+  border-color: #fdfbf6;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 36px rgba(6, 10, 16, 0.36);
+}
+
+.spexlens-aurora__cta--aurora {
+  border: 1px solid rgba(253, 251, 246, 0.92);
+  background: #fdfbf6;
+  color: #0b1220;
+  box-shadow: 0 12px 36px rgba(6, 10, 16, 0.38);
+}
+
+.spexlens-aurora__cta--aurora:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 16px 42px rgba(6, 10, 16, 0.46);
+}
+
+.spexlens-aurora__cta:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.spexlens-aurora__cta:focus-visible {
+  outline: 2px solid #fdfbf6;
+  outline-offset: 4px;
+}
+
+.spexlens-aurora__cta-arrow {
+  font-size: 16px;
+  line-height: 1;
+  transition: transform 240ms ease;
+}
+
+.spexlens-aurora__cta:hover .spexlens-aurora__cta-arrow {
+  transform: translateX(3px);
+}
+
+/* During transition & aurora, soften top-left wordmark when centered Aurora
+ * wordmark takes prominence in Scene 04. */
+#spexlens-aurora-root[data-aurora-phase="aurora"] .spexlens-aurora__brand {
+  opacity: 0.72;
+}
+
+@media (max-width: 640px) {
+  .spexlens-aurora__panel {
+    gap: 11px;
+    padding-bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 22px));
+  }
+  .spexlens-aurora__eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+  }
+  .spexlens-aurora__cta {
+    padding: 12px 24px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #spexlens-aurora-root,
+  .spexlens-aurora__poster,
+  .spexlens-aurora__video,
+  .spexlens-aurora__panel,
+  .spexlens-aurora__hotspot,
+  .spexlens-aurora__halo,
+  .spexlens-aurora__cta,
+  .spexlens-aurora__skip {
+    transition: none !important;
+  }
+}

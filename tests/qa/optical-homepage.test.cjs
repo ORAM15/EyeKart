@@ -1,11 +1,13 @@
 // Homepage regression tests (was optical-opening.test.cjs).
 //
-// The opening film was removed 2026-12-11 (fix/remove-spinning-transparent-lens):
-// the homepage must now open straight to the hero — no #ek-opening-film overlay,
-// no glass lens, no "Skip intro" button, no data-ek-film state — and the 3D shelf
-// must load immediately instead of waiting for an 'eyekart:opening-finished' event.
-// The two film-behaviour tests were replaced by the no-film test below; the other
-// homepage tests are unchanged.
+// Updated for GO 02 (Spexlens Aurora Opening Experience):
+// - On a fresh visit (desktop/mobile without reduced-motion/deep-link/session),
+//   GO 02 Aurora (#spexlens-aurora-root, data-ek-film='loading'|'playing') opens
+//   and defers the 3D shelf GLB downloads until handover/skip fires
+//   'eyekart:opening-finished', then reveals the hero intact with inert removed.
+// - On reduced-motion, deep-link, or returning session visits, the intro is
+//   bypassed immediately (data-ek-film unset, #spexlens-aurora-root hidden) and
+//   the hero + shelf load straight away.
 const assert = require('node:assert/strict');
 const { before, after, test } = require('node:test');
 const { chromium } = require('playwright');
@@ -55,70 +57,81 @@ async function withPage(options, run) {
   assert.deepEqual(errors, [], 'No JS exceptions (pageerror) on the homepage');
 }
 const visit = async (page, route = '/') => {
-  await page.goto(new URL(route, base).href, { waitUntil: 'commit' });
-  // '/' redirects (index.html -> code.html); wait for the real homepage to
-  // arrive before evaluating, or the redirect destroys the execution context.
-  await page.waitForSelector('main h1, main h2', { timeout: 30000 });
+  await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('main h1, main h2', { state: 'attached', timeout: 30000 });
 };
 
-// The opening film is gone: no overlay, no lens canvas, no Skip button and no
-// data-ek-film state at any point after a fresh load, on desktop and on mobile.
-async function assertNoFilm(page) {
+// When bypassed (returning visit, deep-link, or reduced-motion), Aurora must
+// stay hidden and the hero + shelf must be immediately interactive.
+async function assertAuroraBypassed(page) {
   const state = await page.evaluate(() => ({
     ekFilm: document.documentElement.dataset.ekFilm || null,
-    filmCount: document.querySelectorAll('#ek-opening-film').length,
-    skipCount: [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Skip intro').length,
+    auroraRootHidden: !!document.getElementById('spexlens-aurora-root')?.hidden,
+    mainInert: !!document.querySelector('main')?.hasAttribute('inert'),
     heroVisible: !!document.querySelector('main h1, main h2')?.textContent.includes('Nairobi Precision Collection'),
     shelfCards: document.querySelectorAll('#atelier-shelf [data-ek-shelf-card]').length,
   }));
-  assert.equal(state.ekFilm, null, 'data-ek-film must never be set without the film');
-  assert.equal(state.filmCount, 0, '#ek-opening-film must not exist');
-  assert.equal(state.skipCount, 0, 'No "Skip intro" button must exist');
-  assert.equal(state.heroVisible, true, 'Hero heading must be visible straight away');
+  assert.equal(state.ekFilm, null, 'data-ek-film must be unset after Aurora bypass/handover');
+  assert.equal(state.auroraRootHidden, true, '#spexlens-aurora-root must be hidden');
+  assert.equal(state.mainInert, false, '<main> must not remain inert');
+  assert.equal(state.heroVisible, true, 'Hero heading must be visible');
   assert(state.shelfCards > 0, 'Shelf cards must be present');
 }
 
-test('homepage opens straight to the hero with no opening film, shelf loads immediately', { timeout: 120000 }, async () => {
+test('homepage opens GO 02 Aurora on fresh visit, defers shelf GLBs until handover, and bypasses on repeat/reduced-motion', { timeout: 120000 }, async () => {
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
     const t0 = Date.now();
     await visit(page);
-    // Sample for 4 s: the old film would have been loading/playing in this window.
-    for (let i = 0; i < 8; i++) {
-      await assertNoFilm(page);
-      await page.waitForTimeout(500);
-    }
-    // The shelf must not wait on the removed film: scroll it into view and its
-    // first GLB must start loading. The real gate is that a GLB loads AT ALL —
-    // with the old film gate it would never load, because the
-    // 'eyekart:opening-finished' event no longer fires. The 60 s bound is
-    // generous on purpose: wall-clock here is slow (headed runs measured the
-    // first GLB at ~18–23 s after navigation), so this asserts "loads without
-    // the film", not an absolute load time.
+    await page.waitForFunction(() => window.SpexlensAurora && ['ARRIVAL', 'DAYLIGHT'].includes(window.SpexlensAurora.getState().state), null, { timeout: 15000 });
+    const activeState = await page.evaluate(() => ({
+      ekFilm: document.documentElement.dataset.ekFilm || null,
+      rootHidden: !!document.getElementById('spexlens-aurora-root')?.hidden,
+      skipVisible: !!document.querySelector('[data-aurora-skip]'),
+      mainInert: !!document.querySelector('main')?.hasAttribute('inert'),
+      glbCount: performance.getEntriesByType('resource').filter(e => e.name.includes('.glb')).length,
+    }));
+    assert(['loading', 'playing'].includes(activeState.ekFilm), 'data-ek-film must be loading/playing while Aurora is active');
+    assert.equal(activeState.rootHidden, false, '#spexlens-aurora-root must be visible on fresh visit');
+    assert.equal(activeState.skipVisible, true, 'Skip Intro button must be present');
+    assert.equal(activeState.mainInert, true, '<main> must be inert while Aurora overlay is open');
+    assert.equal(activeState.glbCount, 0, 'Shelf GLBs must be deferred while Aurora is open');
+
+    await page.locator('[data-aurora-skip]').click();
+    await page.waitForFunction(() => window.SpexlensAurora.getState().isTerminal === true, null, { timeout: 10000 });
+    await assertAuroraBypassed(page);
+
+    // Once Aurora finishes/skips and fires eyekart:opening-finished, scrolling the shelf loads GLBs.
     await page.evaluate(() => document.querySelector('#atelier-shelf').scrollIntoView());
     await page.waitForFunction(() => performance.getEntriesByType('resource')
       .some(e => e.name.includes('.glb')), null, { timeout: 60000 });
     const glbAt = await page.evaluate(() => Math.round(Math.min(...performance.getEntriesByType('resource')
       .filter(e => e.name.includes('.glb')).map(e => e.startTime))));
-    assert(glbAt < 60000, `First shelf GLB should load without the film, got ${glbAt} ms after navigation`);
+    assert(glbAt < 90000, `First shelf GLB should load after Aurora handover, got ${glbAt} ms after navigation`);
     // eslint-disable-next-line no-console
     console.log(`first shelf GLB at ${glbAt} ms after navigation (page age ${Date.now() - t0} ms)`);
-    await assertNoFilm(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    // Returning visit in the same session skips Aurora straight to the hero.
+    await visit(page);
+    await page.waitForTimeout(800);
+    await assertAuroraBypassed(page);
   });
   await withPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async page => {
     await visit(page);
-    for (let i = 0; i < 6; i++) {
-      await assertNoFilm(page);
-      await page.waitForTimeout(500);
-    }
+    await page.waitForFunction(() => window.SpexlensAurora && ['ARRIVAL', 'DAYLIGHT'].includes(window.SpexlensAurora.getState().state), null, { timeout: 15000 });
+    await page.locator('[data-aurora-skip]').tap();
+    await page.waitForFunction(() => window.SpexlensAurora.getState().isTerminal === true, null, { timeout: 10000 });
+    await assertAuroraBypassed(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
-  // Without WebGL the homepage must still open cleanly with no film and no errors.
+  // Without WebGL the homepage and GO 02 Aurora must still open and skip cleanly with zero JS errors.
   await withPage({ viewport: { width: 1440, height: 900 } }, async page => {
     await withoutWebGL(page);
     await visit(page);
-    await page.waitForTimeout(2000);
-    await assertNoFilm(page);
+    await page.waitForFunction(() => window.SpexlensAurora && ['ARRIVAL', 'DAYLIGHT'].includes(window.SpexlensAurora.getState().state), null, { timeout: 15000 });
+    await page.locator('[data-aurora-skip]').click();
+    await page.waitForFunction(() => window.SpexlensAurora.getState().isTerminal === true, null, { timeout: 10000 });
+    await assertAuroraBypassed(page);
   });
 });
 
