@@ -2,7 +2,9 @@
  * EyeKart Phase 6.1 Database Schema & Migration Runner
  * Establishes the minimal, secure production foundation.
  */
-const { query } = require('./pool');
+const { query, withTransaction } = require('./pool');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 
 // Stage 2 Slice D — appointment idempotency index. Shared by SCHEMA_SQL
 // below and the runMigrations pre-block, so fresh installs and existing
@@ -664,8 +666,7 @@ async function runMigrations() {
   console.info('[EyeKart Migration] Initializing Phase 6.6 Database Schema...');
 
   // Phase 6 & Phase 7 idempotent column & constraint additions for existing databases before indices
-  try {
-    await query(`
+  const upgrades = `
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS checkout_request_id VARCHAR(64);
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS merchant_request_id VARCHAR(64);
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS mpesa_receipt_number VARCHAR(64);
@@ -756,12 +757,17 @@ ${APPOINTMENT_IDEMPOTENCY_INDEX_SQL}
       ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(64);
       CREATE INDEX IF NOT EXISTS idx_audit_correlation_id ON audit_logs(correlation_id);
       CREATE INDEX IF NOT EXISTS idx_audit_entity_time ON audit_logs(entity, created_at DESC);
-    `);
-  } catch (err) {
-    // If tables don't exist yet, SCHEMA_SQL will create them
-  }
+    `;
 
-  await query(SCHEMA_SQL);
+  await withTransaction(async client => {
+    const { rows: [existing] } = await client.query("SELECT to_regclass('payment_attempts') IS NOT NULL AS initialized");
+    if (existing.initialized) await client.query(upgrades);
+    await client.query(SCHEMA_SQL);
+    if (!existing.initialized) await client.query(upgrades);
+    for (const file of ['googleOutbox', 'googleOAuth', 'googleMail', 'googleResources', 'googleEvents']) {
+      await client.query(readFileSync(path.join(__dirname, file + '.sql'), 'utf8'));
+    }
+  });
 
   console.info('[EyeKart Migration] Schema migration completed successfully.');
   return { success: true };

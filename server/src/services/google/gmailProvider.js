@@ -1,240 +1,115 @@
-/**
- * EyeKart GO 04 — Gmail API email provider.
- *
- * Extends the existing notification-provider contract
- * (server/src/services/notification/NotificationProvider.js) so Gmail
- * delivery flows through the same transactional outbox, idempotency keys,
- * retry state machine and audit trail as every other channel — it does not
- * duplicate them. Delivery is DISABLED by default and stays restricted to
- * an owner-approved test-recipient allowlist until live activation is
- * explicitly approved (see docs/google/GO04-OWNER-ACTIONS.md, G-MAIL-3).
- *
- * Rules (all enforced here, not by convention):
- *   - Never report SENT unless the Gmail API returned HTTP 200 with a
- *     message id. A queued / accepted-by-us record is PENDING, not SENT.
- *   - No network call at all while unconfigured or disabled: the provider
- *     returns PROVIDER_DISABLED and the outbox retry machine handles it.
- *   - OAuth tokens are server-side only. The refresh token is exchanged
- *     for a short-lived access token via Google's token endpoint; the
- *     access token is cached in memory only until expiry and never logged,
- *     stored in the DB, or sent to the frontend.
- *   - HTTP 429 (quota) -> RATE_LIMITED (retryable, back off).
- *     HTTP 401/403 -> PROVIDER_REJECTED (credentials revoked / scope
- *     missing — surfaces as AUTHORIZATION_REQUIRED to the admin UI).
- *     HTTP 5xx -> TEMPORARY_PROVIDER_ERROR (retryable).
- *   - Sender identity is the Spexlens business mailbox
- *     (spexlens1@gmail.com) with the Spexlens brand name; Reply-To is
- *     env-configurable. No prescription / clinical content is ever sent
- *     through this provider (the notification templates already exclude
- *     it; this provider additionally refuses payloads flagged clinical).
- *
- * Free-tier note: Gmail API Standard Tier usage is free (no charges below
- * the daily quota threshold; personal Gmail accounts may send 500 messages
- * / day). Never enrol the project in the Scaled Tier — see
- * docs/google/GO04-COSTS.md.
- */
 'use strict';
 
+const { randomBytes } = require('node:crypto');
 const { NotificationProvider, NOTIFICATION_STATES, FAILURE_CATEGORIES } = require('../notification/NotificationProvider');
-const { readGoogleConfig } = require('../../config/google');
 const { senderIdentity } = require('../../config/brand');
+const { readGoogleConfig } = require('../../config/google');
 
 const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
-function base64UrlEncode(buffer) {
-  return Buffer.from(buffer).toString('base64')
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function validAddress(value) {
+  return typeof value === 'string' && value.length <= 254 &&
+    /^[A-Za-z0-9_+.-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(value) && !value.includes('..');
 }
 
-function buildRawMessage({ to, subject, text, html }) {
+function encodePart(value) {
+  return Buffer.from(value).toString('base64').match(/.{1,76}/g).join('\r\n');
+}
+
+function buildRawMessage({ to, subject, text, html, reference }) {
   const sender = senderIdentity();
-  const cfg = readGoogleConfig();
-  const boundary = `eyekart-${Date.now().toString(36)}`;
+  if (sender.email !== 'spexlens1@gmail.com' || !validAddress(to) ||
+      !/^[a-z0-9-]{1,100}$/i.test(reference) || /[\r\n]/.test(subject + sender.name)) {
+    throw new Error('Invalid Gmail envelope');
+  }
+  const boundary = randomBytes(18).toString('hex');
   const lines = [
-    `From: "${sender.name}" <${sender.email}>`,
-    `To: ${to}`,
-    `Reply-To: ${cfg.gmail.replyTo || sender.email}`,
-    `Subject: ${subject}`,
+    'From: "' + sender.name + '" <' + sender.email + '>',
+    'To: ' + to,
+    'Reply-To: ' + sender.email,
+    'Message-ID: <go04-' + reference + '@spexlens.com>',
+    'Subject: =?UTF-8?B?' + Buffer.from(subject).toString('base64') + '?=',
     'MIME-Version: 1.0',
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
-    '',
-    `--${boundary}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    '',
-    text || '',
-    `--${boundary}`,
-    'Content-Type: text/html; charset="UTF-8"',
-    '',
-    html || '',
-    `--${boundary}--`,
+    'Content-Type: multipart/alternative; boundary="' + boundary + '"',
     ''
   ];
-  return base64UrlEncode(lines.join('\r\n'));
+  for (const [type, content] of [['plain', text], ['html', html]]) {
+    lines.push('--' + boundary, 'Content-Type: text/' + type + '; charset=UTF-8',
+      'Content-Transfer-Encoding: base64', '', encodePart(content));
+  }
+  lines.push('--' + boundary + '--', '');
+  return Buffer.from(lines.join('\r\n')).toString('base64url');
 }
 
+// The access token must come from the pinned business account's OAuth session.
+// The legacy notification outbox never receives this token or a delivery claim.
 class GmailProvider extends NotificationProvider {
-  constructor(options = {}) {
+  constructor({ fetchImpl = fetch, configReader = readGoogleConfig, token } = {}) {
     super('GMAIL_PROVIDER');
-    this.fetchImpl = options.fetchImpl || fetch;
-    this.configReader = options.configReader || readGoogleConfig;
-    this._accessToken = null;
-    this._accessTokenExpiresAt = 0;
-  }
-
-  gmailConfig() {
-    return this.configReader().gmail;
+    this.fetchImpl = fetchImpl;
+    this.configReader = configReader;
+    this.token = token;
   }
 
   isConfigured() {
-    const cfg = this.gmailConfig();
-    return Boolean(cfg.enabled && cfg.clientId && cfg.hasClientSecret && cfg.hasRefreshToken);
+    return Boolean(this.configReader().gmail.enabled && this.token && process.env.NODE_ENV !== 'production' && process.env.GOOGLE_MODE === 'sandbox');
   }
 
-  isDeliveryEnabled() {
-    return this.isConfigured();
-  }
+  isDeliveryEnabled() { return this.isConfigured(); }
 
-  /** Recipient allowlist gate — enforced before any network call. */
   isRecipientAllowed(email) {
-    const cfg = this.gmailConfig();
-    if (!cfg.allowlistOnly) return true;
-    return cfg.testRecipients.includes(String(email || '').trim().toLowerCase());
+    const approved = this.configReader().gmail.testRecipients;
+    const denied = (process.env.GOOGLE_GMAIL_SUPPRESSED_RECIPIENTS || '').split(',').map(s => s.trim().toLowerCase());
+    return validAddress(email) && approved.includes(email.toLowerCase()) && !denied.includes(email.toLowerCase());
   }
 
-  async getAccessToken() {
-    const cfg = this.gmailConfig();
-    const now = Date.now();
-    if (this._accessToken && this._accessTokenExpiresAt > now + 60 * 1000) return this._accessToken;
-
-    const res = await this.fetchImpl(GOOGLE_TOKEN_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: cfg.clientId,
-        client_secret: process.env.GOOGLE_GMAIL_CLIENT_SECRET || '',
-        refresh_token: process.env.GOOGLE_GMAIL_REFRESH_TOKEN || '',
-        grant_type: 'refresh_token'
-      }).toString()
-    });
-    if (!res.ok) {
-      const err = new Error(`Google OAuth token refresh failed (HTTP ${res.status}).`);
-      err.code = 'GOOGLE_AUTH_FAILED';
-      err.statusCode = res.status;
-      throw err;
-    }
-    const body = await res.json();
-    if (!body.access_token) {
-      const err = new Error('Google OAuth token refresh returned no access token.');
-      err.code = 'GOOGLE_AUTH_FAILED';
-      throw err;
-    }
-    this._accessToken = body.access_token;
-    this._accessTokenExpiresAt = now + (Number(body.expires_in) || 3600) * 1000;
-    return this._accessToken;
+  failure(failureCategory, error, httpStatus, ambiguous = false) {
+    return { success: false, status: NOTIFICATION_STATES.FAILED, failureCategory, error, httpStatus, ambiguous, provider: this.name };
   }
 
-  _failure(status, failureCategory, error) {
-    return {
-      success: false,
-      status,
-      failureCategory,
-      error,
-      provider: this.name
-    };
-  }
-
-  async sendEmail({ to, subject, html, text, templateId = null, metadata = {} }) {
+  async sendEmail({ to, subject, html, text, reference, metadata = {} }) {
     if (!this.isConfigured()) {
-      return this._failure(
-        NOTIFICATION_STATES.FAILED,
-        FAILURE_CATEGORIES.PROVIDER_DISABLED,
-        'Gmail delivery is not configured or is disabled. Live delivery disabled until the owner completes Gmail authorization (docs/google/GO04-OWNER-ACTIONS.md).'
-      );
+      return this.failure(FAILURE_CATEGORIES.PROVIDER_DISABLED, 'Gmail sandbox disabled or unavailable', 403);
     }
-
-    if (metadata && metadata.containsClinicalContent === true) {
-      return this._failure(
-        NOTIFICATION_STATES.FAILED,
-        FAILURE_CATEGORIES.PERMANENT_PROVIDER_ERROR,
-        'Refused: clinical / prescription content must never be sent via ordinary Gmail.'
-      );
-    }
-
     if (!this.isRecipientAllowed(to)) {
-      return this._failure(
-        NOTIFICATION_STATES.FAILED,
-        FAILURE_CATEGORIES.INVALID_RECIPIENT,
-        `Recipient '${to}' is not in the approved Gmail test-recipient allowlist. Live delivery is disabled until the owner approves activation.`
-      );
+      return this.failure(FAILURE_CATEGORIES.INVALID_RECIPIENT, 'Unapproved or suppressed test recipient', 403);
+    }
+    if (metadata?.containsClinicalContent || !text || !html || !subject || !reference) {
+      return this.failure(FAILURE_CATEGORIES.PERMANENT_PROVIDER_ERROR, 'Invalid transactional content', 400);
+    }
+    let raw;
+    try {
+      raw = buildRawMessage({ to, subject, text, html, reference });
+    } catch {
+      return this.failure(FAILURE_CATEGORIES.PERMANENT_PROVIDER_ERROR, 'Invalid envelope', 400);
     }
 
-    let accessToken;
+    let response;
     try {
-      accessToken = await this.getAccessToken();
-    } catch (err) {
-      return this._failure(
-        NOTIFICATION_STATES.FAILED,
-        FAILURE_CATEGORIES.PROVIDER_REJECTED,
-        `Gmail authorization failed (check the OAuth grant / refresh token): ${err.message}`
-      );
-    }
-
-    let res;
-    try {
-      res = await this.fetchImpl(GMAIL_SEND_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ raw: buildRawMessage({ to, subject, text, html }) })
+      response = await this.fetchImpl(GMAIL_SEND_URL, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raw })
       });
-    } catch (err) {
-      return this._failure(
-        NOTIFICATION_STATES.FAILED,
-        this.classifyError(err),
-        `Gmail API request failed: ${err.message}`
-      );
+    } catch {
+      return this.failure(FAILURE_CATEGORIES.PROVIDER_TIMEOUT, 'Unconfirmed Gmail submission', 504, true);
     }
-
-    if (res.ok) {
-      const body = await res.json().catch(() => ({}));
-      if (!body.id) {
-        return this._failure(
-          NOTIFICATION_STATES.FAILED,
-          FAILURE_CATEGORIES.TEMPORARY_PROVIDER_ERROR,
-          'Gmail API returned success without a message id — delivery is NOT confirmed.'
-        );
+    if (response.ok) {
+      const message = await response.json().catch(() => null);
+      if (typeof message?.id !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(message.id)) {
+        return this.failure(FAILURE_CATEGORIES.TEMPORARY_PROVIDER_ERROR, 'No Gmail acceptance ID', 502, true);
       }
-      return {
-        success: true,
-        status: NOTIFICATION_STATES.SENT,
-        providerMessageId: body.id,
-        provider: this.name
-      };
+      return { success: true, status: NOTIFICATION_STATES.SENT, messageId: message.id,
+        providerMessageId: message.id, provider: this.name };
     }
-
-    if (res.status === 429) {
-      return this._failure(NOTIFICATION_STATES.FAILED, FAILURE_CATEGORIES.RATE_LIMITED, 'Gmail API quota exceeded (HTTP 429). Retry with backoff.');
+    if (response.status === 429) {
+      return this.failure(FAILURE_CATEGORIES.RATE_LIMITED, 'Gmail quota exceeded', 429);
     }
-    if (res.status === 401 || res.status === 403) {
-      this._accessToken = null; // force a refresh next time; a revoked grant stays rejected
-      return this._failure(NOTIFICATION_STATES.FAILED, FAILURE_CATEGORIES.PROVIDER_REJECTED, `Gmail API rejected the request (HTTP ${res.status}). Check the OAuth grant / scopes — a revoked grant surfaces as AUTHORIZATION_REQUIRED.`);
+    if (response.status >= 500 || response.status === 408 || response.status < 400) {
+      return this.failure(FAILURE_CATEGORIES.TEMPORARY_PROVIDER_ERROR, 'Unconfirmed Gmail submission', response.status, true);
     }
-    if (res.status >= 500) {
-      return this._failure(NOTIFICATION_STATES.FAILED, FAILURE_CATEGORIES.TEMPORARY_PROVIDER_ERROR, `Gmail API temporary error (HTTP ${res.status}).`);
-    }
-    return this._failure(NOTIFICATION_STATES.FAILED, FAILURE_CATEGORIES.PERMANENT_PROVIDER_ERROR, `Gmail API error (HTTP ${res.status}).`);
-  }
-
-  async sendSms() {
-    throw new Error('GmailProvider does not support SMS channel.');
-  }
-
-  async sendWhatsApp() {
-    throw new Error('GmailProvider does not support WhatsApp channel.');
+    return this.failure(FAILURE_CATEGORIES.PROVIDER_REJECTED, 'Gmail rejected submission', response.status);
   }
 }
 
-module.exports = { GmailProvider, buildRawMessage, GMAIL_SEND_URL, GOOGLE_TOKEN_URL };
+module.exports = { GmailProvider, buildRawMessage, GMAIL_SEND_URL };

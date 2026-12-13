@@ -74,7 +74,9 @@ function renderDocFromTemplate({ templateId, data = {} }) {
 // ---------------- GA4 ----------------
 
 const GA4_EVENTS = Object.freeze({
-  homepage_visit: ['page_location'],
+  homepage_visit: [],
+  item_removed_from_bag: ['sku','quantity'],
+  refund: ['transaction_id','value_kes','currency'],
   product_viewed: ['sku', 'product_name', 'category'],
   catalog_search: ['search_term'],
   filter_applied: ['filter_type', 'filter_value'],
@@ -96,7 +98,7 @@ function buildGa4Event({ name, params = {}, clientId, environment = 'development
   if (!Object.prototype.hasOwnProperty.call(GA4_EVENTS, name)) {
     return { ok: false, error: `Event '${name}' is not in the GA4 allowlist. Allowed: ${Object.keys(GA4_EVENTS).join(', ')}.` };
   }
-  if (!clientId || typeof clientId !== 'string') {
+  if (!/^anon-[A-Za-z0-9-]{1,64}$/.test(clientId) || !['development','sandbox'].includes(environment) || !params || typeof params !== 'object') {
     return { ok: false, error: 'GA4 events need an anonymous client_id (never a user id, email or phone).' };
   }
   const allowedParams = GA4_EVENTS[name];
@@ -107,7 +109,14 @@ function buildGa4Event({ name, params = {}, clientId, environment = 'development
   }
   const cleanParams = { environment };
   for (const key of allowedParams) {
-    if (params[key] !== undefined && params[key] !== null) cleanParams[key] = params[key];
+    const value = params[key];
+    if (value == null) continue;
+    const valid = key === 'sku' ? /^[A-Z][A-Z0-9_-]{0,39}$/.test(value) && typeof value === 'string'
+      : key === 'currency' ? value === 'KES'
+      : key === 'transaction_id' ? /^[a-f0-9]{64}$/.test(value) && typeof value === 'string'
+      : ['item_count','quantity','value_kes'].includes(key) && Number.isFinite(value) && value >= 0 && value <= 1e8;
+    if (!valid) return {ok:false,error:'Unsafe analytics dimension'};
+    cleanParams[key] = value;
   }
   return {
     ok: true,
@@ -118,23 +127,22 @@ function buildGa4Event({ name, params = {}, clientId, environment = 'development
   };
 }
 
-async function sendGa4Event({ event, fetchImpl = fetch }) {
+async function sendGa4Event({ event, consent = false, fetchImpl = fetch }) {
   const cfg = readGoogleConfig();
-  if (!cfg.analytics.enabled || !cfg.analytics.measurementId || !cfg.analytics.hasApiSecret) {
-    return { success: false, code: 'DISABLED', error: 'GA4 is disabled or unconfigured. Production tracking stays off until the owner approves it.' };
+  if (!consent || process.env.GOOGLE_MODE !== 'sandbox' || process.env.NODE_ENV === 'production'
+      || !cfg.analytics.enabled || !cfg.analytics.measurementId || !cfg.analytics.hasApiSecret) {
+    return { success:false, code:'DISABLED' };
   }
-  const url = `https://www.google-analytics.com/mp/collect?measurement_id=${encodeURIComponent(cfg.analytics.measurementId)}&api_secret=${encodeURIComponent(process.env.GA4_API_SECRET || '')}`;
-  const res = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(event.payload)
-  });
-  // Measurement Protocol returns 204 with no body on accepted events; a
-  // non-2xx is a real failure, never a silent success.
-  if (res.status === 204 || (res.status >= 200 && res.status < 300)) {
-    return { success: true, code: 'OK' };
-  }
-  return { success: false, code: 'PROVIDER_ERROR', error: `GA4 Measurement Protocol error (HTTP ${res.status}).` };
+  const first = event?.payload?.events?.[0];
+  const checked = buildGa4Event({name:first?.name,params:first?.params,clientId:event?.payload?.client_id,environment:'sandbox'});
+  if (!checked.ok) return {success:false,code:'INVALID_EVENT'};
+  const url = new URL('https://www.google-analytics.com/debug/mp/collect');
+  url.searchParams.set('measurement_id',cfg.analytics.measurementId);
+  url.searchParams.set('api_secret',process.env.GA4_API_SECRET);
+  const response = await fetchImpl(url,{method:'POST',headers:{'Content-Type':'application/json'},
+    signal:AbortSignal.timeout(8000),redirect:'error',body:JSON.stringify(checked.payload)});
+  const messages = response.ok && (await response.json()).validationMessages;
+  return Array.isArray(messages) && !messages.length ? {success:true,code:'VALIDATED_ONLY'} : {success:false,code:'INVALID_EVENT'};
 }
 
 module.exports = {
