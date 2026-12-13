@@ -2,7 +2,9 @@
  * EyeKart Phase 6.1 Database Schema & Migration Runner
  * Establishes the minimal, secure production foundation.
  */
-const { query } = require('./pool');
+const { query, withTransaction } = require('./pool');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
 
 // Stage 2 Slice D — appointment idempotency index. Shared by SCHEMA_SQL
 // below and the runMigrations pre-block, so fresh installs and existing
@@ -633,6 +635,18 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON notification_outbox(status);
 CREATE INDEX IF NOT EXISTS idx_outbox_created ON notification_outbox(created_at ASC);
 
+-- 27. Google Integration Status table (GO 04 — Admin status UI probe data)
+-- One row per Google service: last successful provider call + last error.
+-- The admin status endpoint degrades honestly to config-only states when
+-- this table is empty or unreachable. No secrets are ever stored here.
+CREATE TABLE IF NOT EXISTS google_integration_status (
+  service VARCHAR(64) PRIMARY KEY,
+  status VARCHAR(32) NOT NULL DEFAULT 'NOT_CONFIGURED',
+  last_success_at TIMESTAMPTZ,
+  last_error TEXT,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 26. Notification Preferences table (Phase 8 Customer Communication Controls)
 CREATE TABLE IF NOT EXISTS notification_preferences (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -652,8 +666,7 @@ async function runMigrations() {
   console.info('[EyeKart Migration] Initializing Phase 6.6 Database Schema...');
 
   // Phase 6 & Phase 7 idempotent column & constraint additions for existing databases before indices
-  try {
-    await query(`
+  const upgrades = `
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS checkout_request_id VARCHAR(64);
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS merchant_request_id VARCHAR(64);
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS mpesa_receipt_number VARCHAR(64);
@@ -661,6 +674,14 @@ async function runMigrations() {
       ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS callback_received_at TIMESTAMPTZ;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS default_shipping_address TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences JSONB DEFAULT '{}'::jsonb;
+      -- GO 04: Google Identity Services linkage. google_sub is the stable
+      -- Google account id (unique — one Google identity links to at most
+      -- one local account). Password auth is untouched; google_sub is NULL
+      -- for password-only accounts. Role is NEVER derived from Google.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub VARCHAR(255);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_email VARCHAR(255);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS google_linked_at TIMESTAMPTZ;
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
       ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS document_id UUID REFERENCES stored_documents(id) ON DELETE SET NULL;
       ALTER TABLE products ADD COLUMN IF NOT EXISTS reserved_stock INTEGER NOT NULL DEFAULT 0;
 
@@ -736,12 +757,17 @@ ${APPOINTMENT_IDEMPOTENCY_INDEX_SQL}
       ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(64);
       CREATE INDEX IF NOT EXISTS idx_audit_correlation_id ON audit_logs(correlation_id);
       CREATE INDEX IF NOT EXISTS idx_audit_entity_time ON audit_logs(entity, created_at DESC);
-    `);
-  } catch (err) {
-    // If tables don't exist yet, SCHEMA_SQL will create them
-  }
+    `;
 
-  await query(SCHEMA_SQL);
+  await withTransaction(async client => {
+    const { rows: [existing] } = await client.query("SELECT to_regclass('payment_attempts') IS NOT NULL AS initialized");
+    if (existing.initialized) await client.query(upgrades);
+    await client.query(SCHEMA_SQL);
+    if (!existing.initialized) await client.query(upgrades);
+    for (const file of ['googleOutbox', 'googleOAuth', 'googleMail', 'googleResources', 'googleEvents']) {
+      await client.query(readFileSync(path.join(__dirname, file + '.sql'), 'utf8'));
+    }
+  });
 
   console.info('[EyeKart Migration] Schema migration completed successfully.');
   return { success: true };

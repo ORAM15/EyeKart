@@ -17,6 +17,9 @@ const TestNotificationProvider = require('./TestNotificationProvider');
 const EmailProvider = require('./EmailProvider');
 const SmsProvider = require('./SmsProvider');
 const WhatsAppProvider = require('./WhatsAppProvider');
+// The legacy outbox has no business OAuth token or durable Gmail claim.
+// A legacy GMAIL selection therefore gets a disabled transport, never a test success.
+const { GmailProvider } = require('../google/gmailProvider');
 const {
   TEMPLATE_IDS,
   MANDATORY_TEMPLATES,
@@ -33,6 +36,7 @@ const defaultTestProvider = new TestNotificationProvider();
 const defaultEmailProvider = new EmailProvider();
 const defaultSmsProvider = new SmsProvider();
 const defaultWhatsAppProvider = new WhatsAppProvider();
+const defaultGmailProvider = new GmailProvider();
 
 class NotificationService {
   constructor() {
@@ -40,7 +44,10 @@ class NotificationService {
     this.emailProvider = defaultEmailProvider;
     this.smsProvider = defaultSmsProvider;
     this.whatsAppProvider = defaultWhatsAppProvider;
+    this.gmailProvider = defaultGmailProvider;
     this.useTestProvider = true; // By default, use deterministic TestProvider to avoid unconfigured network traffic
+    // Explicit legacy Gmail selections fail closed, even in tests.
+    this.emailViaGmail = (process.env.NOTIFICATION_PROVIDER || 'TEST').toUpperCase() === 'GMAIL';
   }
 
   get activeProvider() {
@@ -62,6 +69,10 @@ class NotificationService {
   }
 
   getProviderForChannel(channel) {
+    if (channel === CHANNELS.EMAIL && (this.emailViaGmail ||
+        (this.useTestProvider && process.env.NODE_ENV !== 'test'))) {
+      return this.gmailProvider;
+    }
     if (this.useTestProvider) {
       return this.testProvider;
     }
@@ -376,7 +387,7 @@ class NotificationService {
     const currentAttempt = (notification.attempt_count || 0) + 1;
     const maxAttempts = notification.max_attempts || 3;
 
-    if (result && result.success) {
+    if (result && result.success && (channel !== CHANNELS.EMAIL || result.messageId)) {
       // SENT terminal state
       const updatedRes = await query(
         `UPDATE notifications
@@ -396,7 +407,6 @@ class NotificationService {
         metadata: {
           channel,
           templateId,
-          recipient: validRecipient,
           provider: provider.name
         }
       });

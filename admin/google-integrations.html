@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Google Business Hub</title>
+  <link rel="stylesheet" href="/assets/css/google-hub.css">
+  <script defer src="/assets/js/business-authority.js"></script>
+  <script defer src="/assets/js/google-hub.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <img src="/assets/images/spexlens-wordmark.svg" alt="Spexlens" width="210" height="48">
+      <a href="/admin/catalog.html">Catalog</a>
+      <button type="button" id="logout" hidden>Sign out</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="bar title">
+      <div><p class="kicker">Administration</p><h1>Google Business Hub</h1></div>
+      <button id="refresh" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 4v7h-7M21 11a9 9 0 1 0-2 7"/></svg>
+        Refresh
+      </button>
+    </div>
+    <p id="message" role="status" tabindex="-1">Checking access…</p>
+    <form id="login" class="panel" hidden>
+      <h2>Administrator sign-in</h2>
+      <p>Use your website administrator account.</p>
+      <label>Email address<input type="email" name="email" autocomplete="username" required></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+    <div id="dashboard" hidden>
+      <section class="summary" aria-label="Synchronization overview">
+        <div class="bar">
+          <div><p class="kicker">Business account</p><h2 id="account"></h2></div>
+          <span id="mode"></span>
+        </div>
+        <dl>
+          <div><dt>Connected services</dt><dd id="connected"></dd></div>
+          <div><dt>Pending jobs</dt><dd id="pending"></dd></div>
+          <div><dt>Failed jobs</dt><dd id="failed"></dd></div>
+          <div><dt>Last success · Nairobi</dt><dd id="last"></dd></div>
+        </dl>
+      </section>
+      <nav aria-label="Business Hub">
+        <a href="#services">Services</a>
+        <a href="#jobs">Sync jobs</a>
+        <a href="#resources">Resources</a>
+        <a href="#reports">Reports</a>
+        <a href="#activity">Audit log</a>
+      </nav>
+      <section class="panel" id="services">
+        <div class="bar">
+          <h2>Service connections</h2>
+          <div class="actions">
+            <button data-action="revoke" id="revoke">Revoke access</button>
+            <button id="connect" class="primary">Set up access</button>
+          </div>
+        </div>
+        <div id="connections"></div>
+        <details>
+          <summary>How to connect the business account</summary>
+          <p>Use <strong class="email"></strong> in Google Cloud. Have the server operator configure the OAuth client, approved callback and encrypted token storage first. Select the services you need, grant access and review the resource plan. A service needs a successful provider request to show as connected.</p>
+          <p>Google delivery stays restricted to approved test recipients. The website database controls all commercial records.</p>
+        </details>
+      </section>
+      <section class="panel" id="jobs" hidden>
+        <div class="bar"><h2>Synchronization jobs</h2><button data-action="run" class="primary">Run next job</button></div>
+        <div class="filters">
+          <label>Search recent jobs<input type="search" id="search" placeholder="Service, reference or job ID"></label>
+          <label>State<select id="state"><option value="">All states</option></select></label>
+        </div>
+        <div id="queue"></div>
+        <p>Review uncertain outcomes in Google before reconciling. Retry only after resolving the cause of a failure.</p>
+      </section>
+      <section id="resources" hidden>
+        <div class="panel">
+          <div class="bar"><h2>Private resources</h2><button data-action="plan" class="primary">Review setup plan</button></div>
+          <div class="bar storage"><span id="quota"></span><button data-action="quota">Check storage</button></div>
+          <div id="files"></div>
+        </div>
+        <div class="panel">
+          <h2>Operational exports</h2>
+          <p>Queue a one-way export of existing commercial records into the selected register.</p>
+          <div class="actions">
+            <button data-action="backfill" data-register="orders">Export order history</button>
+            <button data-action="backfill" data-register="inventory">Export inventory</button>
+          </div>
+          <h3>Feedback</h3>
+          <p id="ratings"></p>
+          <button data-action="ingest">Import form responses</button>
+        </div>
+      </section>
+      <section class="panel" id="reports" hidden>
+        <h2>Commercial activity</h2>
+        <p>Current Nairobi periods by order date. Verified sales exclude simulated and unconfirmed payments.</p>
+        <div id="periods"></div>
+        <h3>Product activity</h3>
+        <p id="stock"></p>
+        <div id="items"></div>
+        <button data-action="summaries">Export private Docs reports</button>
+        <h3>Google Analytics · sandbox</h3>
+        <p id="traffic"></p>
+        <button data-action="report">Refresh seven-day totals</button>
+      </section>
+      <section class="panel" id="activity" hidden>
+        <h2>Recent administrative actions</h2>
+        <div id="audit"></div>
+      </section>
+    </div>
+    <noscript>JavaScript is required to manage service access and synchronizations.</noscript>
+  </main>
+  <dialog aria-labelledby="prompt">
+    <form id="confirm">
+      <h2 id="prompt"></h2>
+      <p id="explanation"></p>
+      <div id="choices"></div>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" id="accept" type="submit">Confirm</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
