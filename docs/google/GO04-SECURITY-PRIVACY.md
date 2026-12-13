@@ -1,84 +1,41 @@
-# GO 04 — Security & Privacy Findings
+# GO 04 · Security, privacy and recovery
 
-## 1. What this PR changes, security-wise
+**Sandbox only.** No genuine customer or clinical data is authorized for Google testing. A pseudonymous reference can still be personal data when linked to the application. A consumer Gmail account is not a managed Workspace tenant. Do not assume contractual processor protections, enterprise access controls or Kenyan data residency.
 
-| Change | Risk if done wrong | Mitigation in this PR |
-|---|---|---|
-| GIS sign-in added | Token forgery / wrong-app tokens / replayed tokens / privilege escalation via Google email | RS256 signature vs Google JWKS; issuer + audience (`GOOGLE_CLIENT_ID`) + expiry + verified-email checks on **every** token; single-use server nonces (10-min TTL); new accounts always `CUSTOMER`; Google can never grant staff/admin roles; deactivated accounts cannot sign in |
-| Gmail provider added | Mail sent to wrong people; fake "sent" states; credential leak; clinical data emailed | Disabled by default; allowlist-only delivery until owner activation; `SENT` only on Gmail message id; refresh token server-side only, access token in-memory only; clinical payloads refused; outbox idempotency prevents duplicate sends |
-| Sheets/Drive/Calendar/Docs clients | Over-broad scopes; sensitive data exported; Drive used as a database/clinical store | Narrowest scopes (`gmail.send`, `drive.file`, `calendar.events`); frozen column allowlists; forbidden-field stripping; Drive export-kind + MIME allowlists; private-by-default; PostgreSQL stays authoritative |
-| GA4 builder | PII / health / biometric data in analytics; prod polluted by dev/demo traffic | 10-event allowlist; forbidden-parameter **drop** (never silent-sanitize); anonymous `client_id` only; disabled by default; environment tagged on every event |
-| Admin status API/page | Config/secret leakage; unauthorized access | ADMIN role only; response carries booleans + guidance, never secret values (tested); page is `noindex, nofollow` |
-| CSP change | Widening script sources | Only `accounts.google.com` (GIS) added; no Analytics origins; framing limited to GIS |
+## Boundaries
 
-## 2. Findings that need the owner's attention (not blockers for merging — the code is safe disabled)
+| Classification | Permitted use |
+|---|---|
+| Public catalog | Approved product names, SKUs, variant, category and price fields only. Review source text for embedded personal information. |
+| Internal commercial | Private, single-owner register rows, order references, item quantities, stock and reservation changes, operational timestamps and approved summary links. Spreadsheet changes never authorize website updates. |
+| Financial | KES amounts, provider category and verified status from the authoritative projection. Never export payment instruments, callback bodies or credentials. Order summaries are not Kenyan tax invoices or eTIMS receipts. |
+| Scheduling and feedback | Booking reference, time, timezone and state only. No guests. Unpublished, rating-only form with stable response ID and timestamp. Do not enable email collection, uploads or free text. |
+| Identity and communications | Customer Google subject and verified identity belong in the protected application database. Business OAuth is separate. Gmail uses fixed templates, constrained references and one approved test destination. No mailbox ingestion. |
+| Analytics | Synthetic anonymous parameters for validation, aggregate reports only. No emails, query strings, profile identifiers, clinical or biometric attributes. Require a consent and withdrawal design before live collection. |
+| Restricted | Exclude prescriptions, diagnoses, images, facial landmarks, identity documents, staff secrets, passwords, raw tokens and patient data from exports, evidence and ordinary logs. |
 
-1. **Nonces are in-memory (single-instance).** `createNonce`/`consumeNonce` live in server
-   memory. On Render's single free instance this is correct. If the app ever runs
-   multi-instance, a nonce issued by one instance is unknown to another and GIS sign-in
-   would fail closed (safe, but annoying) — the follow-up is a DB-backed nonce table.
-2. **Google-created accounts have an unusable password.** A random 32-byte password is
-   hashed and discarded, so password login is impossible until the user sets a password
-   via the existing change-password flow. This is deliberate; document it in the account
-   help copy at launch. (Change-password currently requires the current password — a
-   Google-only user has none. Before launch, add a password-*set* path for Google-only
-   accounts, e.g. via the existing email verification flow, or these users can never use
-   password login.)
-3. **Staff MFA + RBAC are preserved, not extended.** Google sign-in does not bypass staff
-   MFA (there is no staff MFA flow in the repo today — staff auth is password + role;
-   the task's "preserve staff MFA" is honored by not weakening anything, but there is no
-   MFA to break). Google identities can never be staff: staff accounts are created only
-   through the existing owner-managed invitation flow.
-4. **Refresh tokens are long-lived credentials.** They live only in Render env vars. If one
-   leaks, revoke it at https://myaccount.google.com/permissions and rotate (G-MAIL-2 /
-   G-DRIVE-2). The app never logs, stores, or returns them.
-5. **Audit coverage.** Google sign-in success/failure, linking, unlinking, and session
-   revocation are audit-logged (existing `auditService`, which redacts secrets). Gmail
-   delivery status is tracked in the `notifications` table with provider message ids.
-   Sheets/Drive/Calendar sync calls are **not yet** audit-logged per call — the sync
-   invocation should be logged when the admin-triggered sync UI lands (follow-up).
+## Controls and operating risks
 
-## 3. Kenyan customer / healthcare information through Google (privacy review)
+- Customer GIS challenges and Google-signed identities cannot grant staff roles. Keep password authentication and independent administrator access. Staff MFA, session lifecycle and account recovery must be independently validated before commercial use.
+- The business flow requires an admin session, distinct web client, one-use state bound to the initiating administrator and PKCE S256. Starting another flow invalidates the preceding one. The ten-minute challenge and grant use AES-256-GCM with random IVs and associated context. The server checks verified Google email against the dedicated account and requested scopes. `google_business_grant` stores encrypted tokens. No user-supplied account selection can change the business owner.
+- Protect the environment and database separately. Use TLS on non-loopback connections. Restrict database access, redact callback query strings, cookies, authorization headers and request bodies at the proxy, monitoring service and application. Never attach raw logs or unredacted Hub links to a public issue. Restrict admin sessions and review actions in the Hub.
+- Stable IDs and app markers help recover creations. Drive files must remain private and owned by the authorized account. Review sharing manually, including inherited folder permissions, calendar visibility, form publication and report sharing. Sheets writes treat values as data. Review exported CSVs before importing into any formula-capable tool.
+- Confirmed Gmail submission means provider acceptance only. A pending claim after an interruption can mean delivery. Never clear a claim to force a retry. Inspect Sent manually, compare reference, timestamp and message ID, and keep unresolved sends quarantined. Disable actions cannot recall requests already in flight.
 
-EyeKart handles Kenyan customer data and, in the clinical flows, health-related data.
-Sending or storing that data through Google services engages the **Kenya Data Protection
-Act, 2019** (and, for health data, its "sensitive personal data" rules). GO 04's position:
+## Revocation and incident response
 
-- **No clinical data goes to Google, ever, in this PR.** No prescriptions, diagnoses,
-  patient records, national ids, or biometric/face data in Gmail, Sheets, Drive, Calendar,
-  Docs, or GA4 — enforced in code (allowlist builders, forbidden-field guards, GA4 drop
-  rules) and covered by tests. The one exception to watch: **notification templates** —
-  if a future template ever includes clinical detail, the Gmail provider's
-  `containsClinicalContent` refusal is the backstop, but templates must stay clean.
-- **Minimal customer data only, and only after authorization:** order references, totals,
-  SKUs, stock levels, appointment booking references + times. No customer emails, phones,
-  addresses, or national ids are exported (builders strip them).
-- **Before any live activation**, the owner should confirm: (a) the privacy notice covers
-  Google as a processor (Google's Data Processing Terms apply to the Cloud project);
-  (b) data residency — Google stores this data in its global infrastructure, not
-  necessarily in Kenya/Africa; (c) consent wording for GA4 tracking and for email
-  communications. These are **owner/legal decisions**, not code — GO 04 prepares the
-  technical controls so the decisions can be made safely.
-- **No clinical integrations before privacy/security/legal requirements are established.**
-  This PR builds no clinical Google integration and blocks clinical content at the provider
-  layer. Any future clinical use needs a separate approved privacy/security design.
-- **Google account security:** the whole ecosystem trusts `spexlens1@gmail.com`. It must
-  keep 2-Step Verification on, a strong unique password, and recovery options the owner
-  controls. If that account is compromised, every Google integration is compromised with
-  it — revocation (GO04-OWNER-ACTIONS.md §H) is the response.
+1. Disable affected services and stop the worker. Preserve sanitized job IDs, audit entries and timestamps. For compromise, remove the app immediately from [Google account connections](https://myaccount.google.com/connections), terminate affected application sessions and review [account security](https://myaccount.google.com/security).
+2. Use **Revoke access** in the Hub while credentials and decryption key are available. A pending revocation blocks token use. Retry revocation after provider recovery and verify removal with Google. Revocation does not erase files or recall mail. If a key is lost, revoke directly at Google and require controlled administrator recovery of the unreadable local grant.
+3. Rotate compromised client secrets, encryption material and any separately affected session keys. Revoke before planned key replacement. With a fresh grant, check sharing, service state and one synthetic operation before resuming. Do not resume automatically.
+4. Document incident scope, containment and affected individuals. Escalate immediately to the controller and privacy lead for notification decisions. Assess Kenyan statutory deadlines without waiting for technical remediation.
 
-## 4. Error redaction
+## Retention, deletion and recovery
 
-Provider errors returned to clients and the admin UI are classified categories
-(`PROVIDER_DISABLED`, `RATE_LIMITED`, `AUTHORIZATION_REQUIRED`, …) plus short safe
-messages. Raw Google error bodies (which can contain account identifiers) are not
-forwarded to the frontend and are not written to the audit log. Token values never appear
-in logs (the OAuth exchange is the only place tokens exist, and it logs nothing).
+- Review synthetic artifacts after each test cycle. Keep only what is needed to verify the current sandbox. During ingestion the Forms adapter excludes responses over 90 days old and removes older local ratings. This does **not** delete Google responses. If imports stop, a database operator must schedule or perform the same approved local cleanup. Review and remove expired source responses in Forms → Responses → Individual. Remove linked copies separately.
+- For approved erasure, verify the request and legal holds, pause processing, record affected IDs privately and identify every mapping, pending job and derived copy. Correct or suppress the authoritative source first to avoid re-export. Check Sheets rows, Docs and Drive files, calendar events, Forms, exported reports, sent mail, local feedback and job payloads. Handle version history and trash separately. A deleted row may remain in revision history. For a sandbox reset, retire the entire isolated resource set and database only after explicit authorization. Do not remove idempotency records while a job could replay.
+- Verify the absence of the targeted records from ordinary access, document any mandatory retention and backup expiry, and record a minimal deletion receipt. A recipient's mailbox cannot be remotely erased. Automatic remote deletion and general-purpose production erasure are not implemented.
+- Back up PostgreSQL consistently with encrypted storage and limited recovery access. Include jobs, audit records, mail claims, creation intents and resource mappings. Vault grant keys separately. Restore into an isolated environment with network egress and the worker disabled. Verify schema, counts, representative order totals and ID mappings. Apply the deletion register. A stale snapshot may predate an accepted email or resource creation. Reconcile against current provider evidence before enabling any writer. Keep restored trials disconnected. A register is not a database backup.
 
-## 5. Rate limiting / abuse
+## Kenyan release review
 
-- GIS endpoints use the existing `rateLimitAuth` limiter (same as password login).
-- Gmail 429s map to `RATE_LIMITED` and are retried by the outbox machine with its bounded
-  retry policy (max 3 attempts), not in a hot loop.
-- Sheets/Calendar clients return `RATE_LIMITED` on 429 and stop the batch — partial batches
-  are reported (`batchesCompleted`) so a retry resumes instead of duplicating.
+Review the [Data Protection Act, 2019](https://new.kenyalaw.org/akn/ke/act/2019/24) and [ODPC regulatory framework](https://www.odpc.go.ke/) with qualified Kenyan advisers, including the General and Registration Regulations. Identify controller and processor roles, assess ODPC registration and DPIA requirements, document lawful grounds and purpose limitation, and provide access, correction, objection and deletion procedures. Review section 43 breach duties, including applicable 72-hour controller and 48-hour processor windows, and sections 48–50 on transfers outside Kenya and processing location. Verify actual Google service terms, subprocessors, transfer safeguards and retention schedules before using personal data. Obtain separate healthcare, tax, consumer protection and clinical governance review where applicable. These engineering controls do not establish legal compliance.

@@ -1,88 +1,41 @@
-# GO 04 — Required Owner Actions (consolidated)
+# GO 04 · Owner authorization and sandbox runbook
 
-These are the **only** actions Oram needs to take for GO 04. Nothing here asks for a
-password, OTP, recovery code, or an unrestricted access token. Where a secret is created
-(client secret, refresh token, GA4 API secret), it is pasted **directly into Render
-environment variables** by the owner — never into chat, email, or git.
+**No business grant or Google resources have been verified.** The first dependency is the owner signing in to Google directly as **spexlens1@gmail.com**. A personal account connected to an assistant cannot grant Spexlens access. Never provide a password, OTP, cookie, recovery code, token or private key to a collaborator. Keep this runbook separate from launch, billing, DNS and production deployment.
 
-**Account for everything below:** `spexlens1@gmail.com` (already created/secured by Oram).
-**Google Cloud project:** create it once as **"Spexlens Business Platform"** and use it for
-every item below. **Billing: none of this needs a billing account or any payment.**
-Do **not** connect `spexlens1@gmail.com` to ChatGPT. Do **not** enrol the project in the
-Scaled Tier (see GO04-COSTS.md).
+## One setup session
 
----
+Use the dedicated business account for every console below, including resource ownership. Use an isolated, synthetic database, one application instance and a stable loopback origin such as `http://localhost:3000`. For a separately approved hosted sandbox, substitute its exact HTTPS origin everywhere, including the port where applicable. Use only existing Standard allowances. **Stop on any payment, billing or subscription prompt.**
 
-## A. Google Cloud project + APIs (do first — everything else hangs off it)
+1. **Inventory first.** Check [Google account security](https://myaccount.google.com/security) and enable two-step verification. Review the [Cloud project picker](https://console.cloud.google.com/cloud-resource-manager), [existing OAuth clients](https://console.cloud.google.com/auth/clients), [Drive](https://drive.google.com/drive/my-drive), [Calendar](https://calendar.google.com/) and [Analytics](https://analytics.google.com/). Record matching private resources and owners locally. Reuse an appropriate business project. Only if none exists and creation is authorized, [create one](https://console.cloud.google.com/projectcreate) named **Spexlens Business Platform**. Confirm the selected project ID, permissions and absence of billing. Do not create another Gmail account.
+2. In the [API library](https://console.cloud.google.com/apis/library), enable only approved rows below for this project. Confirm each appears under [Enabled APIs](https://console.cloud.google.com/apis/dashboard). Check [quotas and costs](GO04-COSTS.md).
+3. Configure [Branding](https://console.cloud.google.com/auth/branding) as Spexlens with the dedicated business support and developer contact. Set [Audience](https://console.cloud.google.com/auth/audience) to External, Testing. Add only the dedicated account as a business test user. At [Data Access](https://console.cloud.google.com/auth/scopes) select the minimum scope set below. Check the resulting verification requirements. Use a separate customer test profile only if authorized for a customer sign-in test. Never create a storefront account with business privileges.
+4. At [Clients](https://console.cloud.google.com/auth/clients) create or reuse **two distinct Web application clients**. For customer Google Identity Services (GIS), register the exact JavaScript origin, e.g. `http://localhost:3000`, without a path. Set `GOOGLE_CLIENT_ID`, `GOOGLE_SIGN_IN_ALLOWED_ORIGINS` and `GOOGLE_SIGN_IN_ENABLED=true` in the sandbox server environment. GIS requires no business scopes or client secret in the browser. Check `GET /api/google/client-config`, then sign in from the customer page and verify only a CUSTOMER session. Existing password accounts must authenticate to link.
+5. For the business client register **exactly** `http://localhost:3000/api/admin/google/oauth/callback` or the approved HTTPS equivalent. Save that same URL in `GOOGLE_BUSINESS_REDIRECT_URI`, and the web client credentials in `GOOGLE_BUSINESS_CLIENT_ID` and `GOOGLE_BUSINESS_CLIENT_SECRET`. Use a secret manager or owner-only local environment outside git. Generate 32 random bytes with a cryptographic generator and store their standard padded Base64 encoding as `GOOGLE_TOKEN_ENCRYPTION_KEY`. Back it up separately. Use a fresh, strong server cookie secret. Start locally in development with `GOOGLE_MODE=sandbox`, `GOOGLE_WORKER_ENABLED=false` and `GOOGLE_GMAIL_ENABLED=false`. Do not copy refresh tokens from OAuth Playground or deploy to Render.
+6. Sign in as an application administrator at `/admin/google-integrations.html`. Inspect **Review setup plan** and cancel before creation. Select **Set up access**, initially just Drive, Sheets and Docs. Approve only the listed scopes as the dedicated Google account. Return in the same admin session within ten minutes. Confirm the verified account and authorized services, then enable only those services. A stored grant alone does not prove a successful synchronization. When changing access, include every service to retain. To remove permissions at Google, revoke and reauthorize with the smaller set.
 
-| # | Action | Exact place | Reason | Billing? | Verify by |
-|---|---|---|---|---|---|
-| G-CLOUD-1 | Create a Google Cloud project named **Spexlens Business Platform** | https://console.cloud.google.com/projectcreate — signed in as spexlens1@gmail.com | All APIs, OAuth clients and quotas live under one project | No | Project appears in the Cloud Console project picker |
-| G-CLOUD-2 | Enable these APIs in that project (only these): **Google Identity Services is not an API to enable** — enable **Gmail API**, **Google Drive API**, **Google Sheets API**, **Google Calendar API**, **Google Docs API**, **Analytics Data API** (only if GA4 reporting is wanted later), **Google Search Console API** (only to prepare; stays unused until GO 08) | https://console.cloud.google.com/apis/library — search each API → Enable | The app cannot call an API that is not enabled for the project | No | Each API shows as "Enabled" under APIs & Services → Enabled APIs |
-| G-CLOUD-3 | Configure the OAuth consent screen: User type **External**, app name **Spexlens**, user support email + developer contact **spexlens1@gmail.com** | https://console.cloud.google.com/apis/credentials/consent | Google requires this before any OAuth client works | No | Consent screen shows "External" + Spexlens |
-| G-CLOUD-4 | Add **only spexlens1@gmail.com** as a Test user while the app is in Testing publishing status | Same consent-screen page → Test users | Unverified apps can only be used by test users; keeps everything private until verification | No | Test-user list contains spexlens1@gmail.com |
+## Permission and service inventory
 
-## B. Google Sign-In (GIS)
+All business grants request `openid email` for identity verification. Scope suffixes below follow `https://www.googleapis.com/auth/`. The provider discovery schemas for Calendar (20261209), Forms (20261206), Docs and Sheets (20261207) were checked locally for method scope support. Provider execution is still required.
 
-| # | Action | Exact place | Reason | Billing? | Verify by |
-|---|---|---|---|---|---|
-| G-SIGNIN-1 | Create an OAuth client: type **Web application**, name **Spexlens Web Sign-In** | https://console.cloud.google.com/apis/credentials → Create Credentials → OAuth client ID | GIS needs a client id bound to the site | No | Client id issued (ends `.apps.googleusercontent.com`) |
-| G-SIGNIN-2 | In that client, add the site origin(s) under **Authorized JavaScript origins** (e.g. the Render URL, and later the production domain — **do not add spexlens.com until the domain is actually attached**) | Same client page | Google rejects sign-in from origins not on this list | No | Origin saved on the client |
-| G-SIGNIN-3 | Set `GOOGLE_CLIENT_ID=<the client id>` and `GOOGLE_SIGN_IN_ENABLED=true` in **Render → eyekart-web → Environment**, redeploy | Render dashboard (owner only) | Server verifies tokens against this client id; frontend loads the GIS button | No | `GET /api/google/client-config` returns `googleSignInEnabled: true`; a real Google sign-in creates a CUSTOMER session |
+| Google API | Scope suffix | Expected test outcome after authorization |
+|---|---|---|
+| [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com) | `drive.file` | App-created private folders and storage reading. No general account file scan. |
+| [Sheets](https://console.cloud.google.com/apis/library/sheets.googleapis.com) and [Docs](https://console.cloud.google.com/apis/library/docs.googleapis.com) | `drive.file` | Private register workbook and order summaries. Provision Drive first. |
+| [Forms](https://console.cloud.google.com/apis/library/forms.googleapis.com) plus Drive | `drive.file` | Unpublished rating form, then validated imports only when responses exist. |
+| [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) | `calendar.app.created` and `calendar.calendarlist.readonly` | Find the marked sandbox calendar, edit its events without guests. Verify private sharing settings manually. |
+| [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com) | `gmail.send` | Optional single test mailbox only. No mailbox reading or label privileges. |
+| [Analytics Data](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com) | `analytics.readonly` | Read approved sandbox aggregates only after a GA4 property exists and the account has access. No tracking implied. |
 
-> After G-SIGNIN-3, approve the **login-page wiring** of `assets/js/google-signin.js`
-> (currently not included in any page) as a small follow-up change.
+## Provision and verify
 
-## C. Gmail (transactional email)
+1. Review the resource inventory and existing `google_resources` mappings against the dry run. Preserve the same project, OAuth client and database for reruns. Discovery uses app markers and saved IDs. It cannot adopt arbitrary pre-existing files by display name. If a manually created equivalent exists, pause and resolve its identity and permissions before proceeding. Never share a folder publicly to make a probe pass.
+2. Review pending jobs before enabling the worker. Confirm that every record is synthetic. With explicit owner approval, confirm **Provision resources** for the approved services. Enable `GOOGLE_WORKER_ENABLED=true` in the local sandbox when ready to process jobs. Restart locally for environment changes. Processing can begin automatically. **Run next job** may process another eligible job. Check Drive first, then dependent services. Use **Check storage**, open returned links as the owner and inspect restricted sharing, workbook headings, calendar access and unpublished form status. Repeat the plan and verify reuse of resource IDs.
+3. Place one synthetic order. Match its order reference, item count, KES total, stock change, payment state and private summary link against PostgreSQL. Never treat a sandbox payment as verified live revenue. Repeat the export and confirm one current row per key. Verify rescheduling and cancellation on a synthetic booking. Inspect failure states with providers disabled or mocked. Capture a redacted recording only once genuine sandbox execution is authorized. No order history export without separate review of its scope.
+4. **Gmail requires separate permission for a real sandbox message.** Review the complete queued mail backlog first. Use a clean synthetic test database for a single controlled send. Set `GOOGLE_GMAIL_TEST_RECIPIENTS` to the consenting owner's test mailbox alone, `GOOGLE_GMAIL_DAILY_LIMIT=1`, and `GOOGLE_GMAIL_ENABLED=true` only for that test. Check suppression settings. Enable Gmail in the Hub. Compare provider acceptance ID with [Sent](https://mail.google.com/mail/u/0/#sent) and independently check receipt. Disable again immediately. Never retry an uncertain send. In [Gmail filters](https://mail.google.com/mail/u/0/#settings/filters), the owner may manually label sandbox copies by subject, e.g. `subject:"[Sandbox] Order received"`. Organize Orders, Payments, Appointments, Suppliers, Support, Notifications and Integration issues. Do not forward, auto-delete or broaden API access.
+5. If consent expires, sign in again via the Hub. External Testing refresh tokens with business scopes generally expire after seven days. Review [token expiration](https://developers.google.com/identity/protocols/oauth2#expiration) and [verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) before considering sustained operation. Publishing, verified domains, a privacy policy, consent review and any required Google verification remain external gates.
 
-| # | Action | Exact place | Reason | Billing? | Verify by |
-|---|---|---|---|---|---|
-| G-MAIL-1 | Create a second OAuth client (or reuse the sign-in client): type **Web application** / **Desktop app**, name **Spexlens Gmail Sender**; add scope **`https://www.googleapis.com/auth/gmail.send`** (sensitive scope — narrowest that can send) | https://console.cloud.google.com/apis/credentials | The server needs its own OAuth grant to send as spexlens1@gmail.com | No | Client created; `gmail.send` listed on the consent screen scopes |
-| G-MAIL-2 | Run the one-time consent flow as spexlens1@gmail.com (Google OAuth Playground or a small local script — **owner runs it on his own machine**), copy the **refresh token** (and client secret) into **Render env vars** `GOOGLE_GMAIL_CLIENT_ID` / `GOOGLE_GMAIL_CLIENT_SECRET` / `GOOGLE_GMAIL_REFRESH_TOKEN`. Never paste them in chat. | https://developers.google.com/oauthplayground (settings → use own OAuth credentials) | The server exchanges the refresh token for short-lived access tokens; no password is ever stored | No | Render env vars set; `/api/admin/google/integrations` shows Gmail `AUTHORIZATION_REQUIRED` (not `CONFIGURATION_INCOMPLETE`) |
-| G-MAIL-3 | **Activation decision (owner):** set `GOOGLE_GMAIL_TEST_RECIPIENTS=<owner test mailbox>`, `GOOGLE_GMAIL_ENABLED=true`, `NOTIFICATION_PROVIDER=GMAIL` in Render; send a test order/appointment notification to the test mailbox only. Approve live activation (set `GOOGLE_GMAIL_ALLOWLIST_ONLY=false`) **only** when real customer mail is wanted. | Render env vars | Delivery is allowlist-only until the owner says otherwise; a wrong flip would mail real customers | No | Test mail arrives from `Spexlens <spexlens1@gmail.com>`; outbox row shows `SENT` with a Gmail message id; admin page shows Gmail `CONNECTED` |
+## Reporting and optional services
 
-> **Verification note:** `gmail.send` is a sensitive scope. While the app is in Testing
-> status it works for the test user (spexlens1@gmail.com) only. Before Gmail is used for
-> real customers, Google's OAuth **app verification** is required (a Google review flow,
-> free, takes days — do it when launch approaches, not now). If the app later stores
-> restricted-scope Gmail data on its servers, Google may require a security assessment —
-> GO 04 does not: it only **sends**.
-
-## D. Drive / Sheets / Calendar / Docs (one shared OAuth grant)
-
-| # | Action | Exact place | Reason | Billing? | Verify by |
-|---|---|---|---|---|---|
-| G-DRIVE-1 | Create an OAuth client **Spexlens Drive Access** with scopes `https://www.googleapis.com/auth/drive.file` and `https://www.googleapis.com/auth/calendar.events` | https://console.cloud.google.com/apis/credentials | One grant covers Drive, Sheets, Calendar, Docs (least privilege — `drive.file` sees only files the app creates/opens, not the whole Drive) | No | Client created with those scopes |
-| G-DRIVE-2 | Run the one-time consent flow as spexlens1@gmail.com, copy the refresh token + client secret into Render env vars `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` / `GOOGLE_DRIVE_REFRESH_TOKEN`; set `GOOGLE_DRIVE_ENABLED=true` | OAuth Playground + Render env vars | Server-side token exchange; no password stored | No | Admin page shows Drive `AUTHORIZATION_REQUIRED`, then `CONNECTED` after the first successful call |
-| G-DRIVE-3 | In Google Drive (as spexlens1@gmail.com), create the folder `Spexlens/` with the 10 subfolders in `server/src/services/google/driveExportService.js` (Business & Legal, Product Catalog, Product Images & 3D Assets, Branding & Marketing, Orders & Invoices, Inventory & Suppliers, Finance & Reports, Website & Development, Operational Documentation, Business Backups). Keep everything **private** (no "Anyone with the link"). | https://drive.google.com | Organized business-document home; no public sharing by default | No (15 GB free storage shared across Gmail/Drive/Photos) | Folders visible in Drive |
-| G-SHEETS-1 | Create the target spreadsheet(s) in Drive (e.g. `Spexlens Catalog Export`), share each with **spexlens1@gmail.com as Editor** if created elsewhere, set `GOOGLE_SHEETS_SPREADSHEET_ID=<id>` + `GOOGLE_SHEETS_ENABLED=true` in Render | Drive + Render env vars | One-way exports need a destination; PostgreSQL stays authoritative | No | First export writes rows; admin page shows Sheets `CONNECTED` |
-| G-CAL-1 | Create/use a staff calendar, share it with **spexlens1@gmail.com ("Make changes to events")**, set `GOOGLE_CALENDAR_ID=<calendar id>` + `GOOGLE_CALENDAR_ENABLED=true` in Render. **Do not add guest invitations** — events are internal reminders only until the invitation workflow is authorized. | https://calendar.google.com | Appointment mirror for staff; DB stays authoritative | No | First appointment sync creates a minimal private event; admin page shows Calendar `CONNECTED` |
-| G-DOCS-1 | No separate owner action — Docs uses the G-DRIVE-1/2 grant. Set `GOOGLE_DOCS_ENABLED=true` in Render when doc generation is wanted. | Render env vars | Docs is optional; the site never depends on it | No | A generated doc appears in Drive |
-
-## E. Analytics 4 (do NOT activate yet)
-
-| # | Action | Exact place | Reason | Billing? | Verify by |
-|---|---|---|---|---|---|
-| G-GA4-1 | **Owner decision (later, before launch):** create a GA4 property for Spexlens, note the Measurement ID (`G-…`) and create an API secret | https://analytics.google.com | Server-side Measurement Protocol needs both | No (GA4 standard is free) | Property exists; measurement id noted privately |
-| G-GA4-2 | Only after the privacy configuration is agreed (consent handling, dev/prod separation — see GO04-SECURITY-PRIVACY.md): set `GA4_MEASUREMENT_ID`, `GA4_API_SECRET`, `GA4_ENABLED=true` in Render | Render env vars | Production tracking must never start silently or with demo data | No | Server events accepted (HTTP 204); admin page shows Analytics `CONNECTED` |
-
-## F. Search Console — no action in GO 04
-
-No verification, no DNS change, no indexing submission. Search Console stays prepared-only
-until GO 08 is authorized. (For the record, when GO 08 comes: verification would be via the
-Search Console property for the future domain, after the domain is attached.)
-
-## G. Workspace organization — no action in GO 04 (decision for later)
-
-`spexlens1@gmail.com` is a consumer Google account; it does **not** automatically create a
-Google Workspace organization, and GO 04 does not create one. If the business later wants
-a Workspace organization (custom domain mail, admin controls, shared drives), that is a
-separate, **paid** decision (Workspace Business Starter is a per-user monthly subscription)
-for the owner — not part of this free-first integration.
-
-## H. Revocation (if anything goes wrong)
-
-1. Google account → https://myaccount.google.com/permissions → remove Spexlens access.
-2. Render env vars → clear the matching `GOOGLE_*` / `GA4_*` values and redeploy.
-3. The app fails closed (`AUTHORIZATION_REQUIRED` / `PROVIDER_DISABLED`); nothing is sent
-   and no fake "connected" state appears.
+- In [Analytics Admin](https://analytics.google.com/analytics/web/), reuse or explicitly authorize a **sandbox** Standard property, timezone Nairobi and KES. Add a web stream only for an authorized sandbox origin. The numeric property ID identifies Data API reports. Measurement ID and Measurement Protocol API secret come from Data streams → web stream → Measurement Protocol API secrets. Keep the secret on the server. Use [validation](https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events) with synthetic anonymous events only. A clean debug response does not publish an event. No tag installation, live collection or production property reuse.
+- [Looker Studio](https://lookerstudio.google.com/) is manual and optional. Choose Create → Data source → Google Sheets. Select the private workbook and one tab per connection, use the first row as headers, inspect date types and set money to KES. Keep the report restricted to the owner. Count distinct orders per Nairobi day, week and month. For verified collections sum successful payments by payment record ID and timestamp. Never join payment totals to item rows. Group item quantities by SKU and inspect available stock against owner-approved thresholds. Show cancellation counts separately. Withhold net revenue, refund value, valuation, conversion rates and estimates until verified refund, cost and consented session sources exist. Use Hub jobs for operational exceptions.
+- Apps Script would duplicate the durable worker. Tasks, Contacts and Slides need approved assignment, supplier consent and report distribution policies respectively. Keep those integrations off. [Business Profile](https://business.google.com/) requires verified physical business details and owner approval. [Merchant Center](https://merchants.google.com/) needs genuine eligible inventory, shipping, returns and verified domain. No listings or feeds. [Search Console](https://search.google.com/search-console) property verification, DNS and indexing belong to GO 08.
