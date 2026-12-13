@@ -280,6 +280,7 @@
         reconcile: 'Check the provider outcome of job ' + body.id + ' before any further action.',
         run: 'Process the next eligible job using current sandbox permissions.',
         ingest: 'Request feedback responses from the authorized private form.',
+        summaries: 'Create or update private daily, monthly and inventory reports for the current Nairobi period.',
         report: 'Read aggregate sessions and purchases from the authorized sandbox property.',
         quota: 'Request a new storage reading from the authorized Drive account.'
       };

@@ -104,7 +104,7 @@ async function command(client, req, reply) {
     const { state } = await worker.work(client);
     return { message: 'Worker result · ' + state };
   }
-  const selected = { provision: targets, quota: ['drive'], ingest: ['forms'], report: ['analytics'] }[action];
+  const selected = { provision: targets, quota: ['drive'], ingest: ['forms'], report: ['analytics'], summaries: ['docs'] }[action];
   if (!Array.isArray(selected) || !selected.length) return deny('SELECT_ENABLED_SERVICES');
   const account = await oauth.status(client);
   if (selected.some(s => !account.services.includes(s) || !rows.some(r => r.enabled && r.service === s))) return deny('AUTHORIZATION_REQUIRED');

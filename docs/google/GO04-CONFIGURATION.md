@@ -51,6 +51,6 @@ GET /api/admin/google/hub requires ADMIN. It returns account, service statuses, 
 | run | Process one eligible job, which may differ from the newest one. |
 | retry, reconcile | id as a decimal string. Retry failed/dead work after fixing the cause. Reconcile uncertain creations by provider lookup. Gmail without a stored message ID stays quarantined. |
 | backfill | register from orders, order_items, payments, appointments, inventory, product_variants or inventory_movements. One-way Sheets jobs. The count is rows inspected. Use small reviewed sandbox datasets. |
-| quota, ingest, report | Queue Drive usage check, Forms rating ingestion or aggregate Analytics Data read. |
+| quota, ingest, report, summaries | Queue Drive usage check, Forms rating ingestion, aggregate Analytics Data read or a private Docs export of current daily, monthly and inventory reports. |
 
 On an outage keep the website operating, pause affected services, inspect pending and failed counts, fix credentials or capacity, then review each affected job. A 429 means slow down and check quotas. After a crash, allow the lease to expire. Check Google manually for uncertain creations or mail. Never delete a claim to permit an automatic resend. Reauthorize after a revoked or expired grant. Restoring a database can rewind job state. Keep the worker disabled during restoration and reconcile provider-side IDs before reactivation.

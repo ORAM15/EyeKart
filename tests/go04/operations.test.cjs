@@ -89,18 +89,41 @@ test('sandbox providers with isolated PostgreSQL and mocked Google HTTP', { skip
   `);
   const order = { kind: 'sync', entity_id: (await sql('SELECT id FROM orders')).rows[0].id, payload: { register: 'orders' } };
   let summary;
+  const documents = [];
   const docs = async (href, options) => {
     if (href.includes('/drive/')) return drive(href, options);
     if (options.method === 'GET') return Response.json({ revisionId: 'test', body: { content: [{ endIndex: 2 }] } });
     summary = JSON.parse(options.body).requests[0].insertText.text;
+    documents.push(summary);
     return Response.json({});
   };
   await run('docs', docs);
+  assert.equal(plan('docs').length,11);
+  await run('docs',docs,{kind:'summaries'});
+  assert.match(summary,/Inventory report/);
+  assert.doesNotMatch(summary,/{{|private-/);
+  order.payload.event = 'order_created';
   const ref = await run('docs', docs, order);
+  const docKeys = (await sql("SELECT resource_key FROM google_resources WHERE service='docs'")).rows.map(r => r.resource_key);
+  assert.ok(docKeys.includes('acknowledgment:'+order.entity_id));
+  assert.ok(!docKeys.includes('receipt:'+order.entity_id));
   assert.match(summary, /DEMO-ORDER/);
   assert.match(summary, /KES 5800/);
   assert.doesNotMatch(summary, /private-/);
   assert.equal((await run('docs', docs, order)).id, ref.id);
+  await sql(`INSERT INTO payment_attempts(order_id,provider,status,amount,metadata)
+    SELECT id,'DEMO','SUCCESS',5800,'{}' FROM orders;
+    UPDATE orders SET payment_status='SUCCESS',status='PAID'`);
+  await run('docs', docs, order);
+  assert.ok(!documents.some(text=>text.includes('Verified amount KES 5800')));
+  await sql(`UPDATE payment_attempts SET provider='MPESA_DARAJA',transaction_ref='private-ref',
+    mpesa_receipt_number='private-ref',checkout_request_id='private-checkout',
+    callback_received_at=now(),metadata='{"environment":"LIVE"}'`);
+  await run('docs', docs, order);
+  const receipt = documents.find(text=>text.includes('Verified amount KES 5800'));
+  assert.match(receipt,/not an eTIMS tax invoice/);
+  assert.doesNotMatch(receipt,/private-|{{/);
+  assert.equal((await sql("SELECT * FROM google_resources WHERE resource_key LIKE 'receipt:%'")).rowCount,1);
   let write;
   const book = async (href, options) => {
     if (href.includes('/drive/')) return drive(href, options);

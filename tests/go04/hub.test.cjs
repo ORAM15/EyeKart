@@ -38,7 +38,8 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   const path = '/api/admin/google/hub';
   const get = key => app.inject({url:path,headers:{authorization:'Bearer '+key}});
   assert.equal((await get('')).statusCode,401);
-  assert.equal((await get(await token('CUSTOMER'))).statusCode,403);
+  const customer = await token('CUSTOMER');
+  assert.equal((await get(customer)).statusCode,403);
   const admin = await token('ADMIN');
   const hub = await get(admin);
   assert.equal(hub.statusCode,200,hub.body);
@@ -76,6 +77,13 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   assert.equal((await post('reconcile',{id:unknown.id})).statusCode,200);
   await sql("UPDATE google_services SET enabled=true WHERE service='gmail'");
   assert.equal((await worker.work(client)).state,'confirmed');
+  await sql("SELECT google_enqueue('sheets','sync','late','{}')");
+  const late = await worker.work(client,async ({job})=>{
+    await second.query("UPDATE google_jobs SET next_at=now() WHERE id=$1",[job.id]);
+    await worker.work(second,outage);
+    return {id:'late-result'};
+  });
+  assert.equal(late.state,'ambiguous');
   const auth = require('../../server/src/services/google/businessOAuth');
   t.mock.method(auth,'status',async()=>({services:['drive'],authorizedAt:new Date(0)}));
   await sql("UPDATE google_services SET enabled=(service='drive')");
@@ -85,6 +93,30 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   assert.equal(confirmed.statusCode,200,confirmed.body);
   assert.equal((await post('provision',{nonce})).statusCode,409);
   assert.equal((await sql("SELECT * FROM google_jobs WHERE kind='provision'")).rowCount,1);
+  await t.test('authenticated checkout, duplicate submission and cancellation feed the same Hub', async () => {
+    await sql(`INSERT INTO products(sku,name,shape,material,dimensions,stock,base_price)
+      VALUES ('DEMO-1','Test frame','round','metal','50-18',10,5800);
+      INSERT INTO product_variants(sku,name,sku_suffix,color_hex) VALUES ('DEMO-1','Silver','S','#CCC')`);
+    const submit = (url,payload) => app.inject({method:'POST',url,headers:{authorization:'Bearer '+customer},payload});
+    const quote = await submit('/api/checkout/quote',{items:[{sku:'DEMO-1',variant:'Silver',qty:1,totalPrice:1}]});
+    assert.equal(quote.statusCode,201,quote.body);
+    const input = {quoteId:quote.json().quote.id,deliveryAddress:'Synthetic address',idempotencyKey:randomUUID()};
+    const first = await submit('/api/orders',input);
+    assert.equal(first.statusCode,201,first.body);
+    const order = first.json().order;
+    assert.equal(Number(order.total),Number(quote.json().quote.total));
+    assert.ok(Number(order.total)>=5800);
+    const repeat = await submit('/api/orders',input);
+    assert.equal(repeat.json().order.id,order.id);
+    const synced = async () => (await get(admin)).json().jobs.filter(j=>j.entity_id===order.id);
+    assert.deepEqual((await synced()).map(job=>job.service).sort(),['docs','gmail','sheets']);
+    assert.equal((await sql('SELECT reserved_stock FROM products')).rows[0].reserved_stock,1);
+    const cancelled = await submit('/api/orders/'+order.id+'/cancel',{reason:'Test only'});
+    assert.equal(cancelled.statusCode,200,cancelled.body);
+    assert.equal((await synced()).length,6);
+    assert.equal((await sql('SELECT reserved_stock FROM products')).rows[0].reserved_stock,0);
+    assert.doesNotMatch(JSON.stringify((await sql('SELECT payload FROM google_jobs')).rows),/Synthetic address|@example|Test only/);
+  });
   process.env.NODE_ENV='production';
   assert.equal(worker.enabled(),false);
 });

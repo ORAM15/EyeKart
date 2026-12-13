@@ -123,3 +123,5 @@ input[type=checkbox] { width: 19px; height: 19px; min-height: 0; accent-color: v
   td:last-child:has(button) { text-align: left; }
   td button { min-height: 44px; }
 }
+#choices { max-height: 44dvh; overflow-y: auto; overscroll-behavior: contain; }
+#choices:has(li) { border-block: 1px solid var(--line); }

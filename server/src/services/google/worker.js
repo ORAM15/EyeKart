@@ -62,7 +62,7 @@ async function work(client, send = dispatch) {
   }
   const quota = state === 'confirmed' && job.kind === 'quota'
     ? { usage: result.usage, limit: result.limit } : null;
-  await client.query(`
+  const finalized = await client.query(`
     WITH finalized AS (
       UPDATE google_jobs SET status=$3,lease=NULL,last_error=$4,provider_id=$5,
         updated_at=now(),next_at=now()+make_interval(secs=>least(3600,30*power(2,least(attempts,7)))+random()*15)
@@ -73,7 +73,8 @@ async function work(client, send = dispatch) {
       last_success_at=CASE WHEN $3='confirmed' THEN now() ELSE last_success_at END
       FROM finalized WHERE finalized.service=s.service`,
   [job.id,job.lease,state,code,result?.id || null,quota]);
-  return { state, id: job.id };
+  // A late provider response must not override a quarantined lease.
+  return { state: finalized.rowCount ? state : 'ambiguous', id: job.id };
 }
 
 async function run() {

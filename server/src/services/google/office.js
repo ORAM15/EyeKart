@@ -150,14 +150,24 @@ function summaryText(order, items = []) {
   ].join('\n');
 }
 
-async function document(ctx, order) {
-  const template = ctx.job.kind === 'provision';
-  const key = template ? 'template' : 'order:' + ctx.job.entity_id;
-  const name = template ? templateTitle : templateTitle + ' · ' + order.order_number;
-  const ref = await fileResource(ctx, 'docs', key, name, 'document', await folder(ctx, template ? 'templates' : 'summaries'));
-  const items = template ? [] : (await ctx.client.query(
-    'SELECT sku,qty,total_price FROM order_items WHERE order_id=$1 ORDER BY id', [ctx.job.entity_id])).rows;
-  const text = summaryText(order, items);
+const templates = {
+  acknowledgment: ['Order acknowledgment','Order {{order_number}} was received. Payment is separate.'],
+  quotation: ['Quotation','Reference {{quote_reference}}','Valid through {{expiry}}','Quoted amount KES {{amount}}','Subject to review. No payment has been recorded.'],
+  receipt: ['Payment receipt','Order {{order_number}}','Verified amount KES {{total}}','Recorded {{verified_at}}','Only valid after server verification. This is not an eTIMS tax invoice.'],
+  supplier: ['Supplier correspondence','Reference {{supplier_reference}}','Purpose {{purpose}}','Requested response date {{due_date}}'],
+  procurement: ['Procurement request','Reference {{request_reference}}','SKU {{sku}}','Units {{quantity}}','Approval {{approval_state}}'],
+  inventory: ['Inventory report','Active SKUs {{active}}','At or below three available units {{low}}'],
+  daily: ['Daily business summary','Period {{period}}','Orders {{orders}}','Verified sales KES {{verified_kes}}'],
+  monthly: ['Monthly business summary','Period {{period}}','Orders {{orders}}','Verified sales KES {{verified_kes}}'],
+  procedure: ['Operating procedure','Version {{version}}','Purpose {{purpose}}','Approved steps {{steps}}','Owner {{owner_role}}'],
+  support: ['Support correspondence','Case {{case_reference}}','Current state {{status}}','Next action {{action}}']
+};
+
+const docName = key => brand + ' · Sandbox ' + templates[key][0];
+const documentPlan = [templateTitle, ...Object.keys(templates).map(docName)];
+
+async function writeDoc(ctx, key, target, name, text) {
+  const ref = await fileResource(ctx, 'docs', key, name, 'document', await folder(ctx,target));
   const url = 'https://docs.googleapis.com/v1/documents/' + encodeURIComponent(ref.id);
   const doc = await ctx.request(url);
   const endIndex = doc.body?.content?.at(-1)?.endIndex;
@@ -166,11 +176,59 @@ async function document(ctx, order) {
   if (endIndex > 2) requests.push({ deleteContentRange: { range: { startIndex: 1, endIndex: endIndex - 1 } } });
   requests.push({ insertText: { location: { index: 1 }, text } });
   requests.push({ updateParagraphStyle: {
-    range: { startIndex: 1, endIndex: templateTitle.length + 1 },
+    range: { startIndex: 1, endIndex: text.split('\n')[0].length + 1 },
     paragraphStyle: { namedStyleType: 'TITLE' }, fields: 'namedStyleType'
   } });
   await ctx.request(url + ':batchUpdate', 'POST', { writeControl: { requiredRevisionId: doc.revisionId }, requests });
   return ref;
 }
 
-module.exports = { calendarTitle, templateTitle, formTitle, calendar, forms, document, summaryText };
+
+function fill(key, fields) {
+  return [docName(key), '', ...templates[key].slice(1)].join('\n').replace(/{{(\w+)}}/g, (_,field) => {
+    const value = fields[field];
+    if (!['number','string'].includes(typeof value) || String(value).length>100 || /[\r\n@]/.test(value)) {
+      throw error('INVALID_DOCUMENT_FIELD',422);
+    }
+    return String(value);
+  });
+}
+
+async function document(ctx, order) {
+  if (ctx.job.kind === 'provision') {
+    for (const [key,lines] of Object.entries(templates)) {
+      const text = [docName(key), 'TEMPLATE · No transaction', '', ...lines.slice(1)].join('\n');
+      await writeDoc(ctx,'template:' + key,'templates',docName(key),text);
+    }
+    return writeDoc(ctx,'template','templates',templateTitle,summaryText());
+  }
+  const id = ctx.job.entity_id;
+  const items = (await ctx.client.query(
+    'SELECT sku,qty,total_price FROM order_items WHERE order_id=$1 ORDER BY id',[id])).rows;
+  const suffix = ' · ' + order.order_number;
+  if (ctx.job.payload.event === 'order_created' && order.status !== 'CANCELLED') {
+    await writeDoc(ctx,'acknowledgment:' + id,'confirmations',docName('acknowledgment') + suffix,fill('acknowledgment',order));
+  }
+  if (order.payment_status === 'SUCCESS') {
+    const {rows:[payment]} = await ctx.client.query(
+      "SELECT updated_at FROM google_payment_projection WHERE order_id=$1 AND status='SUCCESS' ORDER BY updated_at LIMIT 1",[id]);
+    if (payment) await writeDoc(ctx,'receipt:' + id,'finance',docName('receipt') + suffix,
+      fill('receipt',{...order,verified_at:payment.updated_at.toISOString()}));
+  }
+  return writeDoc(ctx,'order:' + id,'summaries',templateTitle + suffix,summaryText(order,items));
+}
+
+async function exportReports(ctx) {
+  const {periods,stock} = await require('./reporting').overview(ctx.client);
+  const {rows:[date]} = await ctx.client.query("SELECT to_char(now() AT TIME ZONE 'Africa/Nairobi','YYYY-MM-DD') AS today");
+  for (const [period,key] of [['day','daily'],['month','monthly']]) {
+    const stamp = period === 'day' ? date.today : date.today.slice(0,7);
+    const data = periods.find(row => row.period === period);
+    const text = fill(key,{...data,period:stamp}) + '\nOrder dates in Nairobi. Simulated payments excluded from sales.';
+    await writeDoc(ctx,key+':'+stamp,'analytics',docName(key)+' · '+stamp,text);
+  }
+  return writeDoc(ctx,'inventory:'+date.today,'inventory',docName('inventory')+' · '+date.today,
+    fill('inventory',stock)+'\nAs of '+date.today+' · Nairobi');
+}
+
+module.exports = {calendarTitle,templateTitle,formTitle,calendar,forms,document,summaryText,documentPlan,exportReports};

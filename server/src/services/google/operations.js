@@ -2,7 +2,7 @@
 
 const { brand, drive, transport, error, folders, orderFolders, provisionDrive } = require('./resourceStore');
 const { columns, title, provisionSheets, syncSheet } = require('./registers');
-const { calendar, forms, document, calendarTitle, templateTitle, formTitle } = require('./office');
+const { calendar, forms, document, calendarTitle, documentPlan, exportReports, formTitle } = require('./office');
 
 function plan(service) {
   switch (service) {
@@ -10,7 +10,7 @@ function plan(service) {
       ...Object.values(orderFolders).map(name => folders.orders + '/' + name)];
     case 'sheets': return [title, ...Object.keys(columns)];
     case 'calendar': return [calendarTitle];
-    case 'docs': return [templateTitle];
+    case 'docs': return documentPlan;
     case 'forms': return [formTitle + ' (unpublished)'];
     default: return [];
   }
@@ -35,6 +35,7 @@ async function dispatch(ctx) {
     return { id: 'storageQuota', ...quota, quota };
   }
   if (job.service === 'forms' && job.kind === 'ingest') return forms(ctx);
+  if (job.service === 'docs' && job.kind === 'summaries') return exportReports(ctx);
   const register = job.payload?.register;
   if (job.kind !== 'sync' || !Object.hasOwn(columns, register)) throw error('UNSUPPORTED_MIRROR_JOB', 422);
 
