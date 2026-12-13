@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Spexlens — Google Integrations Status (Admin)</title>
+  <!-- Repo convention (see admin/catalog.html): Tailwind Play CDN + shared config + design system. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/eyekart-tailwind-config.js"></script>
+  <link rel="stylesheet" href="../assets/css/eyekart-design-system.css">
+  <style>
+    :root { --ek-dark-section: #0b1220; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--ek-dark-section);
+      color: #e8eef7;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    a { color: #9cc3ff; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px 48px; }
+    .banner {
+      background: #3a2b00;
+      border: 1px solid #d9a400;
+      color: #ffe9a8;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #24344d; vertical-align: top; }
+    th { color: #9cc3ff; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+    .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .pill-NOT_CONFIGURED { background: #26313f; color: #b9c4d0; }
+    .pill-CONFIGURATION_INCOMPLETE { background: #3a2b00; color: #ffe9a8; }
+    .pill-AUTHORIZATION_REQUIRED { background: #3a2b00; color: #ffe9a8; }
+    .pill-CONNECTED { background: #0d3b22; color: #8fe3b0; }
+    .pill-CONNECTION_FAILED { background: #4a1620; color: #ffb3bd; }
+    .pill-DISABLED { background: #26313f; color: #b9c4d0; }
+    .muted { color: #9fb0c3; font-size: 14px; }
+    .err { color: #ffb3bd; }
+    button { background: #1d4ed8; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 15px; }
+    button:hover { background: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Google Integrations — Spexlens Business Platform</h1>
+    <p class="muted">
+      Real states only. A service shows <strong>Connected</strong> only after a real provider call has
+      succeeded — configuration alone never counts as connected. No secret values are ever shown here.
+      Admin-only page (ADMIN role required). Full setup guide:
+      <code>docs/google/GO04-OWNER-ACTIONS.md</code>.
+    </p>
+    <div class="banner">
+      Prelaunch: Google services are disabled by default. Gmail delivery is restricted to an approved
+      test-recipient allowlist until the owner approves live activation. Search Console stays inactive
+      until GO 08. No DNS change, no indexing, no paid services in GO 04.
+    </div>
+    <p>
+      <button id="refreshBtn" type="button">Refresh status</button>
+      <span id="meta" class="muted"></span>
+    </p>
+    <div id="error" class="err" role="alert"></div>
+    <table id="statusTable" hidden>
+      <thead>
+        <tr><th>Service</th><th>State</th><th>Last success</th><th>Last error</th><th>What to do next</th></tr>
+      </thead>
+      <tbody id="statusBody"></tbody>
+    </table>
+    <p class="muted" id="loading">Loading integration status…</p>
+  </div>
+  <script>
+    (function () {
+      var body = document.getElementById('statusBody');
+      var table = document.getElementById('statusTable');
+      var loading = document.getElementById('loading');
+      var errorBox = document.getElementById('error');
+      var meta = document.getElementById('meta');
+
+      function esc(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      async function load() {
+        errorBox.textContent = '';
+        loading.hidden = false;
+        try {
+          var res = await fetch('/api/admin/google/integrations', { credentials: 'same-origin' });
+          var data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error((data && data.error) || ('Request failed (HTTP ' + res.status + ')'));
+          }
+          meta.textContent = 'Project: ' + data.projectDisplayName + ' · Account: ' + data.account;
+          body.innerHTML = data.integrations.map(function (item) {
+            return '<tr><td><strong>' + esc(item.label) + '</strong><br><span class="muted">' +
+              esc(item.service) + '</span></td><td><span class="pill pill-' + esc(item.state) + '">' +
+              esc(item.state) + '</span><br><span class="muted">' + esc(item.reason || '') + '</span></td><td>' +
+              esc(item.lastSuccessfulSync || '—') + '</td><td>' + esc(item.lastError || '—') + '</td><td>' +
+              esc(item.guidance || '') + '</td></tr>';
+          }).join('');
+          table.hidden = false;
+        } catch (err) {
+          errorBox.textContent = 'Could not load integration status: ' + err.message +
+            ' (sign in as an ADMIN first — this page needs the ADMIN role).';
+          table.hidden = true;
+        } finally {
+          loading.hidden = true;
+        }
+      }
+
+      document.getElementById('refreshBtn').addEventListener('click', load);
+      load();
+    })();
+  </script>
+</body>
+</html>
