@@ -3,6 +3,7 @@
 const { brand, error, fingerprint, folder, fileResource, lookup, verifyFile } = require('./resourceStore');
 
 const columns = {
+  feedback: ['rating','submitted_at'],
   orders: ['order_number','status','payment_status','currency','subtotal','vat','delivery_fee','total','created_at','updated_at','payment_method','fulfillment_status','summary_url'],
   order_items: ['order_number','sku','name','variant','qty','frame_price','lens_price','total_price','created_at'],
   inventory: ['sku','name','category_id','base_price','stock','reserved_stock','available_stock','is_active','updated_at'],
@@ -12,7 +13,7 @@ const columns = {
   appointments: ['booking_reference','status','start_time','end_time','timezone','updated_at']
 };
 const money = new Set(['subtotal','vat','delivery_fee','total','frame_price','lens_price','total_price','base_price','price_delta','amount']);
-const number = new Set([...money,'qty','stock','reserved_stock','available_stock','stock_delta','reserved_delta']);
+const number = new Set([...money,'rating','qty','stock','reserved_stock','available_stock','stock_delta','reserved_delta']);
 const headers = register => ['record_id', ...columns[register]];
 const title = brand + ' · Sandbox registers';
 const sheets = 'https://sheets.googleapis.com/v4/spreadsheets/';

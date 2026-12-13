@@ -29,6 +29,8 @@ async function overview(client) {
       WHERE p.order_id=o.id AND p.status='SUCCESS')),0) AS verified_kes
       FROM unnest(ARRAY['day','week','month']) period LEFT JOIN orders o ON
       o.created_at >= date_trunc(period, now(), 'Africa/Nairobi') GROUP BY period`),
+    feedback: (await rows(`SELECT count(*)::int AS ratings,round(avg(rating),1) AS average
+      FROM google_feedback WHERE submitted_at > now()-interval '90 days'`))[0],
     stock: (await rows(`SELECT count(*)::int AS active,count(*) FILTER(WHERE stock-reserved_stock<=3)::int AS low
       FROM products WHERE is_active`))[0],
     traffic: (await rows('SELECT * FROM google_reports ORDER BY recorded_at DESC LIMIT 1'))[0] || null,

@@ -175,5 +175,8 @@ test('sandbox providers with isolated PostgreSQL and mocked Google HTTP', { skip
   await run('forms', feedback);
   assert.equal((await run('forms', feedback, { kind: 'ingest' })).count, 1);
   assert.equal((await run('forms', feedback, { kind: 'ingest' })).count, 0);
+  const ratings = await sql("SELECT payload FROM google_jobs WHERE payload->>'register'='feedback'");
+  assert.equal(ratings.rows.length,1);
+  assert.deepEqual(Object.keys(ratings.rows[0].payload).sort(),["event","rating","register","submitted_at"]);
   assert.deepEqual((await sql('SELECT rating,response_id FROM google_feedback')).rows, [{ rating: 4, response_id: 'valid' }]);
 });

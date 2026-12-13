@@ -25,7 +25,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { readGoogleConfig } = require('../../config/google');
+
 
 const MAX_ROWS_PER_REQUEST = 500;
 
@@ -126,45 +126,9 @@ function planBatches(rows, maxRows = MAX_ROWS_PER_REQUEST) {
   return batches;
 }
 
-function _valuesArray(columns, rows) {
-  return rows.map((row) => columns.map((col) => row[col]));
-}
-
-/**
- * Minimal Sheets values client (values.append). Transport is injectable so
- * tests never touch the network. Returns a result object — never throws
- * for an expected "not ready" state.
- */
-async function appendSheetRows({ spreadsheetId, range, columns, rows, accessToken, fetchImpl = fetch }) {
-  const cfg = readGoogleConfig();
-  if (!cfg.sheets.enabled || !cfg.drive.enabled || !cfg.drive.hasRefreshToken) {
-    return { success: false, code: 'AUTHORIZATION_REQUIRED', error: 'Sheets export is not authorized yet (Drive OAuth grant + GOOGLE_SHEETS_ENABLED required).' };
-  }
-  if (!spreadsheetId) {
-    return { success: false, code: 'CONFIGURATION_INCOMPLETE', error: 'No target spreadsheet configured (GOOGLE_SHEETS_SPREADSHEET_ID).' };
-  }
-  if (!accessToken) {
-    return { success: false, code: 'AUTHORIZATION_REQUIRED', error: 'No Google access token available for the Sheets write.' };
-  }
-  const batches = planBatches(rows);
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
-  let updatedCells = 0;
-  for (const batch of batches) {
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ range, majorDimension: 'ROWS', values: _valuesArray(columns, batch.rows) })
-    });
-    if (res.status === 429) {
-      return { success: false, code: 'RATE_LIMITED', error: 'Sheets API quota exceeded (HTTP 429). Retry with backoff; reduce batch frequency.', batchesCompleted: batches.indexOf(batch) };
-    }
-    if (!res.ok) {
-      return { success: false, code: res.status === 401 || res.status === 403 ? 'AUTHORIZATION_REQUIRED' : 'PROVIDER_ERROR', error: `Sheets API error (HTTP ${res.status}).`, batchesCompleted: batches.indexOf(batch) };
-    }
-    const body = await res.json().catch(() => ({}));
-    updatedCells += (body.updates && body.updates.updatedCells) || batch.rows.length;
-  }
-  return { success: true, code: 'OK', batches: batches.length, updatedCells, idempotencyHash: hashExport(columns, rows) };
+// Retired PR #123 write path. Only the OAuth worker may mutate Google.
+async function appendSheetRows() {
+  return { success:false, code:'AUTHORIZATION_REQUIRED', error:'Use the authorized Business Hub worker.' };
 }
 
 module.exports = {

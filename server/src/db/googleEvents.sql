@@ -38,6 +38,9 @@ DECLARE
   projection jsonb;
 BEGIN
   CASE register_name
+    WHEN 'feedback' THEN
+      SELECT jsonb_build_object('rating',rating,'submitted_at',submitted_at) INTO projection
+      FROM google_feedback WHERE mirror_id=entity_key::uuid AND submitted_at>now()-interval '90 days';
     WHEN 'orders' THEN
       SELECT jsonb_build_object(
         'order_number', o.order_number, 'created_at', o.created_at, 'updated_at', o.updated_at,
@@ -107,7 +110,9 @@ DECLARE
   mirror_calendar boolean := false;
   movement_key text;
 BEGIN
-  IF TG_TABLE_NAME = 'products' THEN
+  IF TG_TABLE_NAME = 'google_feedback' THEN
+    entity_key := CASE WHEN TG_OP = 'DELETE' THEN OLD.mirror_id ELSE NEW.mirror_id END;
+  ELSIF TG_TABLE_NAME = 'products' THEN
     entity_key := CASE WHEN TG_OP = 'DELETE' THEN OLD.sku ELSE NEW.sku END;
   ELSIF TG_TABLE_NAME = 'fulfillments' THEN
     entity_key := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
@@ -185,6 +190,9 @@ BEGIN
   RETURN NULL;
 END $$;
 
+DROP TRIGGER IF EXISTS google_ratings ON google_feedback;
+CREATE TRIGGER google_ratings AFTER INSERT OR DELETE OR UPDATE OF rating,submitted_at ON google_feedback
+  FOR EACH ROW EXECUTE FUNCTION google_capture_event('feedback');
 DROP TRIGGER IF EXISTS google_orders ON orders;
 CREATE TRIGGER google_orders AFTER INSERT OR DELETE OR UPDATE OF
   status, payment_status, currency, subtotal, vat, delivery_fee, total ON orders

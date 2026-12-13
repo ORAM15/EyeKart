@@ -35,3 +35,7 @@ CREATE TABLE IF NOT EXISTS google_reports (
   recorded_at timestamptz PRIMARY KEY DEFAULT clock_timestamp(),
   sessions bigint NOT NULL, purchases bigint NOT NULL
 );
+CREATE TABLE IF NOT EXISTS google_provision_plans (
+ session_id uuid PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+ digest text NOT NULL, expires_at timestamptz NOT NULL
+);

@@ -76,6 +76,15 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   assert.equal((await post('reconcile',{id:unknown.id})).statusCode,200);
   await sql("UPDATE google_services SET enabled=true WHERE service='gmail'");
   assert.equal((await worker.work(client)).state,'confirmed');
+  const auth = require('../../server/src/services/google/businessOAuth');
+  t.mock.method(auth,'status',async()=>({services:['drive'],authorizedAt:new Date(0)}));
+  await sql("UPDATE google_services SET enabled=(service='drive')");
+  const {nonce} = (await post('plan')).json();
+  assert.equal((await post('provision',{nonce:'a'.repeat(64)})).statusCode,409);
+  const confirmed = await post('provision',{nonce});
+  assert.equal(confirmed.statusCode,200,confirmed.body);
+  assert.equal((await post('provision',{nonce})).statusCode,409);
+  assert.equal((await sql("SELECT * FROM google_jobs WHERE kind='provision'")).rowCount,1);
   process.env.NODE_ENV='production';
   assert.equal(worker.enabled(),false);
 });

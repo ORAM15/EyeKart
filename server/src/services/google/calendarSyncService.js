@@ -75,29 +75,9 @@ function buildCalendarEvent(appointment = {}) {
   };
 }
 
-async function createCalendarEvent({ event, accessToken, fetchImpl = fetch }) {
-  const cfg = readGoogleConfig();
-  if (!cfg.calendar.enabled || !cfg.drive.enabled || !cfg.drive.hasRefreshToken) {
-    return { success: false, code: 'AUTHORIZATION_REQUIRED', error: 'Calendar sync is not authorized yet (Drive OAuth grant + GOOGLE_CALENDAR_ENABLED + GOOGLE_CALENDAR_ID required).' };
-  }
-  if (!cfg.calendar.calendarId) {
-    return { success: false, code: 'CONFIGURATION_INCOMPLETE', error: 'No target calendar configured (GOOGLE_CALENDAR_ID).' };
-  }
-  if (!accessToken) {
-    return { success: false, code: 'AUTHORIZATION_REQUIRED', error: 'No Google access token available for the Calendar write.' };
-  }
-  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cfg.calendar.calendarId)}/events`;
-  const res = await fetchImpl(url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(event)
-  });
-  if (res.status === 429) return { success: false, code: 'RATE_LIMITED', error: 'Calendar API quota exceeded (HTTP 429). Retry with backoff.' };
-  if (!res.ok) {
-    return { success: false, code: res.status === 401 || res.status === 403 ? 'AUTHORIZATION_REQUIRED' : 'PROVIDER_ERROR', error: `Calendar API error (HTTP ${res.status}).` };
-  }
-  const body = await res.json().catch(() => ({}));
-  return { success: true, code: 'OK', eventId: body.id || null, htmlLink: body.htmlLink || null };
+// Retired PR #123 write path. Only the OAuth worker may mutate Google.
+async function createCalendarEvent() {
+  return { success:false, code:'AUTHORIZATION_REQUIRED', error:'Use the authorized Business Hub worker.' };
 }
 
 module.exports = { FORBIDDEN_EVENT_FIELDS, validateAppointmentForSync, buildCalendarEvent, createCalendarEvent };

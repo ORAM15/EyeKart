@@ -1,5 +1,5 @@
 'use strict';
-const { createHmac, timingSafeEqual } = require('node:crypto');
+const { createHmac, timingSafeEqual, randomBytes } = require('node:crypto');
 const { getClient } = require('../db/pool');
 const { requireRole } = require('../middleware/auth');
 const { session } = require('../config/env');
@@ -53,7 +53,16 @@ async function command(client, req, reply) {
   const { service, services, id, register } = req.body || {};
   const { rows } = await client.query('SELECT service,enabled FROM google_services ORDER BY service');
   const targets = rows.filter(r => r.enabled && plan(r.service).length).map(r => r.service);
-  if (action === 'plan') return { plan: (targets.length ? targets : rows.map(r => r.service)).flatMap(plan) };
+  const digest = (nonce, account) => createHmac('sha256',session.cookieSecret)
+    .update(JSON.stringify([req.sessionId, targets, targets.flatMap(plan), account.authorizedAt, nonce])).digest('hex');
+  if (action === 'plan') {
+    const nonce = randomBytes(32).toString('hex');
+    const account = await oauth.status(client);
+    await client.query(`INSERT INTO google_provision_plans(session_id,digest,expires_at) VALUES($1,$2,now()+interval '5 minutes')
+      ON CONFLICT(session_id) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at`,
+    [req.sessionId,digest(nonce,account)]);
+    return { nonce, plan: (targets.length ? targets : rows.map(r => r.service)).flatMap(plan) };
+  }
   if (!sandbox() && !['disable','revoke'].includes(action)) return deny('SANDBOX_REQUIRED');
   const audit = (name, job = null) => client.query('INSERT INTO google_history(actor,action,job_id) VALUES($1,$2,$3)', [req.user.id,name,job]);
   if (action === 'authorize') {
@@ -99,6 +108,13 @@ async function command(client, req, reply) {
   if (!Array.isArray(selected) || !selected.length) return deny('SELECT_ENABLED_SERVICES');
   const account = await oauth.status(client);
   if (selected.some(s => !account.services.includes(s) || !rows.some(r => r.enabled && r.service === s))) return deny('AUTHORIZATION_REQUIRED');
+  if (action === 'provision') {
+    const {nonce} = req.body || {};
+    if (typeof nonce !== 'string' || !/^[0-9a-f]{64}$/.test(nonce)) return deny('REVIEW_PLAN_AGAIN');
+    const consumed = await client.query('DELETE FROM google_provision_plans WHERE session_id=$1 AND digest=$2 AND expires_at>now()',
+      [req.sessionId,digest(nonce,account)]);
+    if (!consumed.rowCount) return deny('REVIEW_PLAN_AGAIN');
+  }
   const result = await client.query(`WITH queued AS (
     INSERT INTO google_jobs(service,kind,entity_id,payload) SELECT s,$1,$1,'{}' FROM unnest($2::text[]) s
     ON CONFLICT DO NOTHING RETURNING id) INSERT INTO google_history(actor,action,job_id) SELECT $3,$1,id FROM queued`,

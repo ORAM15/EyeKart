@@ -135,7 +135,8 @@
     });
     table('files', ['Service', 'Resource', 'Action'], links, 'No private resources have been registered.');
     table('audit', ['Action', 'Time · Nairobi'], audit.map(a => [human(a.action), when(a.created_at)]), 'No recorded actions.');
-    const {periods, stock, traffic, items} = hub.reports;
+    const {periods, stock, traffic, items, feedback} = hub.reports;
+    get('ratings').textContent = feedback.ratings ? feedback.average + ' / 5 from ' + feedback.ratings + ' ratings in the last 90 days.' : 'No ratings in the last 90 days.';
     table('periods',['Period','Orders','Verified sales · KES'],periods.map(r=>[human(r.period),r.orders,Number(r.verified_kes).toLocaleString('en-KE')]),'No orders.');
     get('stock').textContent = stock.low + ' of ' + stock.active + ' active products have three or fewer units available.';
     table('items',['SKU','Units ordered · excluding cancellations'],items.map(r=>[r.sku,r.units]),'No order lines yet.');
@@ -152,7 +153,7 @@
     get('dashboard').hidden = true;
     get('login').hidden = signedIn;
     get('logout').hidden = !signedIn;
-    for (const id of ['periods','stock','traffic','items','connections', 'queue', 'audit', 'files', 'account', 'last', 'quota', 'choices']) get(id).replaceChildren();
+    for (const id of ['ratings','periods','stock','traffic','items','connections', 'queue', 'audit', 'files', 'account', 'last', 'quota', 'choices']) get(id).replaceChildren();
     get('search').value = '';
     get('state').replaceChildren();
   }
@@ -258,6 +259,7 @@
       await run(async () => {
         const result = await request(endpoint + '/plan', {});
         plan = result.plan;
+        body.nonce = result.nonce;
         message('');
       });
       if (!plan?.length) {

@@ -23,3 +23,5 @@ CREATE TABLE IF NOT EXISTS google_feedback (
   PRIMARY KEY (form_id, response_id)
 );
 CREATE INDEX IF NOT EXISTS google_feedback_age ON google_feedback(submitted_at);
+ALTER TABLE google_feedback ADD COLUMN IF NOT EXISTS mirror_id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS google_feedback_mirror ON google_feedback(mirror_id);
