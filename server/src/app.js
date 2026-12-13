@@ -65,7 +65,7 @@ const CONTENT_SECURITY_POLICY = [
   // origin is allowlisted: GA4 / Analytics origins stay out until the
   // owner approves production tracking (see docs/google/GO04-*.md).
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com https://accounts.google.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com https://accounts.google.com/gsi/style",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://lh3.googleusercontent.com",
   "media-src 'self' blob:",
@@ -92,6 +92,11 @@ function buildApp(opts = {}) {
     'req.headers.cookie',
     'req.headers["x-api-key"]',
     '*.password',
+    '*.currentPassword',
+    '*.newPassword',
+    '*.idToken',
+    '*.refresh_token',
+    '*.access_token',
     '*.password_hash',
     '*.passwordHash',
     '*.salt',
@@ -109,6 +114,9 @@ function buildApp(opts = {}) {
   ];
 
   const defaultLogger = {
+    serializers: {
+      req: req => ({ method: req.method, url: req.url?.split('?')[0] })
+    },
     level: config.isProd ? 'info' : (config.env === 'development' ? 'debug' : 'info'),
     redact: {
       paths: redactPaths,
@@ -128,7 +136,10 @@ function buildApp(opts = {}) {
       return `req-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
     },
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
-    ...opts
+    ...opts,
+    // Fastify's automatic logs include the full URL (OAuth code and state).
+    // Use only the query-free lifecycle hook below.
+    disableRequestLogging: true
   });
 
   // 1. Security Headers Hook & Request Correlation
@@ -138,7 +149,7 @@ function buildApp(opts = {}) {
     // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
     // ignored by Chrome/Edge; Content-Security-Policy below is its
     // replacement. Sending it can even re-enable a buggy legacy filter.
-    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (!reply.hasHeader('Referrer-Policy')) reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     if (config.isProd) {
@@ -153,19 +164,20 @@ function buildApp(opts = {}) {
 
   // 1b. Request Lifecycle Structured Visibility
   app.addHook('onResponse', async (request, reply) => {
-    if (request.url.startsWith('/api/') || request.url === '/health' || request.url === '/ready') {
+    const path = request.url.split('?')[0];
+    if (path.startsWith('/api/') || path === '/health' || path === '/ready') {
       const durationMs = Math.round(reply.elapsedTime);
       const actorId = request.user?.id || 'ANONYMOUS';
       const actorRole = request.user?.role || 'ANONYMOUS';
       request.log.info({
         correlationId: request.id,
         method: request.method,
-        url: request.url,
+        url: path,
         statusCode: reply.statusCode,
         durationMs,
         actorId,
         actorRole
-      }, `[Request Lifecycle] ${request.method} ${request.url} -> ${reply.statusCode} (${durationMs}ms)`);
+      }, `[Request Lifecycle] ${request.method} ${path} -> ${reply.statusCode} (${durationMs}ms)`);
     }
   });
 
@@ -230,6 +242,7 @@ function buildApp(opts = {}) {
   app.register(webhookRoutes);
   app.register(storageRoutes);
   app.register(notificationRoutes);
+  app.register(require('./routes/googleHub'));
   app.register(googleRoutes); // GO 04 (Google Sign-In, admin integration status)
 
   // 7. Static Asset Serving (Frontend Unified Same-Origin Deployment)

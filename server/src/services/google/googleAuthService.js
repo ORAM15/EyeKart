@@ -15,7 +15,7 @@
  *   4. Expiry (exp) and issued-at sanity (iat not in the future).
  *   5. email_verified == true (unverified Google emails can never create
  *      or link an account).
- *   6. Nonce: when the client flow issued one, it must match exactly and
+ *   6. Nonce: a browser-bound nonce must match exactly and
  *      be single-use (anti-replay). Nonces live in an in-memory store with
  *      a 10-minute TTL. LIMITATION: in a multi-instance deployment a nonce
  *      issued by one instance is unknown to another — a DB-backed nonce
@@ -48,6 +48,7 @@ const NONCE_TTL_MS = 10 * 60 * 1000;
 const nonceStore = new Map(); // nonce -> expiresAtMs
 
 function createNonce() {
+  _pruneNonces();
   const nonce = crypto.randomBytes(16).toString('hex');
   nonceStore.set(nonce, Date.now() + NONCE_TTL_MS);
   return nonce;
@@ -85,7 +86,7 @@ const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 async function fetchJwks(fetchImpl = fetch) {
   const now = Date.now();
   if (jwksCache.keys && now - jwksCache.fetchedAt < JWKS_CACHE_TTL_MS) return jwksCache.keys;
-  const res = await fetchImpl(GOOGLE_JWKS_URL, { method: 'GET' });
+  const res = await fetchImpl(GOOGLE_JWKS_URL, { method: 'GET', signal: AbortSignal.timeout(6000) });
   if (!res.ok) {
     const err = new Error(`Google JWKS fetch failed (HTTP ${res.status}).`);
     err.code = 'GOOGLE_JWKS_UNAVAILABLE';
@@ -109,7 +110,7 @@ function _clearJwksCacheForTests() {
  * Verify a Google ID token. Returns the verified identity claims.
  * Throws an Error with `.code` on any failure (never returns partial trust).
  *
- * Options: { idToken, expectedNonce?, nowMs?, fetchImpl?, jwksOverride? }
+ * Options: { idToken, expectedNonce, nowMs?, fetchImpl?, jwksOverride? }
  * `jwksOverride` (test-only) supplies keys directly instead of fetching.
  */
 async function verifyGoogleIdToken({ idToken, expectedNonce = null, nowMs = Date.now(), fetchImpl = fetch, jwksOverride = null }) {
@@ -120,7 +121,7 @@ async function verifyGoogleIdToken({ idToken, expectedNonce = null, nowMs = Date
     err.statusCode = 503;
     throw err;
   }
-  if (!idToken || typeof idToken !== 'string') {
+  if (!idToken || typeof idToken !== 'string' || idToken.length > 8192) {
     const err = new Error('A Google ID token is required.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 400;
@@ -147,8 +148,8 @@ async function verifyGoogleIdToken({ idToken, expectedNonce = null, nowMs = Date
     throw err;
   }
 
-  if (header.alg !== 'RS256') {
-    const err = new Error(`Unsupported ID token algorithm: '${header.alg}'. Only RS256 is accepted.`);
+  if (!header || !payload || header.alg !== 'RS256') {
+    const err = new Error('Only RS256 is accepted.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
     throw err;
@@ -187,31 +188,31 @@ async function verifyGoogleIdToken({ idToken, expectedNonce = null, nowMs = Date
     err.statusCode = 401;
     throw err;
   }
-  if (payload.aud !== cfg.signIn.clientId) {
+  if (payload.aud !== cfg.signIn.clientId || (payload.azp !== undefined && payload.azp !== cfg.signIn.clientId)) {
     const err = new Error('ID token audience does not match this application.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
     throw err;
   }
-  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+  if (!Number.isSafeInteger(payload.exp) || payload.exp <= nowSec) {
     const err = new Error('ID token is expired.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
     throw err;
   }
-  if (typeof payload.iat === 'number' && payload.iat > nowSec + 300) {
+  if (!Number.isSafeInteger(payload.iat) || payload.iat > nowSec + 300) {
     const err = new Error('ID token was issued in the future.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
     throw err;
   }
-  if (!payload.sub || typeof payload.sub !== 'string') {
+  if (typeof payload.sub !== 'string' || !/^[!-~]{1,255}$/.test(payload.sub)) {
     const err = new Error('ID token has no subject (sub).');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
     throw err;
   }
-  if (!payload.email || typeof payload.email !== 'string') {
+  if (typeof payload.email !== 'string' || payload.email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(payload.email)) {
     const err = new Error('ID token has no email claim.');
     err.code = 'INVALID_ID_TOKEN';
     err.statusCode = 401;
@@ -223,13 +224,11 @@ async function verifyGoogleIdToken({ idToken, expectedNonce = null, nowMs = Date
     err.statusCode = 403;
     throw err;
   }
-  if (expectedNonce !== null && expectedNonce !== undefined) {
-    if (!payload.nonce || payload.nonce !== expectedNonce || !consumeNonce(expectedNonce)) {
-      const err = new Error('ID token nonce mismatch or replay — the sign-in attempt is not fresh.');
-      err.code = 'INVALID_NONCE';
-      err.statusCode = 401;
-      throw err;
-    }
+  if (!expectedNonce || !payload.nonce || payload.nonce !== expectedNonce || !consumeNonce(expectedNonce)) {
+    const err = new Error('ID token nonce mismatch or replay.');
+    err.code = 'INVALID_NONCE';
+    err.statusCode = 401;
+    throw err;
   }
 
   return {
@@ -259,13 +258,16 @@ function decideGoogleLink({ userByGoogleSub, userByEmail, currentUserId, googleS
   // Explicit link flow (user is already signed in and linking Google).
   if (currentUserId) {
     if (userByGoogleSub && userByGoogleSub.id !== currentUserId) {
-      return { action: 'conflict_sub_linked_elsewhere', reason: 'This Google account is already linked to a different EyeKart account.' };
+      return { action: 'conflict_sub_linked_elsewhere', reason: 'This Google account is already linked to a different Spexlens account.' };
     }
     if (userByEmail && userByEmail.id !== currentUserId) {
-      return { action: 'conflict_email_belongs_to_other', reason: 'The verified Google email belongs to a different EyeKart account. Sign in to that account first, or use a different Google account.' };
+      return { action: 'conflict_email_belongs_to_other', reason: 'The verified Google email belongs to a different Spexlens account. Sign in to that account first, or use a different Google account.' };
     }
     if (userByGoogleSub && userByGoogleSub.id === currentUserId) {
       return { action: 'already_linked', reason: 'This Google account is already linked to your account.' };
+    }
+    if (!userByEmail || !userByEmail.is_active || userByEmail.role !== 'CUSTOMER' || userByEmail.google_sub) {
+      return { action: 'conflict_email', reason: 'Use the same email as your active customer account. Disconnect an existing link before adding another.' };
     }
     return { action: 'link', reason: 'Link this Google identity to the signed-in account.', googleSub, email };
   }
@@ -275,16 +277,16 @@ function decideGoogleLink({ userByGoogleSub, userByEmail, currentUserId, googleS
     if (!userByGoogleSub.is_active) {
       return { action: 'account_deactivated', reason: 'The linked account is deactivated.' };
     }
+    if (userByGoogleSub.role !== 'CUSTOMER' || userByEmail?.id !== userByGoogleSub.id) {
+      return { action: 'identity_conflict', reason: 'Google sign-in requires a matching customer account.' };
+    }
     return { action: 'login', user: userByGoogleSub, reason: 'Google identity already linked — sign in as the linked account.' };
   }
   if (userByEmail) {
     if (!userByEmail.is_active) {
       return { action: 'account_deactivated', reason: 'The account with this email is deactivated.' };
     }
-    // Verified Google email matches a password account: link the Google
-    // identity to it (first Google sign-in) and sign in. The password
-    // stays valid; the account role is never changed by this step.
-    return { action: 'link_and_login', user: userByEmail, reason: 'Verified Google email matches an existing account — link and sign in.', googleSub, email };
+    return { action: 'explicit_link_required', reason: 'Sign in with your password on the account page and connect Google first.' };
   }
   return { action: 'create', reason: 'No account for this verified Google email — create a new CUSTOMER account.', googleSub, email };
 }

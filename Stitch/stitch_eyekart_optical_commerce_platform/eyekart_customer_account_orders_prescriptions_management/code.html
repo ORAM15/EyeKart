@@ -58,6 +58,25 @@
 </div>
 </div>
 </div>
+<section data-google-account aria-labelledby="customer-session" class="px-margin-mobile lg:px-margin pt-6">
+<div class="max-w-[1440px] mx-auto rounded-xl border border-outline-variant bg-optical-white p-6 space-y-3">
+<h2 id="customer-session" class="text-lg font-semibold">Customer sign-in</h2>
+<p class="text-sm text-on-surface-variant">Use your Spexlens account for checkout. The sample dossier below is a separate demonstration on this device.</p>
+<p data-session-status class="text-sm" role="status">Checking session…</p>
+<form data-session-form hidden>
+<div class="flex flex-wrap items-end gap-3">
+<label class="text-sm">Email<input type="email" required autocomplete="username" name="email" class="block w-full rounded border p-2"></label>
+<label class="text-sm">Spexlens password<input type="password" required autocomplete="current-password" name="password" class="block w-full rounded border p-2"></label>
+<button type="submit" class="rounded px-4 py-2 bg-primary text-on-primary">Sign in</button>
+</div>
+</form>
+<div data-session-actions hidden>
+<button type="button" data-logout class="underline mr-4 py-2">Sign out</button>
+<button type="button" data-revoke class="underline py-2">Sign out everywhere</button>
+</div>
+<div data-google-entry class="space-y-2 text-sm"></div>
+</div>
+</section>
 <!-- Member Dossier Profile Showcase Header -->
 <div class="w-full px-margin-mobile lg:px-margin pt-8 pb-10">
 <div class="max-w-[1440px] mx-auto">
@@ -146,7 +165,7 @@
 <!-- F05: sign-out control (known gap since Wave 1) — purges caches via window.EyeKartPWA.purgeCaches() (eyekart-theme.js) and clears the demo session (account-engine.js). -->
 <button id="ek-sign-out-btn" data-ek-action="sign-out" class="flex-1 px-3 py-2 rounded bg-surface-ivory text-on-surface-variant hover:text-error hover:bg-surface-cream text-label-sm font-label-sm transition-all flex items-center justify-center gap-1.5 shadow-sm" type="button">
 <span class="material-symbols-outlined text-[16px]">logout</span>
-<span>Sign out</span>
+<span>Close sample dossier</span>
 </button>
 </div>
 </div>
@@ -623,6 +642,7 @@
 <script src="/assets/js/eyekart-dom-map.js"></script>
 <script src="/assets/js/account-engine.js"></script>
 <!-- QA12: removed dead engine scripts (never inited on this page — see TASKS.md QA12): three-studio.js, lens-configurator-engine.js, vto-engine.js, booking-engine.js, mpesa-service.js -->
+<script src="/assets/js/google-signin.js" defer></script>
 <script src="/assets/js/eyekart-runtime.js"></script>
 <script src="/assets/js/eyekart-theme.js"></script>
 <script src="/assets/js/eyekart-actions.js"></script>

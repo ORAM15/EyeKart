@@ -1,12 +1,12 @@
 /**
  * GO 04 tests — Google Sign-In: ID-token verification, nonce anti-replay,
- * and account-linking decisions. No network, no database: the JWKS is
+ * and account-linking decisions. No network: the JWKS is
  * generated locally and injected via jwksOverride; decisions are pure.
  */
 'use strict';
 
 const assert = require('node:assert/strict');
-const { test, before, after } = require('node:test');
+const { test } = require('node:test');
 const crypto = require('node:crypto');
 
 process.env.GOOGLE_SIGN_IN_ENABLED = 'true';
@@ -52,7 +52,8 @@ function signIdToken(overrides = {}, headerOverrides = {}) {
 const JWKS = [jwk];
 
 test('valid token verifies and returns the identity', async () => {
-  const identity = await verifyGoogleIdToken({ idToken: signIdToken(), jwksOverride: JWKS });
+  const nonce = createNonce();
+  const identity = await verifyGoogleIdToken({ idToken: signIdToken({ nonce }), expectedNonce: nonce, jwksOverride: JWKS });
   assert.equal(identity.sub, 'google-sub-123');
   assert.equal(identity.email, 'customer@example.com');
   assert.equal(identity.emailVerified, true);
@@ -148,15 +149,15 @@ test('verification fails closed when Google Sign-In is not configured', async ()
 // --- Account-linking decisions (pure function) ---
 
 test('sign-in with a linked Google identity logs in as that account', () => {
-  const user = { id: 'u1', is_active: true };
+  const user = { id: 'u1', role: 'CUSTOMER', is_active: true };
   const d = decideGoogleLink({ userByGoogleSub: user, userByEmail: user, currentUserId: null, googleSub: 's1', googleEmail: 'a@b.com' });
   assert.equal(d.action, 'login');
 });
 
-test('verified email matching a password account links and logs in (role untouched)', () => {
+test('verified email matching a password account requires explicit linking', () => {
   const user = { id: 'u1', role: 'CUSTOMER', is_active: true };
   const d = decideGoogleLink({ userByGoogleSub: null, userByEmail: user, currentUserId: null, googleSub: 's1', googleEmail: 'a@b.com' });
-  assert.equal(d.action, 'link_and_login');
+  assert.equal(d.action, 'explicit_link_required');
 });
 
 test('unknown verified email creates a CUSTOMER account (never staff/admin)', () => {
@@ -180,4 +181,101 @@ test('deactivated accounts can never sign in via Google', () => {
   const user = { id: 'u1', is_active: false };
   const d = decideGoogleLink({ userByGoogleSub: user, userByEmail: user, currentUserId: null, googleSub: 's1', googleEmail: 'a@b.com' });
   assert.equal(d.action, 'account_deactivated');
+});
+
+test('a valid token without a browser challenge cannot sign in', async () => {
+  await assert.rejects(verifyGoogleIdToken({ idToken: signIdToken(), jwksOverride: JWKS }), { code: 'INVALID_NONCE' });
+});
+
+test('a privileged role cannot authenticate even if already linked', () => {
+  for (const role of ['ADMIN', 'STAFF', 'PRACTITIONER']) {
+    const user = { id: 'u1', role, is_active: true };
+    assert.equal(decideGoogleLink({ userByGoogleSub: user, userByEmail: user }).action, 'identity_conflict');
+  }
+});
+
+test('linking requires the same active customer email and cannot replace another identity', () => {
+  const active = { id: 'u1', is_active: true, role: 'CUSTOMER' };
+  const link = userByEmail => decideGoogleLink({ currentUserId: 'u1', userByEmail }).action;
+  assert.equal(link(active), 'link');
+  for (const invalid of [null, { ...active, is_active: false }, { ...active, google_sub: 'another' }, { ...active, role: 'ADMIN' }]) {
+    assert.equal(link(invalid), 'conflict_email');
+  }
+});
+
+const database = process.env.GO04_TEST_DATABASE_URL;
+test('Mock GIS with real sessions: nonce binding, register, set password, unlink, explicit link and revocation', {
+  skip: !database && 'Set GO04_TEST_DATABASE_URL for isolated PostgreSQL tests'
+}, async t => {
+  const url = new URL(database);
+  assert.match(url.hostname, /^(localhost|127\.0\.0\.1|\[::1\])$/);
+  assert.match(url.pathname, /^\/\w+_test$/);
+  assert.equal(url.search, '');
+  const schema = 'go04_identity_' + crypto.randomBytes(10).toString('hex');
+  url.searchParams.set('options', '-c search_path=' + schema);
+  Object.assign(process.env, {
+    NODE_ENV: 'test', DATABASE_URL: url.toString(), DB_SSL: 'false',
+    GOOGLE_SIGN_IN_ALLOWED_ORIGINS: 'http://localhost', AUTH_RATE_LIMIT_MAX: '100'
+  });
+  const db = require('../../server/src/db/pool');
+  const app = require('../../server/node_modules/fastify')();
+  const { runMigrations } = require('../../server/src/db/schema');
+  await db.query('CREATE SCHEMA ' + schema);
+  t.after(async () => {
+    await app.close();
+    await db.query('DROP SCHEMA ' + schema + ' CASCADE');
+    await db.closePool();
+  });
+  assert.equal((await db.query('SELECT current_schema() AS sc')).rows[0].sc, schema);
+  await runMigrations();
+  await db.query("INSERT INTO roles(name,description) VALUES ('CUSTOMER','Test customer')");
+  app.register(require('../../server/node_modules/@fastify/cookie'), { secret: crypto.randomBytes(32).toString('hex') });
+  app.addHook('preHandler', require('../../server/src/middleware/auth').authenticate);
+  app.register(require('../../server/src/routes/google'));
+  t.mock.method(global, 'fetch', async uri => {
+    assert.equal(uri, 'https://www.googleapis.com/oauth2/v3/certs');
+    return Response.json({ keys: JWKS });
+  });
+  const request = (path, cookies, payload, origin = 'http://localhost') => app.inject({
+    url: '/api/auth/google' + path, method: payload ? 'POST' : 'GET',
+    headers: { host: 'localhost', origin }, payload, cookies
+  });
+  const challenge = async (cookies = {}, purpose = '') => {
+    const response = await request('/nonce' + purpose, cookies);
+    assert.equal(response.statusCode, 200);
+    const nonce = response.json().nonce;
+    const cookie = response.cookies.find(c => c.name === 'gis_challenge');
+    assert.equal(cookie.httpOnly, true);
+    return { cookies: { ...cookies, gis_challenge: cookie.value }, idToken: signIdToken({ nonce }) };
+  };
+  assert.equal((await request('/nonce', {}, null, 'https://untrusted.invalid')).statusCode, 503);
+  const login = await challenge();
+  const token = { idToken: login.idToken };
+  assert.equal((await request('', {}, token)).statusCode, 401);
+  const registered = await request('', login.cookies, token);
+  assert.equal(registered.statusCode, 200);
+  assert.equal(registered.json().user.role, 'CUSTOMER');
+  const sessionCookie = registered.cookies.find(c => c.name === 'eyekart_session');
+  assert.equal(sessionCookie.httpOnly, true);
+  assert.equal(registered.body.includes(sessionCookie.value), false);
+  const session = { eyekart_session: sessionCookie.value };
+  assert.equal((await request('', login.cookies, token)).statusCode, 401);
+  assert.equal((await request('/status', session)).json().needsPassword, true);
+  const password = crypto.randomBytes(18).toString('hex');
+  const wrongPurpose = await challenge(session);
+  const set = proof => request('/password', proof.cookies, { idToken: proof.idToken, newPassword: password });
+  assert.equal((await set(wrongPurpose)).statusCode, 401);
+  assert.equal((await set(await challenge(session, '?purpose=password'))).statusCode, 200);
+  assert.equal((await set(await challenge(session, '?purpose=password'))).statusCode, 409);
+  assert.equal((await request('/unlink', session, { currentPassword: 'wrong' })).statusCode, 403);
+  assert.equal((await request('/unlink', session, { currentPassword: password })).statusCode, 200);
+  const retry = await challenge();
+  assert.equal((await request('', retry.cookies, { idToken: retry.idToken })).statusCode, 409);
+  const link = await challenge(session);
+  assert.equal((await request('/link', link.cookies, { currentPassword: password, idToken: link.idToken })).statusCode, 200);
+  const second = await challenge();
+  assert.equal((await request('', second.cookies, { idToken: second.idToken })).statusCode, 200);
+  assert.equal((await request('/revoke', session, {})).statusCode, 200);
+  assert.equal((await request('/status', session)).json().signedIn, false);
+  assert.equal((await db.query('SELECT id FROM sessions WHERE NOT is_revoked')).rowCount, 0);
 });

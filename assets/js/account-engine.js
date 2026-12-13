@@ -808,13 +808,13 @@
       let view = document.getElementById('ek-signed-out-view');
       if (signedIn) {
         Array.from(main.children).forEach(child => {
-          if (child.id !== 'ek-signed-out-view') child.classList.remove('hidden');
+          if (child.id !== 'ek-signed-out-view' && !child.hasAttribute('data-google-account')) child.classList.remove('hidden');
         });
         if (view) view.remove();
         return;
       }
       Array.from(main.children).forEach(child => {
-        if (child.id !== 'ek-signed-out-view') child.classList.add('hidden');
+        if (child.id !== 'ek-signed-out-view' && !child.hasAttribute('data-google-account')) child.classList.add('hidden');
       });
       if (!view) {
         view = document.createElement('div');
