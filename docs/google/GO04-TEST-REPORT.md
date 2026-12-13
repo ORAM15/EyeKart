@@ -1,59 +1,41 @@
-# GO 04 — Test Report
+# GO 04 · Verification and release register
 
-**Date:** 2026-12-10 · **Branch:** `feature/go04-google-business-ecosystem` (base `origin/main` 6ab9af7)
-**Command:** `node --test tests/go04/*.test.cjs` — **42 tests, 42 passed, 0 failed** (Node v24.22.1)
+Run on 13 December 2026 with Node 24.22.3, PostgreSQL 17.6 on loopback and Linux Chromium. Branch `feature/go04-google-business-ecosystem-complete`, baseline `ea86455`, implementation `4c0bc6f`. Current head and CI are authoritative on the replacement PR. No Google credentials, production data or external resource writes were used.
 
-## What was tested (mocked providers — no network, no database)
+## Reproduce
 
-| Suite | Tests | Covers |
+Install dependencies as described in [configuration](GO04-CONFIGURATION.md). Create a disposable loopback database named google_hub_test. Example using a locally authenticated PostgreSQL role:
+
+```powershell
+createdb -h 127.0.0.1 -U postgres google_hub_test
+$env:NODE_ENV = 'test'
+$env:GO04_TEST_DATABASE_URL = 'postgres://postgres@127.0.0.1:5432/google_hub_test'
+node --test --test-concurrency=1 tests/go04/*.test.cjs
+```
+
+Without GO04_TEST_DATABASE_URL, database-dependent suites can skip. Do not interpret a skipped suite as verification. CI provisions PostgreSQL 17 for the Google sandbox job.
+
+## Evidence
+
+**60 passed, 0 failed, 0 skipped** with isolated PostgreSQL and synthetic fixtures. Google HTTP, GIS keys, Gmail, OAuth exchange, storage and quota responses were simulated. No live sign-in, API, storage balance, resource ownership, email receipt or Google-hosted journey was verified.
+
+| ID | Local result | Scope |
 |---|---|---|
-| `tests/go04/google-auth.test.cjs` | 14 | Valid token verifies; wrong audience/issuer/expiry rejected; tampered payload fails signature; unverified email rejected; nonce match + single-use anti-replay; token without expected nonce rejected; fail-closed when unconfigured; linking decisions: login / link-and-login / create CUSTOMER / sub-conflict / email-conflict / deactivated |
-| `tests/go04/gmail-provider.test.cjs` | 6 | Disabled by default with **zero network calls**; allowlist refusal with zero network calls; SENT only on Gmail message id; 200-without-id is NOT sent; 429 → RATE_LIMITED, 401 → PROVIDER_REJECTED; clinical content refused pre-network |
-| `tests/go04/exports-calendar-docs.test.cjs` | 12 | Catalog/orders/inventory column allowlists + sensitive-field stripping; 500-row batching (1,200 rows → 3 batches); idempotency hash; Sheets client refuses while unauthorized; Drive 10-folder structure, kind/MIME/content guards, private-by-default; Calendar minimal event + patient-field rejection; Docs template allowlist + clinical refusal |
-| `tests/go04/analytics-status.test.cjs` | 10 | GA4 allowlisted events build clean payloads; forbidden params (email, prescription, facial landmarks, token) drop the event; unknown events refused; GA4 never touches the network while disabled; all services DISABLED/NOT_CONFIGURED on empty env; Gmail CONFIGURATION_INCOMPLETE → AUTHORIZATION_REQUIRED → CONNECTED only after a recorded successful call; CONNECTION_FAILED on last error; Search Console stays DISABLED even when flagged; status output contains no secret values |
+| G04-01 | Passed | Fresh and repeat migration, session resolution, cookie-bound customer nonce, wrong identity, audience, issuer, signature, expiry, privileged-account rejection, explicit linking, password setup, unlink and revocation |
+| G04-02 | Passed | Admin denial, CSRF, encrypted consent state, account pinning, refresh serialization, replay, revocation, one-use plan confirmation |
+| G04-03 | Passed | Rollback, committed projections, order items, reserve deltas, low stock, classification of demo, sandbox and verified payment evidence, fulfillment, cancellation, booking changes and backfill privacy |
+| G04-04 | Passed | Concurrent workers, transient quota response, delay, manual retry, crashed lease, ambiguous Gmail outcome, suppression, quota and duplicate prevention |
+| G04-05 | Passed with mocked HTTP | Private Drive, Sheets keys and formula safety, Docs updates, Calendar movement and cancellation, feedback ingestion, duplicate response handling, anonymous rating projection |
+| G04-06 | Passed with mocked HTTP | Seven-day Analytics Data counts, rejected private dimensions and consent-gated Measurement Protocol validation only |
+| G04-07 | Local Chromium | Real admin session, 320/390/768/1440 CSS pixels, five Hub panels, no document overflow, retry, plan/cancel, historical export and sign-out. No physical devices. |
 
-## What was verified live (no DB, no network to Google)
+Run the [offline preview](GO04-CONFIGURATION.md). Verify that the signed-out Hub API returns 401. Sign in and inspect [services](evidence/hub.png) and [reports](evidence/reports.png). Find the synthetic Sheets quota failure in [Sync jobs](evidence/queue.png) or [mobile](evidence/mobile-jobs.png). Retry once and verify [pending recovery](evidence/recovery.png) while the worker remains paused. Review the [resource plan](evidence/plan.png), cancel, queue the order export, inspect activity and sign out. [Customer account](evidence/customer.png) shows the real unconfigured state. Homepage, account and both checkout URLs returned HTTP 200. These page checks do not establish a completed purchase. The account capture used the existing Tailwind CDN script cached locally. Public fonts and external identity providers were not needed.
 
-App boot check (`buildApp` + `app.inject`, NODE_ENV=test, no Postgres running):
+## Open gates
 
-| Check | Result |
-|---|---|
-| `GET /api/google/client-config` | **200** — `{success:true, brandName:"Spexlens", googleSignInEnabled:false, clientId:null}` (correct disabled default, no secret) |
-| `POST /api/auth/google` (unconfigured) | **503** `GOOGLE_NOT_CONFIGURED` — fails closed, audit-logged |
-| `GET /api/auth/google/nonce` (unconfigured) | **503** `GOOGLE_NOT_CONFIGURED` |
-| `POST /api/auth/google/link|unlink|revoke` (unauthenticated) | **401** `UNAUTHENTICATED` |
-| `GET /api/admin/google/integrations` (unauthenticated) | **401** `UNAUTHENTICATED` |
-| `GET /api/admin/google/integrations/gmail` (unauthenticated) | **401** `UNAUTHENTICATED` |
-| Route tree | All 7 Google routes present in `app.printRoutes()` |
-
-## What was NOT tested (honest gaps)
-
-- **No genuine Google provider connectivity test.** No OAuth client, refresh token, or
-  Google Cloud project exists yet, and this environment must not mint owner credentials.
-  Gmail send, Sheets append, Calendar insert, and Drive calls are proven **only against
-  mocked transports**. The first genuine call is owner action G-MAIL-3 / G-DRIVE-2 etc.,
-  and the admin page will flip to `CONNECTED` only then.
-- **No end-to-end GIS sign-in against Google.** Token verification is proven against a
-  locally generated RSA keypair + injected JWKS (same code path as the live JWKS fetch).
-  A real Google-issued token has not been verified yet — that is the G-SIGNIN-3 check.
-- **No database-backed test.** The schema additions (`users.google_sub` unique index,
-  `google_integration_status` table) are idempotent DDL following the existing migration
-  pattern, but `db:migrate` was **not** run here (no Postgres in this environment, and
-  `db:seed` is forbidden by the task). Run migrations on staging and confirm the columns
-  + table exist before exercising the Google auth endpoints against a real DB.
-- **No browser test of the GIS button.** `assets/js/google-signin.js` is not wired into any
-  page yet (deliberate — see GO04-ARCHITECTURE.md §4); no Playwright run was possible or
-  meaningful until the OAuth client exists.
-- **No live Render preview.** Render deploys `main`; this branch has no preview deployment.
-  Verification is the unit suite + the local Fastify inject checks above. The admin page
-  (`admin/google-integrations.html`) is static HTML + fetch and was syntax-checked by
-  review, not served.
-
-## Demo / live isolation
-
-- All Google services default to **disabled**; the test suite mutates `process.env` only
-  inside its own processes and restores it afterwards.
-- No synthetic or demo data is sent to any Google service (no service is reachable in
-  tests — transports are mocked and assert zero calls while disabled).
-- No real customer emails were sent or attempted. The only "send" in tests is a mocked
-  `fetch` returning a canned Gmail message id.
+- **Owner and operator** — [complete the consolidated authorization sequence](GO04-OWNER-ACTIONS.md). Review the dry run explicitly before resource creation. Genuine OAuth, resource reuse, storage readings, authorized test delivery, actual order-to-Google evidence and recording depend on this. No Google resources created.
+- **Commerce and GO 07** — verify target integration branch, checkout persistence across all storefront journeys, approved discount breakdown, refund source, valuation costs and real business policy. A cancellation is not a refund. No automated refund accounting or verified customer receipts. No accounting or tax certification.
+- **Operations** — supplier, issue, support and procurement source workflows, expanded correspondence, PDFs, periodic Docs, reminders and availability calendars remain incomplete. Only the order summary is wired for Google Docs generation. Fixed mail templates do not imply all event producers exist. Only the rating form has a provider workflow. Public form links remain gated. No live customer email.
+- **Analytics** — data API reads and validation are prepared. No live storefront collection, consent lifecycle, deduplicated purchase/refund tracking or Looker report creation. Do not infer conversion or traffic from sample orders.
+- **Reliability and privacy** — profile large backfills and ID-column scans, enforce operational retention, review least privilege, test restoration and disaster recovery, verify staff MFA and legal processing terms, and review multi-instance customer nonce storage. A single in-process nonce cache is appropriate only for single-instance testing. Service switches cannot recall an in-flight request.
+- **Release** — no production activation, merge, deployment, billing, domain change, publishing or indexing. GO 08 owns Search Console and DNS.

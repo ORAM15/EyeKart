@@ -1,101 +1,44 @@
-# GO 04 — Google Business Ecosystem: Architecture
+# GO 04 · Spexlens Google Business Hub
 
-**Branch:** `feature/go04-google-business-ecosystem` (based on `origin/main` 6ab9af7)
-**Owner:** Oram · **Business account:** `spexlens1@gmail.com` · **Cloud project (display name):** `Spexlens Business Platform`
-**Status vocabulary (used everywhere — code, API, admin UI, docs):**
-`NOT_CONFIGURED` · `CONFIGURATION_INCOMPLETE` · `AUTHORIZATION_REQUIRED` · `CONNECTED` · `CONNECTION_FAILED` · `DISABLED`
+**Development sandbox, pending owner authorization.** PostgreSQL owns every business decision. No Google resource, email or verified Google connection is claimed.
 
-> **Honesty rule.** A service is reported `CONNECTED` only after a real provider call has
-> succeeded and recorded it. Configuration alone is never "connected", and an adapter that
-> merely compiles is never "operational". Every state in the admin UI comes from
-> `server/src/config/google.js` + `server/src/services/google/integrationStatusService.js`.
+## Baseline and ownership
 
-## 1. Dependency on GO 05 (Spexlens rebranding)
+The integration branch `feature/go04-google-business-ecosystem-complete` starts at main `ea86455f5bb81c4295d85ed64f3d74be551f3254` including GO 02. [PR 123](https://github.com/ORAM15/EyeKart/pull/123) head `1523ba18b564591a97f98348560a73a8972b56b4` was recovered as `22ca27d`. The original remains open for review. GO 05 businessAuthority controls identity. The compatibility adapter in config/brand.js reads that configuration. No changes to VTO, the hero, models, payment verification, DNS or deployment.
 
-GO 04 builds on the brand identity GO 05 establishes. GO 05's branch
-(`feature/go05-spexlens-rebranding`) had **not landed** when GO 04 was built, so GO 04
-defines its Google-facing brand references in one tiny, env-overridable seam —
-`server/src/config/brand.js` (public brand `Spexlens`, legal entity
-`EYE KART HEALTHCARE LIMITED`, business email `spexlens1@gmail.com`, timezone
-`Africa/Nairobi`, premises Corner Plaza Building, 4th Floor, Westlands, Nairobi).
-**When GO 05 merges, `brand.js` must be replaced by (or re-export) GO 05's centralized
-brand config and its defaults deleted.** GO 04 duplicates no other GO 05 branding work.
-**Review note: review GO 04 after GO 05, or rebase GO 04 onto GO 05 if GO 05 merges first.**
+The PR 119 launch branch and earlier enterprise reconciliation contracts were inspected without merging. A remote explicitly named GO 07 was unavailable. Confirm that target branch before integrating changes to pricing, booking or checkout contracts. The current cart and quote clients are outside this change. Hooks fire only where the server actually writes source tables. Local-only customer actions cannot cause a Google operation.
 
-## 2. What is implemented (code in this PR)
+## Commit and delivery
 
-| Area | Implementation | File(s) |
+1. The existing order, order line, payment attempt, fulfillment, product, variant, booking or feedback write invokes a projection in [googleEvents.sql](../../server/src/db/googleEvents.sql). Rollback removes the projected jobs too. No HTTP calls inside the business transaction. Changes to stock and reserved quantities produce movement rows. The payment constraint trigger examines final state at commit.
+2. [googleOutbox.sql](../../server/src/db/googleOutbox.sql) stores destination, kind, source key, limited JSON snapshot, monotonic job ID, status and lease. Repeated identical latest snapshots coalesce. A subsequent return to a prior state remains a distinct transition. Explicit historical exports only queue Sheets. They never send old mail.
+3. [worker.js](../../server/src/services/google/worker.js) takes one eligible job by ID with SKIP LOCKED, prioritizing Drive setup. An earlier unconfirmed job blocks the same destination and entity. Disabled services wait. Sync requires completed provisioning except mail, which has separate gates. Services reread canonical data for current mirrors. The worker leases for ten minutes, retries transient errors with jitter and exponential delay up to six attempts, and quarantines uncertain results. Every completed attempt records a history entry. A crash after a remote write cannot be made atomic with PostgreSQL.
+4. [operations.js](../../server/src/services/google/operations.js) serializes writes per service using a session advisory lock. Discover existing marked resources before creation. Persist an intent before the request and the private ID and URL after acknowledgement. Never recreate an unresolved intent. [mailOperations.js](../../server/src/services/google/mailOperations.js) claims the job before sending, records a Gmail message ID on acceptance and blocks automatic replay on unknown outcomes. Never clear unresolved claims to unblock later mail.
+5. The Hub shows counts for the entire database and filters the most recent 200 jobs. It shows up to 200 authorized resource links and 50 audit events. Only provider-confirmed operations in the current authorization period contribute to connected status. Last successful operation is historical and cannot guarantee current provider health.
+
+## Storage map and schema
+
+The private Drive root **Spexlens · Sandbox** contains numbered folders for administration, orders, catalog and inventory, finance, appointments and operations, suppliers, support, marketing, analytics, templates, approved exports, policies and testing. Orders has summaries, confirmations, returns and refunds, and fulfilment reports. Exact keys and folder checks are in [resourceStore.js](../../server/src/services/google/resourceStore.js). The workbook lives under administration. A template and order summaries use the template and summary folders. The optional rating form is a separate unpublished Drive resource.
+
+Every tab starts with record_id. See [registers.js](../../server/src/services/google/registers.js) for exact column order, KES formatting, header validation, filters, frozen rows, warnings and RAW writes. The worker matches keys even after sorting, rejects duplicates and clears obsolete values on a deleted source while retaining its key. No spreadsheet edits are imported.
+
+| Tab | Canonical key | Information |
 |---|---|---|
-| Google Sign-In (GIS) | Server-side ID-token verification (RS256 vs Google JWKS, issuer + audience + expiry + verified-email + single-use nonce), account-linking decision rules, sign-in / link / unlink / revoke-all-sessions endpoints, HttpOnly session cookie (existing DB sessions) | `server/src/services/google/googleAuthService.js`, `server/src/routes/google.js`, `assets/js/google-signin.js` (client module, **not wired into any page yet** — see §4) |
-| Gmail | Gmail API provider on the existing notification-provider contract; MIME builder (branded From/Reply-To), OAuth refresh-token exchange, test-recipient allowlist, 429/401/5xx classification; wired into the transactional outbox **only** when `NOTIFICATION_PROVIDER=GMAIL` | `server/src/services/google/gmailProvider.js`, `server/src/services/notification/notificationService.js` |
-| Sheets | One-way export builders (catalog / orders / inventory / performance) with frozen column allowlists, sensitive-field stripping, 500-row batching, idempotency hash; `values.append` client (injectable transport) | `server/src/services/google/sheetsExportService.js` |
-| Drive | Fixed `Spexlens/` folder structure (10 areas), allowlisted export kinds, MIME allowlist, forbidden-content guard, private-by-default metadata | `server/src/services/google/driveExportService.js` |
-| Calendar | Minimal-event mapper (booking ref + times + `Africa/Nairobi` + private, no attendees, no patient/clinical fields); `events.insert` client | `server/src/services/google/calendarSyncService.js` |
-| Docs | Template renderer (supplier letter, operational report, procedure) with field allowlist + clinical/secret refusal | `server/src/services/google/docsAnalyticsService.js` |
-| Analytics (GA4) | Server-side Measurement Protocol event builder: 10 allowlisted events, forbidden-parameter drop (never silent-sanitize), disabled by default | `server/src/services/google/docsAnalyticsService.js` |
-| Admin status | Real-state API (`GET /api/admin/google/integrations[/:service]`, ADMIN-only, no secrets) + admin page `admin/google-integrations.html` | `server/src/services/google/integrationStatusService.js`, `server/src/routes/google.js` |
-| Config / schema | Env-driven Google config + state model; `config.google` block in `env.js`; `.env.example` section; `users.google_sub` (unique) / `google_email` / `google_linked_at`; `google_integration_status` table | `server/src/config/google.js`, `server/src/config/brand.js`, `server/src/config/env.js`, `server/src/db/schema.js` |
-| CSP | `accounts.google.com` allowlisted for GIS only (script/connect/frame). No Analytics origins added. | `server/src/app.js` |
+| orders | order UUID | Reference, status, payment classification, KES amounts, timestamps, fulfillment and summary link |
+| order_items | item UUID | Order reference, SKU, variant, quantity, frame, lenses and line total |
+| inventory | SKU | Catalog fields, stock, reservations, available units, price, active flag |
+| product_variants | variant UUID | SKU, label, suffix, price difference |
+| inventory_movements | movement UUID | SKU, physical and reserved deltas and resulting quantities |
+| payments | attempt UUID | Order reference, provider category, amount, currency, classification, update time |
+| appointments | booking UUID | Booking reference, state, times and timezone only |
+| feedback | random mirror UUID | Numeric rating and timestamp only, no Forms response ID |
 
-## 3. What is prepared but awaiting owner authorization (NOT operational)
+The account-specific OAuth grant is encrypted independently from customer GIS identities. The reporting view uses Nairobi order dates and counts each order at most once for verified sales. Only matching KES live M-Pesa evidence, order payment success, receipt, reference and callback qualify. A sandbox completion stays distinct. Reported sales are not net revenue. No costs or refund amounts are inferred. Calendar event keys derive from stable booking IDs. No guests or invitation messages. Calendar is never a booking authority.
 
-| Service | State in this PR | What "operational" requires |
-|---|---|---|
-| Google Sign-In | Implemented, **disabled** (`GOOGLE_SIGN_IN_ENABLED=false`, no client id) | Owner actions G-SIGNIN-1…3 (OAuth client + origins), then a real verified token |
-| Gmail | Implemented, **disabled**, allowlist-only | Owner actions G-MAIL-1…3 (API enable, OAuth grant `gmail.send`, activation approval) + a `messages.send` returning a message id |
-| Drive / Sheets / Calendar / Docs | Adapters + mappers implemented, **disabled**, no grant | Owner actions G-DRIVE-*, G-SHEETS-*, G-CAL-*, G-DOCS-* (OAuth grant, folder/spreadsheet/calendar ids) + a successful API call each |
-| GA4 | Builder implemented, **disabled** | Owner approval + privacy config (G-GA4-*); no prod tracking before then |
-| Search Console | **Prepared only, inert** | GO 08 authorization. No verification, DNS change, or indexing in GO 04 |
+## Operations
 
-## 4. Deliberately NOT done in GO 04
-
-- **No frontend GIS wiring.** The Stitch login panels were not edited. `assets/js/google-signin.js`
-  is a ready module; wiring it into the login page is a separate, visible change for the
-  owner to approve once the OAuth client exists. The server endpoints are live and tested.
-- **No Google Workspace organization.** `spexlens1@gmail.com` is a consumer Google account.
-  A Gmail account does **not** automatically create an enterprise Workspace organization, and
-  GO 04 does **not** activate (or pay for) Workspace. If the business later needs one, that is
-  a separate owner decision (see GO04-OWNER-ACTIONS.md, G-ORG-1).
-- **No live Google calls from the app.** Every provider returns `PROVIDER_DISABLED` /
-  `AUTHORIZATION_REQUIRED` until configured + authorized. No mocked "connected" indicator exists.
-- **No Drive-as-database, no Drive clinical store, no Sheets-to-live-price import.**
-  PostgreSQL stays authoritative; Drive never holds prescriptions, secrets, or biometrics.
-- **No Calendar invitations.** Events are internal reminders with no attendees until the
-  invitation workflow + owner authorization exist.
-- **No prod analytics, no Search Console verification, no DNS/indexing changes.**
-  Prelaunch `noindex` (admin pages) and `robots.txt` are untouched.
-
-## 5. Data flows
-
-```
-Customer ── GIS button ──► POST /api/auth/google {idToken, nonce}
-                              │ verify vs Google JWKS (iss/aud/exp/email_verified/nonce)
-                              │ decideGoogleLink (login | link_and_login | create CUSTOMER | conflict)
-                              └─► DB session (HttpOnly cookie) ──► client merges guest bag via /api/cart/merge
-
-Order/appointment event ──► notificationService.enqueueOutbox (idempotency key, PENDING)
-                              └─► processOutbox ──► GmailProvider (only if NOTIFICATION_PROVIDER=GMAIL
-                                                   AND configured AND recipient allowlisted)
-                                                   └─► Gmail API messages.send ──► SENT only on message id
-
-Admin ──► GET /api/admin/google/integrations ──► config verdict + google_integration_status probes
-                                                 (no secrets in the response, ever)
-
-Exports (admin-triggered, future UI) ──► builders (allowlist + strip) ──► batch (≤500 rows)
-                                          └─► Sheets/Drive/Calendar clients (OAuth access token,
-                                              server-side only) ──► Google APIs
-```
-
-## 6. Key design decisions
-
-1. **Zero new npm dependencies.** Token verification uses Node `crypto` + `fetch`; Gmail/Sheets/
-   Calendar use `fetch` against Google REST APIs. No new supply chain, no new audit surface.
-2. **Extend, don't duplicate.** Gmail plugs into the existing notification provider contract,
-   outbox, idempotency keys, retry machine and audit trail. Nothing parallel was built.
-3. **Fail closed everywhere.** Unconfigured → 503 / `PROVIDER_DISABLED` / `DISABLED`. A failed
-   provider call is `FAILED` with a classified category — never a silent success.
-4. **Least privilege.** Requested scopes are the narrowest for each job (`openid email profile`
-   for sign-in; `gmail.send` only for mail; `drive.file` for Drive/Sheets/Docs;
-   `calendar.events` for Calendar). No broad `drive` / `gmail.readonly` / admin scopes.
-5. **Core site never depends on Google.** Checkout, booking and account access work fully when
-   every Google service is down or disabled. Google is an enhancement layer, not a dependency.
+- [Configuration, API contract and recovery](GO04-CONFIGURATION.md)
+- [Owner steps, scopes, official pages, Looker Studio and GO 08 boundary](GO04-OWNER-ACTIONS.md)
+- [Security, retention, deletion and backups](GO04-SECURITY-PRIVACY.md)
+- [Quotas, hosting constraints and Workspace migration](GO04-COSTS.md)
+- [Verification and readiness register](GO04-TEST-REPORT.md)

@@ -1,63 +1,56 @@
-# GO 04 — Configuration Guide
+# Run and operate GO 04
 
-All variables live in `.env.example` (GO 04 section) and are set for real in **Render
-environment variables** (server service) — never committed, never in frontend JS.
-Every Google service defaults to **disabled**. Enable one service at a time, only after
-its owner actions (GO04-OWNER-ACTIONS.md) are complete.
+## Interactive preview without Google credentials
 
-## Environment variables
+Use Node 22+, npm and PostgreSQL 17. Use a separate disposable local database and a role allowed to create schemas. No production dump, Google account, payment credentials or shared seed are needed. Example from the repository root in Windows PowerShell with local PostgreSQL authentication already configured:
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `GOOGLE_CLOUD_PROJECT_NAME` | `Spexlens Business Platform` | Display name of the Google Cloud project |
-| `GOOGLE_CLOUD_PROJECT_ID` | _(empty)_ | Cloud project id (from the Cloud Console URL) |
-| `BRAND_PUBLIC_NAME` / `BRAND_LEGAL_NAME` / `BRAND_BUSINESS_EMAIL` / `BRAND_FUTURE_DOMAIN` / `BUSINESS_TIMEZONE` / `BUSINESS_LOCATION` | Spexlens / EYE KART HEALTHCARE LIMITED / spexlens1@gmail.com / spexlens.com / Africa/Nairobi / Corner Plaza… | Brand seam — **owned by GO 05 after it lands**; these are interim defaults |
-| `GOOGLE_SIGN_IN_ENABLED` | `false` | Master switch for GIS sign-in |
-| `GOOGLE_CLIENT_ID` | _(empty)_ | GIS OAuth client id (**public identifier** — safe in frontend JS by design) |
-| `GOOGLE_SIGN_IN_ALLOWED_ORIGINS` | _(empty)_ | Informational list of authorized JS origins |
-| `NOTIFICATION_PROVIDER` | `TEST` | Set to `GMAIL` to route EMAIL through the Gmail provider (otherwise unchanged) |
-| `GOOGLE_GMAIL_ENABLED` | `false` | Master switch for Gmail delivery |
-| `GOOGLE_GMAIL_CLIENT_ID` | _(empty, falls back to `GOOGLE_CLIENT_ID`)_ | OAuth client id for Gmail |
-| `GOOGLE_GMAIL_CLIENT_SECRET` | _(empty)_ | **Server-side only.** Never in git / frontend |
-| `GOOGLE_GMAIL_REFRESH_TOKEN` | _(empty)_ | **Server-side only.** Obtained once via the owner consent flow |
-| `GOOGLE_GMAIL_SENDER_EMAIL` / `GOOGLE_GMAIL_REPLY_TO` | `spexlens1@gmail.com` | Branded sender / reply-to |
-| `GOOGLE_GMAIL_TEST_RECIPIENTS` | _(empty)_ | Comma-separated allowlist (e.g. owner's test mailbox). Delivery is refused to anyone else while `GOOGLE_GMAIL_ALLOWLIST_ONLY=true` |
-| `GOOGLE_GMAIL_ALLOWLIST_ONLY` | `true` | Keep `true` until live activation is approved |
-| `GOOGLE_DRIVE_ENABLED` | `false` | Master switch for Drive/Sheets/Calendar/Docs OAuth grant |
-| `GOOGLE_DRIVE_CLIENT_ID` / `GOOGLE_DRIVE_CLIENT_SECRET` / `GOOGLE_DRIVE_REFRESH_TOKEN` | _(empty)_ | **Server-side only.** One OAuth grant shared by Drive, Sheets, Calendar, Docs |
-| `GOOGLE_DRIVE_ROOT_FOLDER_ID` | _(empty)_ | `Spexlens/` root folder id (optional; folders are created by the owner) |
-| `GOOGLE_SHEETS_ENABLED` | `false` | Master switch for Sheets exports |
-| `GOOGLE_SHEETS_SPREADSHEET_ID` | _(empty)_ | Target spreadsheet id (per export; share it with spexlens1@gmail.com as Editor) |
-| `GOOGLE_CALENDAR_ENABLED` | `false` | Master switch for Calendar sync |
-| `GOOGLE_CALENDAR_ID` | _(empty)_ | Target calendar id (share it with spexlens1@gmail.com, "Make changes to events") |
-| `GOOGLE_CALENDAR_TIMEZONE` | `Africa/Nairobi` | Event timezone |
-| `GOOGLE_DOCS_ENABLED` | `false` | Master switch for Docs generation |
-| `GA4_ENABLED` | `false` | Master switch for GA4 Measurement Protocol sends |
-| `GA4_MEASUREMENT_ID` | _(empty)_ | `G-…` measurement id |
-| `GA4_API_SECRET` | _(empty)_ | **Server-side only** |
-| `GOOGLE_SEARCH_CONSOLE_ENABLED` | `false` | **Keep `false` until GO 08.** Prepared only |
+```powershell
+npm ci --prefix server --ignore-scripts
+createdb -h 127.0.0.1 -U postgres google_preview
+$env:GO04_PREVIEW_DATABASE_URL = 'postgres://postgres@127.0.0.1:5432/google_preview'
+node server/scripts/google-preview.js
+```
 
-## Reading the status (admin only)
+Use your own local database role and secure credential store. Skip createdb if the disposable database already exists. The launcher only accepts a loopback database named google_preview, binds to 127.0.0.1 on port 3014 (override with GO04_PREVIEW_PORT), and prints the path of a temporary login file. Open it locally and keep it private. Visit [the Hub](http://127.0.0.1:3014/admin/google-integrations.html), sign in and follow the browser checks in the [test report](GO04-TEST-REPORT.md). Ctrl+C closes the app and removes that login file. Remove any remaining private file after abnormal shutdown. Each start uses a fresh schema. Retire only your disposable schemas after review.
 
-- Page: `/admin/google-integrations.html` (ADMIN role; shows real states, guidance, last success/error; never secrets).
-- API: `GET /api/admin/google/integrations` and `GET /api/admin/google/integrations/:service`.
-- A service shows `CONNECTED` only after a real provider call succeeded. `AUTHORIZATION_REQUIRED`
-  means "configured but no live grant proven yet" — that is the expected state after entering
-  credentials and before the first successful call.
+The launcher disables providers. It stages a **simulated HTTP 429** with the real worker and leaves the queue paused. A retry returns a job to pending. The demonstration never labels that job delivered. The shared Cloud preview is also synthetic, has an external owner-only access gate and can expire independently of this branch.
 
-## Disable switches (kill switches)
+## Authorized sandbox
 
-Set any `*_ENABLED=false` (or remove the variable) and redeploy: the service stops cleanly —
-sign-in endpoints return 503 `GOOGLE_NOT_CONFIGURED`, Gmail falls back to `PROVIDER_DISABLED`
-in the outbox (notifications stay `PENDING`/`FAILED` with a classified reason, never fake-sent),
-exports refuse with `AUTHORIZATION_REQUIRED`. No code change is needed to disable anything.
+Use a separate synthetic-only database, never the live database or a clone containing real customer data. The preview launcher intentionally ignores credentials. For authorized tests use the regular API with a provisioned website ADMIN and the owner's isolated environment. Avoid automatic development seeding over an existing catalog. From the repository root use the normal migration and direct app entry point to bypass the development seed:
 
-## What is NOT configurable here
+```sh
+node server/src/db/schema.js
+node -e "require('./server/src/app').buildApp().listen({port:3014,host:'127.0.0.1'}).catch(()=>process.exit(1))"
+```
 
-- The Google Cloud project itself, OAuth consent screen, and API enablement are **owner
-  actions in the Cloud Console** (GO04-OWNER-ACTIONS.md) — they cannot be done from env vars.
-- Refresh tokens are minted once by the owner consent flow and pasted into Render env vars.
-  There is no endpoint that mints or displays them.
-- Revocation is done in the Google account
-  (https://myaccount.google.com/permissions) and by clearing the Render env vars; the app
-  then fails closed with `AUTHORIZATION_REQUIRED`.
+Set NODE_ENV=development, DATABASE_URL, COOKIE_SECRET, exact CORS_ORIGIN and MPESA_ENVIRONMENT=DISABLED. Keep cloud storage, live providers and production secrets out. Configure TLS for remote databases. Run only one sandbox worker initially. See [owner sequence](GO04-OWNER-ACTIONS.md) for registration, consent, scopes and links.
+
+| Variables | Use |
+|---|---|
+| GOOGLE_MODE, GOOGLE_WORKER_ENABLED | Default disabled. Only sandbox plus true in nonproduction enables dispatch. Every service also has a database switch. |
+| GOOGLE_SIGN_IN_ENABLED, GOOGLE_CLIENT_ID, GOOGLE_SIGN_IN_ALLOWED_ORIGINS | Separate customer GIS web client, explicit origin allowlist separated by commas. Only the web client ID is public. |
+| GOOGLE_BUSINESS_CLIENT_ID, GOOGLE_BUSINESS_CLIENT_SECRET, GOOGLE_BUSINESS_REDIRECT_URI | Business web client, server secret, exact registered callback. |
+| GOOGLE_TOKEN_ENCRYPTION_KEY | Independent padded Base64 32-byte key, backed up separately. |
+| GOOGLE_GMAIL_ENABLED, GOOGLE_GMAIL_TEST_RECIPIENTS, GOOGLE_GMAIL_SUPPRESSED_RECIPIENTS | Default off. Only first approved test destination, suppression takes precedence. Use one consenting mailbox. |
+| GOOGLE_GMAIL_DAILY_LIMIT | 1–100 rolling 24-hour test submissions. Code default 20, sample configuration 1. |
+| GOOGLE_SANDBOX_GA4_PROPERTY | Numeric ID of the sandbox Standard property for read-only seven-day reports. |
+| GA4_ENABLED, GA4_MEASUREMENT_ID, GA4_API_SECRET | Optional debug validator only. No production collection endpoint. |
+
+## API and troubleshooting
+
+Use same-origin HTTPS outside local development. Client sessions use an HttpOnly cookie. Customer endpoints include GET /api/google/client-config and /api/auth/google/{status,nonce}, POST /api/auth/google and POST /api/auth/google/{link,password,unlink,revoke}. Use the GIS credential and browser-bound challenge from the customer UI. Password sign-in remains available. Business OAuth returns to GET /api/admin/google/oauth/callback with the initiating admin session.
+
+GET /api/admin/google/hub requires ADMIN. It returns account, service statuses, queue, counts, resource links, reports, quota, audit history and a session CSRF value. POST to that path plus the action below with JSON, trusted origin and x-google-csrf from the latest snapshot. Never log tokens or OAuth URLs.
+
+| Action | Input and result |
+|---|---|
+| authorize, revoke | services array for consent, empty object for revocation. Revocation pauses all services. |
+| enable, disable | service slug. Check access and scope before enabling. Existing files remain. |
+| plan, provision | Plan returns a list and one-use nonce. With no targets selected this is a preview of all supported resources. Provision requires authorized enabled targets, active worker and unchanged plan nonce within five minutes. Confirm only with owner approval. |
+| run | Process one eligible job, which may differ from the newest one. |
+| retry, reconcile | id as a decimal string. Retry failed/dead work after fixing the cause. Reconcile uncertain creations by provider lookup. Gmail without a stored message ID stays quarantined. |
+| backfill | register from orders, order_items, payments, appointments, inventory, product_variants or inventory_movements. One-way Sheets jobs. The count is rows inspected. Use small reviewed sandbox datasets. |
+| quota, ingest, report | Queue Drive usage check, Forms rating ingestion or aggregate Analytics Data read. |
+
+On an outage keep the website operating, pause affected services, inspect pending and failed counts, fix credentials or capacity, then review each affected job. A 429 means slow down and check quotas. After a crash, allow the lease to expire. Check Google manually for uncertain creations or mail. Never delete a claim to permit an automatic resend. Reauthorize after a revoked or expired grant. Restoring a database can rewind job state. Keep the worker disabled during restoration and reconcile provider-side IDs before reactivation.
