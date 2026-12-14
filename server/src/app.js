@@ -1,4 +1,5 @@
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const fs = require('fs');
 const Fastify = require('fastify');
 const cors = require('@fastify/cors');
@@ -29,34 +30,7 @@ const storageRoutes = require('./routes/storage');
 const notificationRoutes = require('./routes/notifications');
 
 // Content-Security-Policy for the served Stitch panels + /assets.
-// Asset inventory (checked against the real pages, main @ ee790df):
-//   - scripts: same-origin /assets/js/* (incl. vendored assets/vendor/three.min.js)
-//     plus https://cdn.tailwindcss.com (Tailwind Play CDN).
-//   - styles: same-origin, https://fonts.googleapis.com, Tailwind CDN.
-//   - fonts: https://fonts.gstatic.com (Google Fonts files).
-//   - images: same-origin /assets, https://lh3.googleusercontent.com
-//     (Stitch panel photography), data: (inline webp) and blob: (camera/
-//     canvas previews via URL.createObjectURL).
-//   - XHR/fetch: same-origin /api/* only, plus https://lh3.googleusercontent.com
-//     (snapshot download in assets/js/eyekart-actions.js fetches the catalog
-//     image bytes from that host; img-src alone does not cover fetch()).
-//     No WebSockets, no workers.
-//   - WebAssembly: 'wasm-unsafe-eval' on script-src — the vendored MediaPipe
-//     bundle (assets/vendor/mediapipe/vision_wasm_internal.wasm, loaded by
-//     assets/js/vto-engine.js via FilesetResolver) compiles WASM with
-//     WebAssembly.instantiateStreaming/instantiate. Without this keyword
-//     browsers that enforce CSP block compilation, so FaceLandmarker never
-//     initialises on either the GPU or the CPU path (both use the same WASM).
-//     This is narrower than 'unsafe-eval': eval() / new Function() stay blocked.
-//   - No <iframe>/<embed>/<object> and no cross-origin form posts.
-// KNOWN WEAKNESS — 'unsafe-inline' is required on script-src and style-src:
-// the panels ship ~41 inline <script> blocks (incl. 22 inline
-// tailwind-config blocks) plus 22 <style> blocks and inline style=""
-// attributes, so a nonce/hash CSP would break the site today. Follow-up:
-// move inline code into /assets/js files and inline styles into classes,
-// then replace 'unsafe-inline' with per-request nonces. Until then CSP
-// still blocks the dangerous cases: cross-origin scripts, plugins
-// (object-src 'none'), framing by other origins, and form exfiltration.
+//   - WebAssembly: 'wasm-unsafe-eval' on script-src for vendored MediaPipe WASM.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.tailwindcss.com",
@@ -71,13 +45,7 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'self'"
 ].join('; ');
 
-// Strict-Transport-Security: production only. Render terminates TLS in
-// front of the app, so browsers must only ever reach it over HTTPS once
-// they have seen this header. Never sent in local dev (plain HTTP), where
-// it would pin the browser to HTTPS for a host that serves none.
-// max-age 1 year + includeSubDomains; no `preload` (the domain has not
-// been submitted to the HSTS preload list — that is a separate, deliberate
-// decision, not an oversight).
+const ADMIN_STRICT_CSP = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const STRICT_TRANSPORT_SECURITY = 'max-age=31536000; includeSubDomains';
 
 function buildApp(opts = {}) {
@@ -113,14 +81,9 @@ function buildApp(opts = {}) {
   const app = Fastify({
     logger: opts.logger !== undefined ? opts.logger : defaultLogger,
     trustProxy: config.server?.trustProxy ?? false,
-    requestIdHeader: 'x-request-id',
-    genReqId: (req) => {
-      const incoming = req.headers['x-correlation-id'] || req.headers['x-request-id'];
-      if (incoming && typeof incoming === 'string' && incoming.trim() !== '') {
-        return incoming.trim();
-      }
-      return `req-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
-    },
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
     ...opts
   });
@@ -128,13 +91,23 @@ function buildApp(opts = {}) {
   // 1. Security Headers Hook & Request Correlation
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-EyeKart-Mode', config.mode);
+    // Prelaunch protection is independent of demo/live database mode.
+    // Indexing requires a separate owner-approved production activation.
+    reply.header('X-Robots-Tag', 'noindex, nofollow');
+    let pathname = request.url.split('?')[0];
+    try { pathname = decodeURIComponent(pathname); } catch (_) { /* retain raw path */ }
+    const adminResource = /^\/(?:admin(?:\/|$)|(?:Stitch\/)?assets\/admin(?:\/|$))/.test(pathname);
+    if (/^\/api(?:\/|$)/.test(pathname) || adminResource) {
+      reply.header('Cache-Control', 'no-store');
+    } else if (pathname === '/sw.js') {
+      reply.header('Cache-Control', 'no-cache');
+    }
     reply.header('X-Frame-Options', 'SAMEORIGIN');
-    // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
-    // ignored by Chrome/Edge; Content-Security-Policy below is its
-    // replacement. Sending it can even re-enable a buggy legacy filter.
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    const strictAdminPage = adminResource && pathname !== '/admin/catalog.html';
+    reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY);
     if (config.isProd) {
       reply.header('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
     }
@@ -154,26 +127,22 @@ function buildApp(opts = {}) {
       request.log.info({
         correlationId: request.id,
         method: request.method,
-        url: request.url,
+        route: request.routeOptions.url || 'unmatched',
         statusCode: reply.statusCode,
         durationMs,
         actorId,
         actorRole
-      }, `[Request Lifecycle] ${request.method} ${request.url} -> ${reply.statusCode} (${durationMs}ms)`);
+      }, `[Request Lifecycle] ${request.method} ${request.routeOptions.url || 'unmatched'} -> ${reply.statusCode} (${durationMs}ms)`);
     }
   });
 
   // 2. CORS Plugin with Strict Origin Validation
   app.register(cors, {
-    origin: (origin, cb) => {
-      // Allow non-browser requests (same-origin, curl, server-to-server)
-      if (!origin) return cb(null, true);
-
+    delegator: (request, callback) => {
+      const origin = request.headers.origin;
       const allowed = config.cors?.origin || [];
-      if (allowed.includes(origin) || allowed.includes('*')) {
-        return cb(null, true);
-      }
-      return cb(new Error(`Origin '${origin}' not permitted by Spexlens CORS policy.`), false);
+      const sameOrigin = origin === `${request.protocol}://${request.host}`;
+      callback(null, { origin: Boolean(origin) && (sameOrigin || allowed.includes(origin) || allowed.includes('*')) });
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -202,7 +171,7 @@ function buildApp(opts = {}) {
   // 4. Global Authentication Pre-Handler
   app.addHook('preHandler', authenticate);
 
-  // 5. Centralized Error Handler (Rule 12)
+  // 5. Centralized Error Handler
   app.setErrorHandler(errorHandler);
 
   // 6. Register Routes
@@ -212,6 +181,10 @@ function buildApp(opts = {}) {
   app.register(taxonomyRoutes);
   app.register(pricingRoutes);
   app.register(adminRoutes);
+  app.register(require('./routes/adminWorkspace'));
+  app.register(require('./routes/demoExamReports'));
+  app.register(require('./routes/businessContent'));
+  app.register(require('./routes/productReviews'));
   app.register(cartRoutes);
   app.register(checkoutRoutes);
   app.register(orderRoutes);
@@ -243,14 +216,19 @@ function buildApp(opts = {}) {
     app.register(fastifyStatic, {
       root: stitchDir,
       prefix: '/Stitch/',
+      // Exclude inherited clinical/insurance/tax mockups outside demo mode.
+      allowedPath: pathname => config.isDemo
+        || !/eyekart_(?:clinical_examination_report|corporate_optical_insurance_claim|claim_approved_electronic|kra_etr_tax_invoice)/.test(pathname),
       decorateReply: false
     });
   }
 
+  // Serve PR #114 admin/catalog.html under /admin/* while /admin and /admin/ serve the enterprise console
   if (fs.existsSync(adminDir)) {
     app.register(fastifyStatic, {
       root: adminDir,
       prefix: '/admin/',
+      index: false,
       decorateReply: false
     });
   }
@@ -264,11 +242,11 @@ function buildApp(opts = {}) {
     });
   }
 
-  // Root & Homepage Routes
+  // Root & Homepage Routes (preserve URL query/hash directly by serving 200 at / and /index.html)
   const homepagePanelRelPath = 'stitch_eyekart_optical_commerce_platform/eyekart_grand_optical_homepage/code.html';
   const homepageFullPath = path.join(stitchDir, homepagePanelRelPath);
 
-  app.get('/', async (req, reply) => {
+  const serveRootHomepage = async (req, reply) => {
     if (fs.existsSync(homepageFullPath)) {
       return reply.sendFile(homepagePanelRelPath, stitchDir);
     }
@@ -277,18 +255,16 @@ function buildApp(opts = {}) {
       return reply.sendFile('index.html', projectRoot);
     }
     return reply.status(200).send({ message: 'Spexlens API Ready' });
-  });
+  };
 
-  app.get('/index.html', async (req, reply) => {
-    if (fs.existsSync(homepageFullPath)) {
-      return reply.sendFile(homepagePanelRelPath, stitchDir);
-    }
-    const rootIndex = path.join(projectRoot, 'index.html');
-    if (fs.existsSync(rootIndex)) {
-      return reply.sendFile('index.html', projectRoot);
-    }
-    return reply.status(200).send({ message: 'Spexlens API Ready' });
-  });
+  app.get('/', serveRootHomepage);
+  app.get('/index.html', serveRootHomepage);
+
+  const serveAdminConsole = async (request, reply) => {
+    return reply.sendFile('admin.html', path.join(assetsDir, 'admin'));
+  };
+  app.get('/admin', serveAdminConsole);
+  app.get('/admin/', serveAdminConsole);
 
   const faviconPath = path.join(projectRoot, 'favicon.ico');
   app.get('/favicon.ico', async (req, reply) => {
@@ -298,21 +274,68 @@ function buildApp(opts = {}) {
     return reply.status(204).send();
   });
 
-  // Serve only explicitly approved root resources, never the repository root.
-  // The current deployment is a showcase; keep it out of search indexes
-  // until production activation is implemented by enterprise integration.
+  const siteOrigin = process.env.PUBLIC_SITE_ORIGIN;
+  if (siteOrigin) {
+    const parsedOrigin = new URL(siteOrigin);
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== siteOrigin) {
+      throw new Error('PUBLIC_SITE_ORIGIN must be an HTTPS origin without a trailing slash.');
+    }
+  }
+
+  // Allowlist root resources; the showcase must not become indexable
+  // simply because EYEKART_MODE is live.
   app.get('/robots.txt', async (request, reply) => {
     return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
   });
 
   app.get('/sitemap.xml', async (request, reply) => {
-    return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
+    if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
+    const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
+    return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
   });
 
   app.get('/sw.js', async (request, reply) => {
     return reply.header('Cache-Control', 'no-cache')
       .type('application/javascript').sendFile('sw.js', projectRoot);
   });
+
+  const missingPage = 'stitch_eyekart_optical_commerce_platform/eyekart_page_not_found/code.html';
+  app.get('/Stitch/' + missingPage, async (request, reply) => reply.code(404).sendFile(missingPage, stitchDir));
+
+  app.setNotFoundHandler((request, reply) => {
+    const pathname = request.url.split('?')[0];
+    const acceptsHtml = request.headers.accept?.includes('text/html') || request.headers.accept === undefined;
+    if (['GET', 'HEAD'].includes(request.method) && acceptsHtml
+      && !/^\/(?:api|assets)(?:\/|$)/.test(pathname)
+      && (!/\.[a-z\d]+$/i.test(pathname) || pathname.endsWith('.html'))) {
+      return reply.code(404).sendFile(missingPage, stitchDir);
+    }
+    return reply.code(404).send({ error: 'Not Found' });
+  });
+
+  const notifications = require('./services/notification/notificationService');
+  if (config.isDemo && !config.isTest) {
+    let timer;
+    let processing = false;
+    app.addHook('onListen', async () => {
+      const processDueNotifications = async () => {
+        if (processing) return;
+        processing = true;
+        try {
+          await notifications.processOutbox();
+        } catch (error) {
+          app.log.warn({ code: error.code }, 'Demo notification sweep failed');
+        } finally {
+          processing = false;
+        }
+      };
+      timer = setInterval(processDueNotifications, 30000);
+      timer.unref();
+      void processDueNotifications();
+    });
+    app.addHook('preClose', async () => clearInterval(timer));
+  }
+  app.addHook('onClose', () => notifications.waitForOutbox());
 
   return app;
 }

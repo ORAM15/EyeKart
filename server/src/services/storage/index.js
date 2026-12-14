@@ -10,12 +10,12 @@ const config = require('../../config/env');
 
 /**
  * Returns the configured storage provider according to runtime environment.
- * In development, defaults to LocalStorageProvider.
- * In production, enforces S3StorageProvider and strictly forbids silent local fallback.
+ * LocalStorageProvider is available only in development demo mode.
+ * Live workloads use the configured private S3 provider or disabled storage.
  */
 function getStorageProvider(override) {
-  const rawProvider = typeof override === 'string' ? override : (override?.provider || config.integrations?.storage?.provider || process.env.STORAGE_PROVIDER || (config.isProd ? 'S3' : 'LOCAL'));
-  const providerType = String(rawProvider || 'LOCAL').toUpperCase();
+  const rawProvider = typeof override === 'string' ? override : (override?.provider || config.integrations?.storage?.provider || process.env.STORAGE_PROVIDER || (config.isDemo ? 'LOCAL' : 'DISABLED'));
+  const providerType = String(rawProvider || 'DISABLED').toUpperCase();
 
   if (providerType === 'S3') {
     const s3Config = config.integrations?.storage?.s3 || {};
@@ -45,9 +45,9 @@ function getStorageProvider(override) {
   }
 
   if (providerType === 'LOCAL') {
-    if (config.isProd) {
-      const err = new Error('[Storage Fatal] LocalStorageProvider cannot be used in production mode. Configure STORAGE_PROVIDER=S3 with valid S3/R2 credentials.');
-      err.code = 'LOCAL_STORAGE_IN_PROD_FORBIDDEN';
+    if (!config.isDemo || config.isProd) {
+      const err = new Error('[Storage Fatal] LocalStorageProvider is available only in development demo mode.');
+      err.code = 'LOCAL_STORAGE_FORBIDDEN';
       throw err;
     }
     return new LocalStorageProvider({

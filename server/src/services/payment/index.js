@@ -10,6 +10,7 @@ const {
   isValidPaymentTransition
 } = require('./PaymentProvider');
 
+const config = require('../../config/env');
 const DemoPaymentProvider = require('./DemoPaymentProvider');
 const MpesaDarajaProvider = require('./MpesaDarajaProvider');
 const DarajaClient = require('./DarajaClient');
@@ -23,24 +24,15 @@ const darajaInstance = new MpesaDarajaProvider();
  * @returns {PaymentProvider}
  */
 function getPaymentProvider(name = null) {
-  if (name) {
-    const normalized = String(name).trim().toUpperCase();
-    if (normalized === 'MPESA_DARAJA' || normalized === 'MPESA' || normalized === 'DARAJA') {
-      return darajaInstance;
-    }
-    if (normalized === 'DEMO') {
-      return demoInstance;
-    }
-  }
+  const requested = String(name || '').trim().toUpperCase();
+  if (config.isDemo && ['', 'DEMO'].includes(requested)) return demoInstance;
+  if (config.integrations.mpesa.environment !== 'DISABLED'
+    && ['', 'MPESA_DARAJA', 'MPESA', 'DARAJA'].includes(requested)) return darajaInstance;
 
-  // Environment-driven resolution
-  const env = (process.env.MPESA_ENVIRONMENT || 'DISABLED').toUpperCase();
-  if (env === 'SANDBOX' || env === 'LIVE') {
-    return darajaInstance;
-  }
-
-  // Default fallback for development/testing
-  return demoInstance;
+  const error = new Error('Requested payment provider is unavailable in this environment.');
+  error.statusCode = 403;
+  error.code = 'PAYMENT_PROVIDER_DISABLED';
+  throw error;
 }
 
 module.exports = {

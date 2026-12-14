@@ -51,7 +51,10 @@ function requestOriginIsTrusted(req, value) {
     return false;
   }
   try {
-    if (new URL(origin).host === req.headers.host) return true;
+    if (req.headers.host) {
+      const expectedSameOrigin = `${req.protocol}://${req.headers.host}`;
+      if (origin === expectedSameOrigin) return true;
+    }
   } catch {
     return false;
   }

@@ -13,10 +13,14 @@ const {
   listUserPrescriptions 
 } = require('../services/prescriptionService');
 const { requireAuth } = require('../middleware/auth');
+const { clinicalIntakeStatus, requireClinicalIntake } = require('../services/clinicalIntakeService');
 
 async function prescriptionRoutes(fastify, options) {
+  fastify.get('/api/prescriptions/intake-status', async () => clinicalIntakeStatus());
+  const intakeGuards = [requireAuth, async () => requireClinicalIntake()];
+
   // 1. POST /api/prescriptions - Create a new prescription
-  fastify.post('/api/prescriptions', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.post('/api/prescriptions', { preHandler: intakeGuards }, async (req, reply) => {
     const { 
       orderId, 
       prescriptionMode, 
@@ -67,7 +71,7 @@ async function prescriptionRoutes(fastify, options) {
   });
 
   // 4. POST /api/prescriptions/:id/submit - Submit prescription for Optometrist Review
-  fastify.post('/api/prescriptions/:id/submit', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.post('/api/prescriptions/:id/submit', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const prescription = await submitPrescription({
       prescriptionId: id,
@@ -83,7 +87,7 @@ async function prescriptionRoutes(fastify, options) {
   });
 
   // 5. POST /api/prescriptions/:id/clarification - Resubmit revised values (Creates Revision N + 1)
-  fastify.post('/api/prescriptions/:id/clarification', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.post('/api/prescriptions/:id/clarification', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { values, patientNote } = req.body || {};
 
@@ -104,7 +108,7 @@ async function prescriptionRoutes(fastify, options) {
   });
 
   // 6. PUT /api/prescriptions/:id - Update draft prescription values/notes/document
-  fastify.put('/api/prescriptions/:id', { preHandler: requireAuth }, async (req, reply) => {
+  fastify.put('/api/prescriptions/:id', { preHandler: intakeGuards }, async (req, reply) => {
     const { id } = req.params;
     const { values, patientNote, documentId } = req.body || {};
 

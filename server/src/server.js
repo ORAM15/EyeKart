@@ -58,7 +58,7 @@ async function shutdown(signal = 'MANUAL') {
 async function start() {
   console.info('============================================================');
   console.info('SPEXLENS — PRODUCTION BACKEND FOUNDATION');
-  console.info(`Environment: ${config.env} | Node: ${process.version}`);
+  console.info(`Environment: ${config.env} | Mode: ${config.mode} | Node: ${process.version}`);
   console.info(`Proxy Trust: ${config.server?.trustProxy} | Host: ${config.host}:${config.port}`);
   console.info('============================================================');
 
@@ -82,15 +82,16 @@ async function start() {
       console.info('[DB Production] Production mode active: Automatic schema migration skipped. Run migrations via deployment script.');
     }
 
-    // In production, database seeding is strictly skipped to protect customer data
-    const explicitSeedFlag = process.argv.includes('--seed');
-    if (!config.isProd || explicitSeedFlag) {
-      if (config.isProd && explicitSeedFlag) {
-        console.warn('[DB Warning] Explicit --seed flag detected in production mode. Executing database seeding...');
-      }
-      await seed();
-    } else {
-      console.info('[DB Production] Production mode active: Automatic database seeding skipped.');
+    if (process.argv.includes('--seed')) await seed();
+    const { rows: [definition] } = await require('./db/pool').query(`
+      SELECT to_regclass('eyekart_demo_dataset') IS NOT NULL AS has_marker
+    `);
+    const seeded = definition.has_marker && (await require('./db/pool').query('SELECT 1 FROM eyekart_demo_dataset LIMIT 1')).rowCount > 0;
+    if (seeded && !config.isDemo) {
+      throw new Error('A synthetic database cannot start in live mode.');
+    }
+    if (config.isDemo && !seeded) {
+      throw new Error('Initialize the isolated demonstration database with npm run db:seed before starting.');
     }
   } catch (err) {
     console.error('[DB Fatal] Migration or Seeding failed:', err.message);

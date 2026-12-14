@@ -17,6 +17,7 @@ async function healthRoutes(fastify, options) {
     const memUsage = process.memoryUsage();
     return reply.status(200).send({
       status: 'ok',
+      mode: config.mode,
       uptime,
       uptimeSeconds: uptime,
       memory: {
@@ -39,7 +40,8 @@ async function healthRoutes(fastify, options) {
       database: { status: 'error' },
       storage: { status: 'error' },
       configuration: { status: 'error' },
-      outbox: { status: 'error' }
+      outbox: { status: 'error' },
+      catalog: { status: 'error' }
     };
 
     // Check A: Database connectivity & pool metrics
@@ -71,7 +73,7 @@ async function healthRoutes(fastify, options) {
     let isStorageHealthy = false;
     try {
       const sp = getStorageProvider();
-      if (!config.isProd || sp.isConfigured) {
+      if (sp.isConfigured || ['LOCAL', 'DISABLED'].includes(sp.name)) {
         checks.storage = { status: 'ok', provider: sp.name };
         isStorageHealthy = true;
       } else {
@@ -116,11 +118,31 @@ async function healthRoutes(fastify, options) {
       checks.outbox = { status: 'error', error: 'Database unavailable' };
     }
 
-    const isReady = isDbHealthy && isStorageHealthy && isConfigHealthy && isOutboxHealthy;
+    // Check E: Catalog must be non-empty before readiness reports 200 (PR #119)
+    let isCatalogHealthy = false;
+    if (isDbHealthy) {
+      try {
+        const catRes = await query(`SELECT COUNT(*) as count FROM products WHERE is_active = true`);
+        const productCount = parseInt(catRes.rows[0]?.count || '0', 10);
+        if (productCount > 0) {
+          checks.catalog = { status: 'ok', productCount };
+          isCatalogHealthy = true;
+        } else {
+          checks.catalog = { status: 'error', productCount: 0, error: 'Catalog is empty — no active products' };
+        }
+      } catch (err) {
+        checks.catalog = { status: 'error', error: 'Catalog count query failed' };
+      }
+    } else {
+      checks.catalog = { status: 'error', error: 'Database unavailable' };
+    }
+
+    const isReady = isDbHealthy && isStorageHealthy && isConfigHealthy && isOutboxHealthy && isCatalogHealthy;
     const statusCode = isReady ? 200 : 503;
 
     return reply.status(statusCode).send({
       ready: isReady,
+      mode: config.mode,
       status: isReady ? 'ready' : 'unavailable',
       checks,
       timestamp: new Date().toISOString()

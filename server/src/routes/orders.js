@@ -98,12 +98,20 @@ async function orderRoutes(fastify, options) {
 
   // 5. PATCH /api/orders/:id/status - Staff/Admin status update (Customers FORBIDDEN)
   fastify.patch('/api/orders/:id/status', { 
-    preHandler: [requireAuth, requireRole(['ADMIN', 'OPTOMETRIST', 'STORE_STAFF'])] 
+    preHandler: [requireAuth, requireRole(['ADMIN', 'STORE_STAFF'])] 
   }, async (req, reply) => {
     const { id } = req.params;
-    const { status, stageInfo } = req.body || {};
+    const { status, stageInfo, reason } = req.body || {};
 
-    const updated = await updateOrderStatus(id, status, req.user.role, stageInfo);
+    const updated = await updateOrderStatus(
+      id,
+      status,
+      req.user.role,
+      stageInfo || null,
+      req.user.id,
+      req.ip,
+      reason || null
+    );
     return reply.send({
       success: true,
       message: `Order status updated to ${status}.`,

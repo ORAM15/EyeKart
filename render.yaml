@@ -12,7 +12,7 @@ services:
     buildCommand: cd server && npm ci --omit=dev
     startCommand: node server/src/server.js
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: NODE_ENV
         value: production
@@ -20,8 +20,12 @@ services:
         value: 10000
       - key: HOST
         value: 0.0.0.0
+      - key: EYEKART_MODE
+        value: live
+      - key: LIVE_CLINICAL_INTAKE_ENABLED
+        value: "false"
       - key: TRUST_PROXY
-        value: true
+        value: "1"
       # Neon (free, Frankfurt) replaced the expired Render free database
       # 2026-11-30. The pooled connection string is set in the Render
       # dashboard only (sync: false) and must never be committed here.
@@ -46,6 +50,8 @@ services:
         generateValue: true # Generates secure 32+ char secret
       - key: COOKIE_SECRET
         generateValue: true # Generates secure 32+ char secret
+      - key: STAFF_MFA_KEY
+        sync: false # 64-hex-character AES-256-GCM key for staff TOTP MFA in live production
       # CORS_ORIGIN: keep the active hosted origin (e.g. https://eyekart.onrender.com)
       # functional until spexlens.com is officially connected, then include https://spexlens.com.
       - key: CORS_ORIGIN
