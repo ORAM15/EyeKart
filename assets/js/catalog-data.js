@@ -538,6 +538,31 @@
       const cleanSku = sku.toUpperCase().trim();
       return EyeKartCatalog.find(f => f.sku === cleanSku || cleanSku.startsWith(f.sku)) || EyeKartCatalog[0];
     },
+    async getExactBySku(sku) {
+      if (!sku || !/^[A-Z0-9_-]{1,64}$/.test(sku)) return { status: 'missing' };
+      const preview = EyeKartCatalog.find(frame => frame.sku === sku);
+      try {
+        const response = await global.fetch('/api/products/' + encodeURIComponent(sku), {
+          credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal?.timeout ? global.AbortSignal.timeout(4500) : undefined
+        });
+        if (response.status === 404) return { status: 'missing' };
+        if (!response.ok) throw new Error('Frame lookup unavailable');
+        const { data } = await response.json();
+        if (data?.sku !== sku || !Number.isFinite(data.price)) throw new Error('Invalid frame response');
+        const variants = (data.variants || []).map(variant => ({
+          ...variant, price: (Math.round(data.price * 100) + Math.round(Number(variant.priceDelta || 0) * 100)) / 100
+        }));
+        const brand = (typeof data.brand === 'string' && global.SpexlensBusinessAuthority?.normalizePublicBrand)
+          ? global.SpexlensBusinessAuthority.normalizePublicBrand(data.brand)
+          : data.brand;
+        const frame = { ...data, brand, variants };
+        if (preview?.asset3D?.modelUrl && !frame.asset3D?.modelUrl) frame.asset3D = preview.asset3D;
+        if (preview?.assetVTO && !frame.assetVTO) frame.assetVTO = preview.assetVTO;
+        return { status: 'verified', frame };
+      } catch {
+        return preview ? { status: 'preview', frame: preview } : { status: 'unreachable' };
+      }
+    },
     search: function (query) {
       if (!query || typeof query !== 'string') return EyeKartCatalog;
       const q = query.toLowerCase().trim();
@@ -593,7 +618,88 @@
     }
   };
 
+  // Keep the local visual metadata for in-device 3D/VTO try-on and hydrate
+  // commercial fields from the same-origin catalog used by quotes and admin.
+  async function refreshCommercialCatalog() {
+    const response = await global.fetch('/api/products?limit=100', {
+      credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal?.timeout ? global.AbortSignal.timeout(4500) : undefined
+    });
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const { data } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Catalog unavailable');
+    const products = new Map(data.map(product => [product.sku, product]));
+    const visualAssets = new Map(EyeKartCatalog.map(frame => [frame.sku, frame]));
+    const catalog = data.map(product => {
+      const existing = visualAssets.get(product.sku) || {};
+      const brand = (typeof product.brand === 'string' && global.SpexlensBusinessAuthority?.normalizePublicBrand)
+        ? global.SpexlensBusinessAuthority.normalizePublicBrand(product.brand)
+        : (product.brand || existing.brand);
+      const frame = {
+        ...existing,
+        ...product,
+        brand,
+        category: product.categoryId || existing.category || '',
+        collection: existing.collection || product.collectionId,
+        variants: (product.variants || []).map(variant => ({
+          ...variant, price: Number(product.price) + Number(variant.priceDelta || 0)
+        }))
+      };
+      if (existing.asset3D?.modelUrl && !product.asset3D?.modelUrl) frame.asset3D = existing.asset3D;
+      if (existing.assetVTO && !product.assetVTO) frame.assetVTO = existing.assetVTO;
+      return frame;
+    });
+    EyeKartCatalog.splice(0, EyeKartCatalog.length, ...catalog);
+
+    const cards = Array.from(global.document.querySelectorAll('div[data-sku].group'));
+    const grid = cards[0]?.parentElement;
+    if (grid && global.location?.pathname?.includes('eyekart_optical_catalog_faceted_filters')) {
+      const listed = new Set(cards.map(card => card.dataset.sku));
+      for (const product of data.filter(frame => !listed.has(frame.sku))) {
+        const card = global.document.createElement('div');
+        card.className = 'group bg-optical-white rounded-xl p-5 flex flex-col gap-3';
+        card.dataset.sku = product.sku;
+        const title = global.document.createElement('h3');
+        title.className = 'font-headline-sm text-primary';
+        title.textContent = product.name;
+        const details = global.document.createElement('p');
+        details.textContent = [product.sku, product.material, product.dimensions].filter(Boolean).join(' · ');
+        const price = global.document.createElement('p');
+        price.className = 'font-data-metric font-bold text-primary';
+        price.textContent = CatalogService.formatPriceKSh(product.price);
+        const link = global.document.createElement('a');
+        link.className = 'bg-primary text-on-primary font-label-sm p-2 rounded text-center';
+        link.href = '#';
+        link.dataset.path = 'product-details';
+        link.textContent = 'Specs Sheet';
+        card.append(title, details, price, link);
+        grid.append(card);
+      }
+    }
+    for (const card of cards) {
+      const product = products.get(card.dataset.sku);
+      if (!product) {
+        card.remove();
+        continue;
+      }
+      const amount = card.querySelector('.text-right .font-data-metric');
+      const comparison = card.querySelector('.text-right .line-through');
+      if (amount) amount.textContent = CatalogService.formatPriceKSh(product.price);
+      if (comparison) {
+        comparison.hidden = product.compareAtPrice == null;
+        comparison.textContent = product.compareAtPrice == null ? '' : CatalogService.formatPriceKSh(product.compareAtPrice);
+      }
+    }
+    return catalog;
+  }
+
   global.EyeKartCatalog = EyeKartCatalog;
   global.CatalogService = CatalogService;
+  if (global.document && global.fetch) {
+    CatalogService.ready = new Promise(resolve => {
+      const start = () => refreshCommercialCatalog().then(resolve, () => resolve(null));
+      if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', start, { once: true });
+      else start();
+    });
+  }
 
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));

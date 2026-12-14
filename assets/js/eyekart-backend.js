@@ -464,7 +464,7 @@
     if (av) setText(av, 'Not available — this frame is not in the current catalog.');
   }
   async function loadProductFromBackend() {
-    if (!$('ek-availability')) return; // not the product page
+    if (!$('ek-availability') || $('product-studio-details')) return; // handled by product-detail.js when studio container is present
     var a = adapter();
     if (!a || !state.ready) { setProductSource('local'); return; }
     try {

@@ -67,14 +67,19 @@
         editBtn.addEventListener('click', (e) => {
           e.preventDefault();
           this.isEditingPhone = !this.isEditingPhone;
+          editBtn.replaceChildren();
+          const icon = document.createElement('span');
+          icon.className = 'material-symbols-outlined text-[14px]';
           if (this.isEditingPhone) {
             phoneInput.removeAttribute('readonly');
             phoneInput.focus();
             phoneInput.select();
-            editBtn.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span> Save Number';
+            icon.textContent = 'check';
+            editBtn.append(icon, document.createTextNode(' Save Number'));
           } else {
             phoneInput.setAttribute('readonly', 'true');
-            editBtn.innerHTML = '<span class="material-symbols-outlined text-[14px]">edit</span> Change Number';
+            icon.textContent = 'edit';
+            editBtn.append(icon, document.createTextNode(' Change Number'));
           }
         });
       }
@@ -154,11 +159,11 @@
       }
       const buttonLabel = document.getElementById('button-label');
       if (buttonLabel && this.paymentState === 'NOT_STARTED') {
-        buttonLabel.textContent = 'Save pending order — pay at clinic / Till 889211';
+        buttonLabel.textContent = 'Sign in & request server quote';
       }
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
-        promptEl.textContent = 'Demo checkout — no payment is requested. Your bag is empty — add a frame to see the amount here, then pay Spexlens (EYE KART HEALTHCARE LIMITED) via M-PESA Till 889211 at the clinic.';
+        promptEl.textContent = 'Your bag is empty — add a frame before requesting an authoritative Spexlens checkout quote.';
       }
       const authAmountEls = document.querySelectorAll('[class*="col-span-7"] .font-data-metric, .auth-amount-val');
       authAmountEls.forEach(el => { if (!el.matches('input')) el.textContent = fmt(0); });
@@ -251,13 +256,21 @@
       // Button Label with dynamic total
       const buttonLabel = document.getElementById('button-label');
       if (buttonLabel && this.paymentState === 'NOT_STARTED') {
-        buttonLabel.textContent = `Save pending order — pay at clinic / Till 889211 (${fmt(cart.total)})`;
+        buttonLabel.textContent = `Review server checkout (${fmt(cart.total)})`;
       }
 
-      // SIM Toolkit alert text with the real order total
+      // Checkout guidance with the real order total (text-only, no XSS)
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
-        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + fmt(cart.total) + '</span> to Spexlens (EYE KART HEALTHCARE LIMITED), use M-PESA Till 889211 at the clinic.';
+        promptEl.textContent = '';
+        const span = document.createElement('span');
+        span.className = 'text-mpesa-green font-bold';
+        span.textContent = fmt(cart.total);
+        promptEl.append(
+          document.createTextNode('Demo checkout — no payment is requested. Estimated bag total '),
+          span,
+          document.createTextNode(' is verified by the Spexlens server quote before order creation.')
+        );
       }
     }
 
@@ -388,16 +401,22 @@
       const buttonLabel = document.getElementById('button-label');
       if (buttonLabel && this.paymentState === 'NOT_STARTED') {
         const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
-        buttonLabel.textContent = `Save pending order — pay at clinic / Till 889211 (${totalStr})`;
+        buttonLabel.textContent = `Review server checkout (${totalStr})`;
       }
 
-      // 7. Update the SIM Toolkit alert text with the real order total and
-      // honest demo wording — it used to keep the stale KSh 23,200 even
-      // after the ledger was rewritten to the cart total.
+      // 7. Update checkout guidance safely (text-only)
       const promptEl = document.getElementById('stk-prompt-text');
       if (promptEl) {
         const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(cart.total) : `KSh ${Number(cart.total).toLocaleString('en-KE')}`;
-        promptEl.innerHTML = 'Demo checkout — no payment is requested. To pay <span class="text-mpesa-green font-bold">' + totalStr + '</span> to Spexlens (EYE KART HEALTHCARE LIMITED), use M-PESA Till 889211 at the clinic.';
+        promptEl.textContent = '';
+        const span = document.createElement('span');
+        span.className = 'text-mpesa-green font-bold';
+        span.textContent = totalStr;
+        promptEl.append(
+          document.createTextNode('Demo checkout — no payment is requested. Estimated bag total '),
+          span,
+          document.createTextNode(' is verified by the Spexlens server quote before order creation.')
+        );
       }
     }
 
@@ -514,143 +533,38 @@
       }
     }
 
-    triggerStkPush(phone) {
-      // QA1 — shared transaction guard (see requireOnlineForCheckout
-      // below): refuse while offline, create nothing.
+    triggerStkPush() {
+      // QA1 — shared transaction guard: refuse while offline, create nothing.
       if (!requireOnlineForCheckout()) return false;
 
-      if (this.isProcessing) {
-        console.warn('[EyeKart MPESA] Double-trigger ignored: payment handshake already in progress.');
-        return false;
+      // Authoritative checkout lives in #server-checkout (server-checkout.js);
+      // never fabricate a local STK PIN prompt or fake payment settlement.
+      const serverCheckout = document.getElementById('server-checkout');
+      if (serverCheckout) {
+        serverCheckout.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const focusTarget = serverCheckout.querySelector('input:not([hidden]), button:not([hidden])');
+        if (focusTarget) focusTarget.focus();
       }
-
-      this.isProcessing = true;
-      this.setPaymentState('INITIATED');
-
-      const triggerBtn = document.getElementById('trigger-stk-button');
-      const buttonLabel = document.getElementById('button-label');
-      const simulatorStatus = document.getElementById('simulator-status');
       const promptText = document.getElementById('stk-prompt-text');
-      const cart = global.EyeKartStore ? global.EyeKartStore.state.cart : null;
-      // The total comes from the order (cart). If there is no cart, read
-      // the total the page actually displays — never a hardcoded stale
-      // number (the old fallback did not match the order).
-      let total = cart && cart.total ? cart.total : 0;
-      if (!total) {
-        const totalEl = document.querySelector('[class*="col-span-5"] .font-display-lg');
-        const m = totalEl ? (totalEl.textContent || '').match(/([\d,]+)/) : null;
-        total = m ? Number(m[1].replace(/,/g, '')) : 0;
-      }
-      const totalStr = global.CatalogService ? global.CatalogService.formatPriceKSh(total) : `KSh ${Number(total).toLocaleString('en-KE')}`;
-
-      // Update button to processing state
-      if (triggerBtn) {
-        triggerBtn.disabled = true;
-        triggerBtn.classList.add('opacity-75', 'cursor-not-allowed');
-      }
-      if (buttonLabel) {
-        buttonLabel.textContent = 'Connecting to Safaricom Daraja Gateway...';
-      }
-      if (simulatorStatus) {
-        simulatorStatus.textContent = 'STK Request Transmitted';
-        simulatorStatus.className = 'font-label-sm text-[11px] text-mpesa-green font-bold uppercase';
-      }
       if (promptText) {
-        promptText.innerHTML = `<span class="text-mpesa-green">Pinging Handset (${phone})...</span> Please enter your 4-digit M-PESA PIN.`;
+        promptText.textContent = 'Online checkout requires server quote verification and explicit demo confirmation. No M-PESA STK push or PIN prompt is simulated locally.';
       }
-
       if (global.EyeKartStore) {
-        global.EyeKartStore.showToast(`[DEMO] No STK push sent — this checkout saves the order locally only.`, 'payments');
+        global.EyeKartStore.showToast('Use the Spexlens server checkout form to get an authoritative quote and place your order.', 'info');
       }
-
-      // Step 2: Transition to PENDING
-      setTimeout(() => {
-        this.setPaymentState('PENDING');
-        if (buttonLabel) {
-          buttonLabel.textContent = `Waiting for PIN Entry on ${phone}...`;
-        }
-        if (simulatorStatus) {
-          simulatorStatus.textContent = 'Awaiting PIN Verification (0:14)';
-        }
-
-        // Step 3: Check failure simulation condition
-        const isFailureTest = this.simulateFailure || (typeof phone === 'string' && (phone.endsWith('999') || phone === '0700000000'));
-
-        setTimeout(() => {
-          if (isFailureTest) {
-            // PAYMENT REJECTED / FAILED FLOW: Cart preserved, no order created
-            this.setPaymentState('FAILED');
-            this.isProcessing = false;
-
-            if (triggerBtn) {
-              triggerBtn.disabled = false;
-              triggerBtn.classList.remove('opacity-75', 'cursor-not-allowed');
-            }
-            if (buttonLabel) {
-              buttonLabel.textContent = `Retry save — pay at clinic / Till 889211 (${totalStr})`;
-            }
-            if (simulatorStatus) {
-              simulatorStatus.textContent = 'Payment Failed: Transaction Cancelled';
-              simulatorStatus.className = 'font-label-sm text-[11px] text-error font-bold uppercase';
-            }
-            if (promptText) {
-              promptText.innerHTML = `<span class="text-error font-semibold">Payment cancelled or PIN timeout.</span> Your cart has been safely preserved. Please retry or choose an alternative payment channel.`;
-            }
-            if (global.EyeKartStore) {
-              global.EyeKartStore.showToast('[DEMO SIMULATION] M-PESA payment cancelled. Cart items preserved.', 'cancel');
-            }
-          } else {
-            // PAYMENT SUCCESS FLOW: Order snapshot created
-            this.setPaymentState('SUCCESS');
-            if (buttonLabel) {
-              buttonLabel.textContent = 'Payment Received • Directing to Live Dispatch...';
-            }
-            if (simulatorStatus) {
-              simulatorStatus.textContent = 'Payment pending — demo checkout, no M-PESA push sent';
-              simulatorStatus.className = 'font-label-sm text-[11px] text-mpesa-green font-bold uppercase';
-            }
-            if (promptText) {
-              promptText.innerHTML = `<span class="text-secondary-fixed">${totalStr} paid to Spexlens (EYE KART HEALTHCARE LIMITED).</span> Verification token generated.`;
-            }
-
-            this._completePaymentDemo(phone);
-          }
-        }, 700);
-      }, 500);
-
-      return true;
+      return false;
     }
 
-    _completePaymentDemo(phone) {
-      // QA1 — shared transaction guard (see requireOnlineForCheckout
-      // below): the mobile checkout button calls this directly, bypassing
-      // triggerStkPush. Never create an order while offline.
+    _completePaymentDemo() {
       if (!requireOnlineForCheckout()) {
         this.isProcessing = false;
         return false;
       }
-
+      this.isProcessing = false;
       if (global.EyeKartStore) {
-        const order = global.EyeKartStore.placeOrder({
-          paymentMethod: 'M-PESA Express STK (Demo)',
-          userPhone: phone
-        });
-        this.lastCreatedOrder = order;
-        global.EyeKartStore.showToast(`[DEMO] Order #${order.orderId} saved locally. No M-PESA payment was made.`, 'verified');
-
-        if (this.autoNavigate !== false) {
-          setTimeout(() => {
-            this.isProcessing = false;
-            if (window.innerWidth < 768) {
-              if (global.EyeKartRouter) global.EyeKartRouter.navigate('mobile-checkout');
-            } else {
-              if (global.EyeKartRouter) global.EyeKartRouter.navigate('courier-dispatch');
-            }
-          }, 1200);
-        } else {
-          this.isProcessing = false;
-        }
+        global.EyeKartStore.showToast('Use the Spexlens server checkout form to place an order — fake local order completion is disabled.', 'info');
       }
+      return false;
     }
 
     // --- Dynamic Order Confirmation & Courier Dispatch Hydration ---

@@ -335,8 +335,14 @@
           const nameInput = document.querySelector('input[name="patient_name"], input[placeholder*="Full Name" i]');
           const phoneInput = document.querySelector('input[name="patient_phone"], input[placeholder*="Phone" i], input[type="tel"]');
 
-          const patientName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'Zawadi Kamau';
-          const phone = phoneInput && phoneInput.value.trim() ? phoneInput.value.trim() : '+254 712 345 678';
+          const patientName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : '';
+          const phone = phoneInput && phoneInput.value.trim() ? phoneInput.value.trim() : '';
+          if (!patientName || !phone) {
+            if (global.EyeKartStore && global.EyeKartStore.showToast) {
+              global.EyeKartStore.showToast('Please enter the patient name and phone number to book — demo details are never used for a real booking.', 'info');
+            }
+            return;
+          }
 
           // F06: the practitioner and service the page shows in the
           // dossier are the ones the user picked (selectDoctor /

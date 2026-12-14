@@ -593,12 +593,15 @@
      * { success, status, receiptNumber, alreadyProcessed, attempt }.
      * Guarded: no payment while offline (QA1).
      */
-    async confirmDemoPayment(params = {}) {
+    async confirmDemoPayment(attemptIdOrParams = {}) {
       const refused = this._guarded('checkout');
       if (refused) return refused;
+      const payload = typeof attemptIdOrParams === 'string'
+        ? { attemptId: attemptIdOrParams }
+        : (attemptIdOrParams || {});
       return this._fetch('/api/payments/demo/confirm', {
         method: 'POST',
-        body: JSON.stringify(params)
+        body: JSON.stringify(payload)
       });
     }
 
@@ -677,6 +680,43 @@
         method: 'POST',
         body: JSON.stringify({ reason, notes: reason })
       });
+    }
+
+    async uploadPrescriptionForReview(file, previouslyUploadedDocumentId = null, onDocumentStored = () => {}) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Reconnect to submit a prescription.');
+      }
+      const requireSuccess = result => {
+        if (result.ok && result.data?.success) return result.data;
+        if (result.status === 401) throw new Error('Sign in to your Spexlens account before submitting a prescription.');
+        const error = result.data?.error;
+        throw new Error(error?.message || (typeof error === 'string' && error) || 'Spexlens could not save the prescription. Try again.');
+      };
+      let documentId = previouslyUploadedDocumentId;
+      if (!documentId) {
+        if (!file || file.size > 10 * 1024 * 1024) throw new Error('Choose one prescription file under 10 MB.');
+        const { intent } = requireSuccess(await this.createStorageUploadIntent({
+          fileName: file.name, mimeType: file.type, fileSize: file.size
+        }));
+        const encoded = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.onerror = () => reject(new Error('The selected file could not be read.'));
+          reader.readAsDataURL(file);
+        });
+        const { document } = requireSuccess(await this.confirmStorageUpload({
+          uploadToken: intent.uploadToken, fileContentBase64: encoded
+        }));
+        documentId = document.id;
+        onDocumentStored(documentId);
+      }
+      const { prescription } = requireSuccess(await this.createPrescription({
+        documentId, prescriptionMode: 'UPLOAD', source: 'CUSTOMER_UPLOAD', autoSubmit: true
+      }));
+      if (prescription.status !== 'PENDING_OPTOMETRIST_REVIEW') {
+        throw new Error('The prescription review request is not confirmed yet.');
+      }
+      return prescription;
     }
 
     /**

@@ -261,7 +261,11 @@
       // last resort if the catalog failed to load at all.
       const heroFrame = global.CatalogService ? global.CatalogService.getBySku('EK-902') : null;
       let framePrice = item.framePrice !== undefined ? item.framePrice : (frameData ? frameData.price : (heroFrame ? heroFrame.price : 18500));
-      const activeVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
+      const requestedVariant = item.variant || this.getActiveVariant() || (frameData?.variants?.[0]?.name) || "Standard";
+      const frameVariantNames = (frameData && Array.isArray(frameData.variants)) ? frameData.variants.map(function (v) { return v.name; }) : [];
+      const activeVariant = (requestedVariant && frameVariantNames.indexOf(requestedVariant) !== -1)
+        ? requestedVariant
+        : ((frameData && frameData.variants && frameData.variants[0] && frameData.variants[0].name) || requestedVariant);
 
       // Strongly-typed lens configuration & prescription metadata
       let lensConfig = item.lensConfig || null;
@@ -701,7 +705,7 @@
         deliveryFee: 0,
         total: calculatedTotal,
         customer: Object.assign({
-          name: "Zawadi Kamau",
+          name: "Zawadi Kamau (Demo)",
           email: "zawadi.kamau@spexlens.com",
           phone: orderData?.userPhone || "+254 712 345 678",
           clientId: "EK-NRB-" + Math.floor(1000 + Math.random() * 9000)
