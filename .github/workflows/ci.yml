@@ -1,22 +1,4 @@
-# EyeKart CI — Stage 5 regression gate (first step).
-#
-# What this checks (all verified locally 2026-11-30 before adding it):
-#   1. Server dependencies install cleanly from the lockfile (npm ci).
-#   2. Every JavaScript file parses (node --check over server/src,
-#      assets/js and threeui-island/src — 92 files).
-#   3. The ThreeUI island builds cleanly and the committed bundle matches
-#      the island source (a rebuild that differs fails the build, so a
-#      changed island can never ship with a stale bundle again).
-#
-# Deliberately NOT in this first workflow (follow-ups, not forgotten):
-#   - npm audit: blocked from this VM by the egress proxy; runs fine on a
-#     GitHub runner and should be added once its findings are triaged.
-#   - Database integration test (migrate + boot + /health against a
-#     Postgres service container): the server exits if the DB is
-#     unreachable, so this needs a real Postgres in CI. Add it with a
-#     postgres service container and verify its first run.
-#   - Browser E2E / device checks: no headless browser or device here;
-#     those stay manual (owner hard-refresh click-through, Baseline Kit).
+# Spexlens CI — GO 07 Enterprise Launch Integration Gate
 name: CI
 
 on:
@@ -25,9 +7,25 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: eyekart-ci-only
+          POSTGRES_DB: eyekart_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +35,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             server/package-lock.json
             threeui-island/package-lock.json
 
@@ -44,16 +43,48 @@ jobs:
         run: npm ci --ignore-scripts
         working-directory: server
 
-      - name: Syntax-check all JavaScript
+      - name: Syntax-check all JavaScript and test modules
         run: |
           fail=0
-          for f in $(find server/src assets/js threeui-island/src -name "*.js" -not -path "*node_modules*"); do
+          for f in sw.js $(find server/src server/scripts server/test server/qa assets/admin assets/js threeui-island/src tests/qa \( -name "*.js" -o -name "*.cjs" \) -not -path "*node_modules*"); do
             node --check "$f" || fail=1
           done
           exit $fail
 
-      - name: Check virtual mirror fit, catalog models, worker lifecycle, hero, and GO 02 Aurora contracts
+      - name: Run storefront unit and contract suites
         run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs
+
+      - name: Run Fastify and real PostgreSQL integration tests
+        run: npm test
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: "5432"
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: eyekart-ci-only
+          TEST_DB_NAME: eyekart_test
+
+      - name: Verify owner-scoped staff invitations against PostgreSQL
+        env:
+          POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: "5432"
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: eyekart-ci-only
+          TEST_DB_NAME: eyekart_test_invitation
+        run: |
+          docker exec "$POSTGRES_SERVICE_ID" createdb -U postgres "$TEST_DB_NAME"
+          node --test server/qa/staff-invitations.test.cjs
+
+      - name: Audit server runtime dependencies
+        run: npm audit --prefix server --omit=dev --audit-level=moderate
+
+      - name: Install storefront build dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify committed storefront styles
+        run: |
+          npm run build:storefront
+          git diff --exit-code assets/css/eyekart-tailwind.css
 
       - name: Install ThreeUI island dependencies
         run: npm ci --ignore-scripts
