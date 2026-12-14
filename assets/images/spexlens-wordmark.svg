@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 48" fill="none">
   <title>Spexlens</title>
-  <!-- Temporary typographic Spexlens wordmark (GO 05). Replace with permanent logo asset when designed. -->
-  <text x="4" y="27" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="25" font-weight="700" letter-spacing="-0.03em" fill="#0b1c30">Spexlens</text>
-  <text x="5" y="40" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.22em" fill="#006781">NAIROBI ATELIER</text>
+  <g transform="translate(4 4) scale(.071) translate(-237 -364)"><path fill="#0b1c30" d="M237.3 364.7H412.2L601 572.6C551 556.3 511 549.7 460 549.7H414.3ZM1016.7 364.7H842.1L654.4 572.6C704 556.3 743.8 549.7 794.4 549.7H839.8ZM366.6 580C424 573.2 492 572.8 530 580.9C578 590.7 570.3 618.5 627 618.5C683.7 618.5 676 590.7 724 580.9C762 572.8 830 573.2 887.4 580C801 580 643 576.8 704.8 699C672 658 664 635 627 635C590 635 582 658 549.2 699C611 576.8 453 580 366.6 580ZM421.1 718.2H555.8L402.9 888.8H250.5ZM832.4 718.2H698.2L851 888.8H1003.6Z"/></g>
+  <text x="70" y="27" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="25" font-weight="700" letter-spacing="-0.03em" fill="#0b1c30">Spexlens</text>
+  <text x="71" y="40" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.22em" fill="#006781">NAIROBI ATELIER</text>
 </svg>

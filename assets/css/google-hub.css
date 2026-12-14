@@ -34,7 +34,7 @@ body { color: var(--ink); background: var(--base); margin: 0; }
 .wrap { width: min(1130px, 92%); margin: auto; }
 header { background: var(--card); border-bottom: 1px solid var(--line); }
 header .bar { min-height: 76px; justify-content: flex-start; }
-header img { object-fit: cover; object-position: left; width: 130px; margin-right: auto; }
+header img { object-fit: contain; object-position: left; width: 168px; margin-right: auto; }
 .bar, .actions, .filters, nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bar { justify-content: space-between; }
 main { padding-block: clamp(22px, 4vw, 52px) 80px; }
@@ -110,7 +110,7 @@ input[type=checkbox] { width: 19px; height: 19px; min-height: 0; accent-color: v
 @media (max-width: 760px) {
   dl { grid-template-columns: 1fr 1fr; }
   header .bar { gap: 8px; }
-  header img { width: 118px; height: 44px; }
+  header img { width: 136px; height: 44px; }
   header a, nav a { font-size: .87rem; }
   header button { padding: 7px; }
   nav { justify-content: space-between; gap: 6px; }

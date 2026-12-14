@@ -182,6 +182,8 @@ html.spexlens-aurora-active #spexlens-aurora-root[hidden] {
 }
 
 .spexlens-aurora__brand {
+  padding-left: clamp(36px, 4vw, 56px);
+  background: url("../images/spexlens-white.svg") left center / clamp(28px, 3.2vw, 46px) auto no-repeat;
   display: inline-flex;
   flex-direction: column;
   gap: 2px;

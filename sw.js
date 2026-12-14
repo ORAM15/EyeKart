@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). GO 03 caches the inference bundle and model
  * on their first use so ordinary storefront visits skip that download.
  */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -128,7 +128,8 @@ const PRECACHE_STATIC = [
   '/assets/aurora/web/02-eyewear-discovery.webp',
   '/assets/aurora/web/03-aurora-coast.webp',
   '/assets/images/spexlens-wordmark.svg',
-  '/assets/images/eyekart-logo.svg',
+  '/assets/images/spexlens-black.svg',
+  '/assets/images/spexlens-white.svg',
   '/assets/img/hero-model.jpg',
   '/assets/manifest.webmanifest',
   '/assets/icons/icon-192.png',
