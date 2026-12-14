@@ -185,6 +185,7 @@ function buildApp(opts = {}) {
 
   // 4. Global Authentication Pre-Handler
   app.addHook('preHandler', authenticate);
+  if (config.prelaunch) app.addHook('preHandler', require('./prelaunch').restrict);
 
   // 5. Centralized Error Handler
   app.setErrorHandler(errorHandler);
@@ -263,6 +264,7 @@ function buildApp(opts = {}) {
   const homepageFullPath = path.join(stitchDir, homepagePanelRelPath);
 
   const serveRootHomepage = async (req, reply) => {
+    if (config.prelaunch) return reply.header('Cache-Control','no-store').sendFile('prelaunch.html', __dirname);
     if (fs.existsSync(homepageFullPath)) {
       return reply.sendFile(homepagePanelRelPath, stitchDir);
     }
@@ -305,12 +307,15 @@ function buildApp(opts = {}) {
   });
 
   app.get('/sitemap.xml', async (request, reply) => {
+    if (config.prelaunch) return reply.type('application/xml').send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
     if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
     const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
     return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
   });
 
   app.get('/sw.js', async (request, reply) => {
+    if (config.prelaunch) return reply.header('Cache-Control','no-store').type('application/javascript').send(
+      "self.oninstall=()=>self.skipWaiting();self.onactivate=e=>e.waitUntil(self.registration.unregister());");
     return reply.header('Cache-Control', 'no-cache')
       .type('application/javascript').sendFile('sw.js', projectRoot);
   });

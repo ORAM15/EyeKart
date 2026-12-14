@@ -177,7 +177,7 @@ async function authRoutes(fastify, options) {
       [cleanEmail]
     );
 
-    if (userRes.rows.length === 0) {
+    if (!userRes.rowCount || (config.prelaunch && userRes.rows[0].role !== 'ADMIN')) {
       await logAuditEvent({
         actorRole: 'ANONYMOUS',
         ipAddress: req.ip,

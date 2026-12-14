@@ -485,7 +485,7 @@ async function products(state) {
   ]);
   return [heading('Products', 'Manage frames, publication, variants, lens prices, and stock.',
       el('div', { class: 'actions' },
-        button('Catalog import', catalogImportModal),
+        ...(mode === 'demo' ? [button('Catalog import', catalogImportModal)] : []),
         button('Lens prices', lensPriceEditor),
         button('New frame', () => productEditor(null, taxonomy.data), true))),
     rowsTable(['Frame', 'Price', 'On hand', 'Available', 'Publication', 'Actions'],

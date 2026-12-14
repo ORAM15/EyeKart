@@ -1,3 +1,5 @@
+> Historical GO 07 notes only. The integrated candidate uses migration 014 and the [reduced Google contract](../google/LAUNCH.md). Do not integrate #123 or #131.
+
 # GO 07 -> GO 04 Integration Handoff Contract
 
 This document defines the exact integration seams between the GO 07 Enterprise Launch platform (`feature/go07-enterprise-launch-integration`) and the deferred GO 04 Google Business Ecosystem PR #123 (`origin/feature/go04-google-business-ecosystem`, commit `1523ba18`).

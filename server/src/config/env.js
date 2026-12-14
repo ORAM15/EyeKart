@@ -94,6 +94,11 @@ function validateConfig(cfg) {
   if (!['demo', 'live'].includes(targetConfig.mode)) {
     throw new Error('[Configuration Fatal] EYEKART_MODE must be demo or live.');
   }
+  if (targetConfig.prelaunch && (targetConfig.isDemo || targetConfig.clinical?.liveIntakeEnabled ||
+      targetConfig.integrations.mpesa.environment !== 'DISABLED' ||
+      (process.env.GOOGLE_MODE || 'disabled') !== 'disabled')) {
+    throw new Error('Prelaunch requires live data with payments, clinical intake and Google disabled.');
+  }
   const mpesaEnvironment = targetConfig.integrations.mpesa.environment;
   if (!['DISABLED', 'SANDBOX', 'LIVE'].includes(mpesaEnvironment)) {
     throw new Error('[Configuration Fatal] MPESA_ENVIRONMENT must be DISABLED, SANDBOX, or LIVE.');
@@ -205,6 +210,7 @@ const config = {
   env: process.env.NODE_ENV || 'development',
   isTest,
   isProd,
+  prelaunch: process.env.PRELAUNCH === 'true',
   mode,
   isDemo: mode === 'demo',
   clinical: { liveIntakeEnabled: process.env.LIVE_CLINICAL_INTAKE_ENABLED === 'true' },

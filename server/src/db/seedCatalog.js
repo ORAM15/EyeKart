@@ -176,6 +176,7 @@ function loadCatalog(sourcePath) {
   } catch (err) {
     throw new Error(`Cannot read catalog source '${file}': ${err.message}`);
   }
+  if (path.extname(file) === '.json') return JSON.parse(src);
   const sandbox = {};
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox, { filename: path.basename(file) });
@@ -387,7 +388,7 @@ const PRODUCT_SQL = `INSERT INTO products (
         pantoscopic_angle = EXCLUDED.pantoscopic_angle,
         base_curve = EXCLUDED.base_curve,
         frame_total_width = EXCLUDED.frame_total_width,
-        stock = EXCLUDED.stock,
+        stock = products.stock,
         source_conflict = EXCLUDED.source_conflict,
         source_conflict_details = EXCLUDED.source_conflict_details,
         gallery = EXCLUDED.gallery,
@@ -487,8 +488,17 @@ async function executeStatements(db, statements, summary) {
 async function importCatalog({ db = null, dryRun = false, allowLive = false, sourcePath = null, logger = console } = {}) {
   // 1. Load + validate EVERYTHING before any write. The first invalid row
   //    throws here, before a single statement is executed.
+  if (!dryRun && !require('../config/env').isDemo &&
+      (!allowLive || !sourcePath || path.extname(sourcePath) !== '.json')) {
+    throw Object.assign(new Error('Live catalog writes require explicit confirmation and a reviewed JSON array.'),
+      { code:'CATALOG_IMPORT_AUTH_REQUIRED', statusCode:403 });
+  }
   const raw = loadCatalog(sourcePath);
   const normalized = validateCatalog(raw);
+  if (!dryRun && !require('../config/env').isDemo &&
+      normalized.some(p => /^(demo|sample|test|sandbox)/i.test(p.sku) || p.sourceConflict)) {
+    throw new Error('Resolve provisional catalog records before import.');
+  }
   const statements = buildStatements(normalized);
 
   const summary = emptySummary();

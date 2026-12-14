@@ -74,7 +74,7 @@ function csrfCheckPassed(req) {
 
   if (hasSessionCookie) {
     // Tier 1: cookie present — origin must be present and trusted.
-    return originTrusted || refererTrusted;
+    return req.headers.origin ? originTrusted : refererTrusted;
   }
   // Tier 2: no cookie — only reject a present-but-untrusted Origin.
   if (req.headers.origin && !originTrusted) return false;

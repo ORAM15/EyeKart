@@ -11,8 +11,8 @@
    * Dynamically resolves the API base URL.
    * Priority:
    * 1. Explicit window.EYEKART_CONFIG.API_BASE or window.__EYEKART_API_BASE__
-   * 2. Local development fallback: if window.location is localhost or 127.0.0.1 on port 3000, use port 3001
-   * 3. Same-origin / production fallback: relative path '' (e.g. /api/...)
+   * 2. Same-origin Fastify on any port, including the Cloud preview on 3000.
+   * Split-port development servers must explicitly configure their API base.
    */
   function resolveDefaultApiBase(win) {
     const targetWin = win || (typeof window !== 'undefined' ? window : null);
@@ -26,21 +26,6 @@
 
     if (typeof targetWin.__EYEKART_API_BASE__ === 'string') {
       return targetWin.__EYEKART_API_BASE__;
-    }
-
-    if (targetWin.location) {
-      const hostname = targetWin.location.hostname;
-      const port = targetWin.location.port;
-
-      // Local development workflow: Python serve.py serves frontend on 3000, Fastify serves backend on 3001
-      if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '3000') {
-        const protocol = targetWin.location.protocol || 'http:';
-        return `${protocol}//${hostname}:3001`;
-      }
-
-      // Production / Staging / Same-origin reverse proxy:
-      // Return empty string to allow standard relative API requests (e.g. /api/health)
-      return '';
     }
 
     return '';
