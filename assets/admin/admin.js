@@ -1054,7 +1054,7 @@ async function system() {
     fetch('/api/ready', { credentials: 'same-origin', cache: 'no-store' }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) })),
     api('/api/health').catch(err => ({ status: 'error', error: err.message })),
     api('/api/prescriptions/intake-status').catch(() => ({ enabled: false, uploadsEnabled: false })),
-    fetch('/api/admin/google/integrations', { credentials: 'same-origin', cache: 'no-store' })
+    fetch('/api/admin/google/hub', { credentials: 'same-origin', cache: 'no-store' })
       .then(async r => r.ok ? await r.json().catch(() => null) : null)
       .catch(() => null)
   ]);
@@ -1067,32 +1067,12 @@ async function system() {
     el('span', { class: 'wrap-cell' }, info.error || (info.provider ? `Provider: ${info.provider}` : info.productCount !== undefined ? `${info.productCount} active products` : info.pendingCount !== undefined ? `${info.pendingCount} pending jobs` : info.latencyMs !== undefined ? `${info.latencyMs} ms` : info.environment || 'Healthy'))
   ]);
 
-  const googleLabels = {
-    signIn: 'Google Sign-In (GIS)',
-    gmail: 'Gmail transactional & notifications',
-    drive: 'Google Drive order-summary export',
-    sheets: 'Google Sheets reporting',
-    calendar: 'Google Calendar clinics sync',
-    ga4: 'Google Analytics 4',
-    searchConsole: 'Google Search Console'
-  };
-  const googleServices = googleRes?.services && !Array.isArray(googleRes.services) && typeof googleRes.services === 'object'
-    ? Object.entries(googleRes.services).map(([key, info]) => ({
-        service: key,
-        label: googleLabels[key] || titleCase(key),
-        status: info.enabled ? (info.configured === false ? 'CONFIGURATION_INCOMPLETE' : 'ACTIVE') : 'NOT_CONFIGURED',
-        detail: info.provider
-          ? `Provider: ${info.provider} · Handoff: ${googleRes.handoff || 'GO04_DEFERRED'}`
-          : (info.configured ? 'Client configured, feature flag disabled' : `Disabled (${googleRes.handoffDoc || 'GO07-GO04-HANDOFF.md'})`)
-      }))
-    : [
-        { service: 'gmail', label: googleLabels.gmail, status: 'NOT_CONFIGURED', detail: 'GO 04 OAuth integration deferred to PR #123; transactional outbox uses configured NotificationProvider.' },
-        { service: 'drive', label: googleLabels.drive, status: 'NOT_CONFIGURED', detail: 'GO 04 OAuth integration deferred to PR #123; allowlisted order-summary export contract documented in GO07-GO04-HANDOFF.md.' },
-        { service: 'signIn', label: googleLabels.signIn, status: 'NOT_CONFIGURED', detail: 'GO 04 customer identity link deferred to PR #123.' }
-      ];
+  const googleServices = Array.isArray(googleRes?.services) ? googleRes.services : [];
+  const googleLabels = { gmail: 'Transactional Gmail', drive: 'Private Drive documents' };
 
   return [
-    heading('System & integrations', 'Runtime readiness, clinical intake gate, and read-only GO 04 workspace status.'),
+    heading('System & integrations', 'Runtime readiness, clinical intake and synchronization status.',
+      el('a', { class: 'button', href: '/admin/google-integrations.html' }, 'Open Google Business Hub')),
     el('div', { class: 'metrics' },
       metric('Overall readiness', ready.ready ? 'READY' : `UNAVAILABLE (${readyRes.status})`, `Mode: ${mode.toUpperCase()}`),
       metric('Runtime mode', titleCase(healthRes.mode || mode), `Uptime: ${healthRes.uptimeSeconds ?? 0}s`),
@@ -1100,16 +1080,18 @@ async function system() {
       metric('Legal entity', 'EYE KART HEALTHCARE LTD', 'Public brand: Spexlens · spexlens1@gmail.com')),
     el('div', { class: 'two-col' },
       rowsTable(['Readiness check', 'Status', 'Detail'], checkRows, 'No readiness checks returned.'),
-      rowsTable(['GO 04 service (read-only)', 'Status', 'Notes'],
+      rowsTable(['Service', 'Status', 'Last successful sync (EAT)'],
         googleServices.map(svc => [
-          svc.label || titleCase(svc.service || svc.name),
-          badge(svc.status || 'NOT_CONFIGURED'),
-          el('span', { class: 'wrap-cell' }, svc.detail || svc.lastError || svc.message || 'Read-only status seam')
+          googleLabels[svc.service] || titleCase(svc.service),
+          badge(svc.status),
+          formatDate(svc.last_success_at)
         ]),
-        'No GO 04 services reported.',
+        'Google connection status unavailable. Open the Hub to retry.',
         el('div', { class: 'panel-head' },
-          el('div', {}, el('h2', {}, 'GO 04 Google Workspace seam (read-only)'),
-            el('p', {}, 'Reflects real connection state only; OAuth configuration is handled separately in PR #123.')))))
+          el('div', {}, el('h2', {}, 'Google Business Hub'),
+            el('p', {}, googleRes?.counts
+              ? `${googleRes.counts.pending} pending jobs · ${googleRes.counts.failed} need attention`
+              : 'Connection status unavailable.')))))
   ];
 }
 

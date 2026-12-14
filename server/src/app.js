@@ -54,6 +54,11 @@ function buildApp(opts = {}) {
     'req.headers.cookie',
     'req.headers["x-api-key"]',
     '*.password',
+    '*.currentPassword',
+    '*.newPassword',
+    '*.idToken',
+    '*.refresh_token',
+    '*.access_token',
     '*.password_hash',
     '*.passwordHash',
     '*.salt',
@@ -71,6 +76,9 @@ function buildApp(opts = {}) {
   ];
 
   const defaultLogger = {
+    serializers: {
+      req: req => ({ method: req.method, url: req.url?.split('?')[0] })
+    },
     level: config.isProd ? 'info' : (config.env === 'development' ? 'debug' : 'info'),
     redact: {
       paths: redactPaths,
@@ -85,7 +93,10 @@ function buildApp(opts = {}) {
     requestIdHeader: false,
     genReqId: () => randomUUID(),
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
-    ...opts
+    ...opts,
+    // Fastify's automatic logs include the full URL (OAuth code and state).
+    // Use only the query-free lifecycle hook below.
+    disableRequestLogging: true
   });
 
   // 1. Security Headers Hook & Request Correlation
@@ -104,7 +115,10 @@ function buildApp(opts = {}) {
       reply.header('Cache-Control', 'no-cache');
     }
     reply.header('X-Frame-Options', 'SAMEORIGIN');
-    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
+    // ignored by Chrome/Edge; Content-Security-Policy below is its
+    // replacement. Sending it can even re-enable a buggy legacy filter.
+    if (!reply.hasHeader('Referrer-Policy')) reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     const strictAdminPage = adminResource && pathname !== '/admin/catalog.html';
     reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY);
@@ -120,7 +134,8 @@ function buildApp(opts = {}) {
 
   // 1b. Request Lifecycle Structured Visibility
   app.addHook('onResponse', async (request, reply) => {
-    if (request.url.startsWith('/api/') || request.url === '/health' || request.url === '/ready') {
+    const path = request.url.split('?')[0];
+    if (path.startsWith('/api/') || path === '/health' || path === '/ready') {
       const durationMs = Math.round(reply.elapsedTime);
       const actorId = request.user?.id || 'ANONYMOUS';
       const actorRole = request.user?.role || 'ANONYMOUS';
@@ -197,6 +212,7 @@ function buildApp(opts = {}) {
   app.register(webhookRoutes);
   app.register(storageRoutes);
   app.register(notificationRoutes);
+  app.register(require('./routes/googleHub'));
 
   // 7. Static Asset Serving (Frontend Unified Same-Origin Deployment)
   const projectRoot = path.resolve(__dirname, '../../');

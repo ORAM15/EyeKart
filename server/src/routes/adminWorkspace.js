@@ -63,24 +63,6 @@ async function adminWorkspaceRoutes(app) {
     id: req.params.id, active: req.body.active, actor: req.user, ipAddress: req.ip
   }) }));
 
-  // Read-only GO 04 Google Business Ecosystem status seam (OAuth remains disabled until PR #123 merge)
-  app.get('/api/admin/google/integrations', { preHandler: admin }, async () => {
-    const flag = name => (process.env[name] || '').trim().toLowerCase() === 'true';
-    return {
-      success: true,
-      handoff: 'GO04_DEFERRED',
-      handoffDoc: 'docs/enterprise/GO07-GO04-HANDOFF.md',
-      services: {
-        signIn: { enabled: flag('GOOGLE_SIGN_IN_ENABLED'), configured: Boolean(process.env.GOOGLE_CLIENT_ID) },
-        gmail: { enabled: flag('GOOGLE_GMAIL_ENABLED'), provider: config.integrations.notifications.provider },
-        drive: { enabled: flag('GOOGLE_DRIVE_ENABLED') },
-        sheets: { enabled: flag('GOOGLE_SHEETS_ENABLED') },
-        calendar: { enabled: flag('GOOGLE_CALENDAR_ENABLED') },
-        ga4: { enabled: flag('GA4_ENABLED') },
-        searchConsole: { enabled: flag('GOOGLE_SEARCH_CONSOLE_ENABLED') }
-      }
-    };
-  });
 }
 
 module.exports = adminWorkspaceRoutes;

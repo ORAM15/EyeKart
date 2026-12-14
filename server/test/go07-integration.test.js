@@ -650,7 +650,7 @@ test('RBAC isolates customer, optometrist, store staff, and admin, and rejects T
 
   const { rows: [existingOrder] } = await poolModule.query("SELECT id FROM orders WHERE order_number = 'DEMO-NBI-0003'");
 
-  for (const url of ['/api/admin/overview', '/api/admin/payments', '/api/admin/google/integrations', '/api/optometrist/prescriptions']) {
+  for (const url of ['/api/admin/overview', '/api/admin/payments', '/api/admin/google/hub', '/api/optometrist/prescriptions']) {
     assert.equal((await app.inject({ url, headers: customer })).statusCode, 403, url);
   }
   assert.equal(

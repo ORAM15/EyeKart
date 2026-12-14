@@ -160,10 +160,10 @@ function requireRole(requiredRole) {
         userAgent: req.headers['user-agent'],
         action: 'AUTHORIZATION_FAILURE',
         entity: 'Endpoint',
-        entityId: req.url,
+        entityId: req.url.split('?')[0],
         correlationId: req.id,
         metadata: {
-          path: req.url,
+          path: req.url.split('?')[0],
           method: req.method,
           requiredRole: allowed,
           userRole: req.user.role
@@ -199,10 +199,10 @@ function requireAnyRole(allowedRoles = []) {
         userAgent: req.headers['user-agent'],
         action: 'AUTHORIZATION_FAILURE',
         entity: 'Endpoint',
-        entityId: req.url,
+        entityId: req.url.split('?')[0],
         correlationId: req.id,
         metadata: {
-          path: req.url,
+          path: req.url.split('?')[0],
           method: req.method,
           permittedRoles: allowedRoles,
           userRole: req.user.role
