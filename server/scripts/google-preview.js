@@ -10,19 +10,19 @@ async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('Local preview only');
   const url = new URL(process.env.GO04_PREVIEW_DATABASE_URL);
   if (!['postgres:','postgresql:'].includes(url.protocol) || !['127.0.0.1','localhost'].includes(url.hostname)
-    || url.pathname !== '/google_preview' || url.search || url.hash) throw new Error('Use a dedicated loopback google_preview database');
+    || url.pathname !== '/eyekart_demo_google' || url.search || url.hash) throw new Error('Use a dedicated loopback eyekart_demo_google database');
   const port = Number(process.env.GO04_PREVIEW_PORT || 3014);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid port');
   const origin = 'http://127.0.0.1:' + port;
   const schema = 'preview_' + crypto.randomBytes(10).toString('hex');
-  url.searchParams.set('options','-c search_path=' + schema);
+  process.env.PGOPTIONS = '-c search_path=' + schema;
   Object.assign(process.env, {
-    NODE_ENV:'development', EYEKART_MODE:'live', DATABASE_URL:url.href, DB_SSL:'false', CORS_ORIGIN:origin,
+    NODE_ENV:'development', EYEKART_MODE:'demo', PRELAUNCH:'false', DATABASE_URL:url.href, DB_SSL:'false', CORS_ORIGIN:origin,
     COOKIE_SECRET:crypto.randomBytes(32).toString('base64'), GOOGLE_MODE:'sandbox', GOOGLE_WORKER_ENABLED:'false',
     GOOGLE_GMAIL_ENABLED:'false',
     GOOGLE_BUSINESS_CLIENT_ID:'', GOOGLE_BUSINESS_CLIENT_SECRET:'', GOOGLE_TOKEN_ENCRYPTION_KEY:'',
     GOOGLE_BUSINESS_REDIRECT_URI:'', MPESA_ENVIRONMENT:'DISABLED',MPESA_CONSUMER_KEY:'',MPESA_CONSUMER_SECRET:'',MPESA_PASSKEY:'',
-    STORAGE_PROVIDER:'LOCAL',COURIER_PROVIDER:'TEST',TAX_PROVIDER:'TEST', NOTIFICATION_PROVIDER:'TEST'
+    STORAGE_PROVIDER:'DISABLED',COURIER_PROVIDER:'TEST',TAX_PROVIDER:'TEST', NOTIFICATION_PROVIDER:'TEST'
   });
   const db = require('../src/db/pool');
   const { hashPassword } = require('../src/services/authService');

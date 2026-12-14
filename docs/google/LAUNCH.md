@@ -4,11 +4,11 @@ Review branch `feature/go04-gmail-drive-launch` from main `ea86455`. For integra
 
 ## Try the Hub without Google
 
-Use Node 22 or 24 and a dedicated local PostgreSQL 17 instance. From repository root, with a local role allowed to create schemas, create an empty database called google_preview and run
+Use Node 22 or 24 and a dedicated local PostgreSQL 17 instance. From repository root, with a local role allowed to create schemas, create an empty database called eyekart_demo_google and run
 
 ```sh
 npm ci --prefix server --ignore-scripts
-export GO04_PREVIEW_DATABASE_URL=postgres://postgres@127.0.0.1:5432/google_preview
+export GO04_PREVIEW_DATABASE_URL=postgres://postgres@127.0.0.1:5432/eyekart_demo_google
 node server/scripts/google-preview.js
 ```
 

@@ -7,7 +7,7 @@ const publicRoutes = new Set(['/', '/index.html', '/robots.txt', '/sitemap.xml',
 const publicAssets = new Set(['images/spexlens-wordmark.svg', 'images/spexlens-black.svg',
   'images/spexlens-white.svg', 'aurora/web/03-aurora-coast.webp', 'admin/admin.html',
   'admin/admin.js', 'admin/admin.css', 'js/server-password-recovery.js',
-  'js/google-hub.js', 'css/google-hub.css']);
+  'js/business-authority.js', 'js/google-hub.js', 'css/google-hub.css']);
 
 async function restrict(req, reply) {
   const route = req.routeOptions.url;
