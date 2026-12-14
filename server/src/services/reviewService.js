@@ -3,9 +3,10 @@
  * Manages clinical prescription review workflows, role verification,
  * decision immutability, and clinical order status synchronization.
  */
-const { query } = require('../db/pool');
+const { query, withTransaction } = require('../db/pool');
 const { logAuditEvent } = require('./auditService');
 const { RX_STATES } = require('./prescriptionService');
+const config = require('../config/env');
 const notificationService = require('./notification/notificationService');
 
 /**
@@ -23,7 +24,7 @@ function verifyReviewerRole(role) {
 /**
  * Get Optometrist Review Queue
  */
-async function getReviewQueue({ status = RX_STATES.PENDING_OPTOMETRIST_REVIEW, limit = 50, offset = 0 } = {}) {
+async function getReviewQueue({ status = RX_STATES.PENDING_OPTOMETRIST_REVIEW, limit = 50, offset = 0, practitionerId = null } = {}) {
   let whereClause = `WHERE p.status = $1`;
   let params = [status];
 
@@ -31,6 +32,17 @@ async function getReviewQueue({ status = RX_STATES.PENDING_OPTOMETRIST_REVIEW, l
     whereClause = `WHERE p.status IN ('PENDING_OPTOMETRIST_REVIEW', 'SUBMITTED', 'CLARIFICATION_REQUIRED', 'APPROVED', 'REJECTED')`;
     params = [];
   }
+
+  if (practitionerId) {
+    params.push(practitionerId);
+    whereClause += ` AND EXISTS (
+      SELECT 1 FROM appointments a WHERE a.user_id = p.user_id AND a.practitioner_id = $${params.length}
+        AND a.status IN ('BOOKED', 'CONFIRMED', 'COMPLETED')
+    )`;
+  }
+  if (config.isDemo) whereClause += " AND EXISTS (SELECT 1 FROM users fixture WHERE fixture.id = p.user_id AND fixture.email LIKE '%@eyekart.test')";
+  limit = Math.min(100, Math.max(1, limit || 50));
+  offset = Math.min(100000, Math.max(0, offset || 0));
 
   const listSql = `
     SELECT 
@@ -75,366 +87,84 @@ async function getReviewQueue({ status = RX_STATES.PENDING_OPTOMETRIST_REVIEW, l
   };
 }
 
-/**
- * Optometrist Approves Prescription
- */
-async function approvePrescription({
-  prescriptionId,
-  reviewerId,
-  reviewerRole,
-  reviewerName,
-  notes = '',
-  ipAddress = null
-}) {
+const DECISIONS = {
+  APPROVE: {
+    status: RX_STATES.APPROVED, audit: 'PRESCRIPTION_APPROVED', message: 'PRESCRIPTION_APPROVED'
+  },
+  REJECT: {
+    status: RX_STATES.REJECTED, audit: 'PRESCRIPTION_REJECTED', message: 'PRESCRIPTION_REJECTED',
+    requiredNotes: 'REJECTION_REASON_REQUIRED'
+  },
+  REQUEST_CLARIFICATION: {
+    status: RX_STATES.CLARIFICATION_REQUIRED, audit: 'PRESCRIPTION_CLARIFICATION_REQUESTED',
+    message: 'PRESCRIPTION_CLARIFICATION_REQUIRED', requiredNotes: 'CLARIFICATION_NOTES_REQUIRED'
+  }
+};
+
+async function reviewPrescription(action, { prescriptionId, reviewerId, reviewerRole, reviewerName, notes, ipAddress }) {
   verifyReviewerRole(reviewerRole);
-
-  const rxRes = await query(`SELECT * FROM prescriptions WHERE id = $1`, [prescriptionId]);
-  if (rxRes.rows.length === 0) {
-    const err = new Error('Prescription not found.');
-    err.statusCode = 404;
-    err.code = 'PRESCRIPTION_NOT_FOUND';
-    throw err;
+  const decision = DECISIONS[action];
+  const cleanNotes = typeof notes === 'string' ? notes.trim() : '';
+  if ((decision.requiredNotes && cleanNotes.length < 3) || cleanNotes.length > 2000) {
+    throw Object.assign(new Error('Enter review notes between 3 and 2,000 characters.'), {
+      statusCode: 400, code: decision.requiredNotes || 'INVALID_REVIEW_NOTES'
+    });
   }
-  const rx = rxRes.rows[0];
-
-  if (rx.status === RX_STATES.APPROVED) {
-    const err = new Error('Prescription is already approved.');
-    err.statusCode = 400;
-    err.code = 'ALREADY_APPROVED';
-    throw err;
-  }
-
-  if (rx.status !== RX_STATES.PENDING_OPTOMETRIST_REVIEW && rx.status !== RX_STATES.SUBMITTED) {
-    const err = new Error(`Cannot approve prescription in state '${rx.status}'. Only pending prescriptions may be approved.`);
-    err.statusCode = 400;
-    err.code = 'ILLEGAL_PRESCRIPTION_STATE_TRANSITION';
-    throw err;
-  }
-
-  // 1. Record immutable review event
-  const reviewRes = await query(
-    `INSERT INTO prescription_reviews (
-      prescription_id, revision_number,
-      reviewer_id, reviewer_role, reviewer_name,
-      action, notes
-    ) VALUES ($1, $2, $3, $4, $5, 'APPROVE', $6)
-    RETURNING *`,
-    [
-      rx.id,
-      rx.current_revision,
-      reviewerId,
-      reviewerRole,
-      reviewerName,
-      notes || 'Prescription parameters clinically verified and approved for laboratory surfacing.'
-    ]
-  );
-  const review = reviewRes.rows[0];
-
-  // 2. Update prescription status
-  const updatedRxRes = await query(
-    `UPDATE prescriptions 
-     SET status = $1, updated_at = CURRENT_TIMESTAMP 
-     WHERE id = $2 
-     RETURNING *`,
-    [RX_STATES.APPROVED, rx.id]
-  );
-  const updatedRx = updatedRxRes.rows[0];
-
-  // 3. Synchronize linked order
-  if (rx.order_id) {
-    await query(
-      `UPDATE orders 
-       SET prescription_status = 'APPROVED',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1`,
-      [rx.order_id]
-    );
-  }
-
-  // 4. Clinical Audit Log
-  await logAuditEvent({
-    actorId: reviewerId,
-    actorRole: reviewerRole,
-    ipAddress,
-    action: 'PRESCRIPTION_APPROVED',
-    entity: 'Prescription',
-    entityId: rx.id,
-    metadata: {
-      revision: rx.current_revision,
-      reviewerName,
-      orderId: rx.order_id
+  const result = await withTransaction(async client => {
+    const { rows: [rx] } = await client.query(`
+      SELECT p.* FROM prescriptions p WHERE p.id::text = $1
+       AND ($2::boolean OR EXISTS (
+          SELECT 1 FROM appointments a WHERE a.user_id = p.user_id AND a.practitioner_id = $3
+            AND a.status IN ('BOOKED', 'CONFIRMED', 'COMPLETED')
+        ))
+       AND (NOT $4::boolean OR EXISTS (SELECT 1 FROM users fixture WHERE fixture.id = p.user_id AND fixture.email LIKE '%@eyekart.test'))
+      FOR UPDATE
+    `, [prescriptionId, reviewerRole === 'ADMIN', reviewerId, config.isDemo]);
+    if (!rx) throw Object.assign(new Error('Prescription not found.'), { statusCode: 404, code: 'PRESCRIPTION_NOT_FOUND' });
+    if (![RX_STATES.PENDING_OPTOMETRIST_REVIEW, RX_STATES.SUBMITTED].includes(rx.status)) {
+      throw Object.assign(new Error('This prescription is no longer awaiting review.'), {
+        statusCode: 409, code: 'ILLEGAL_PRESCRIPTION_STATE_TRANSITION'
+      });
     }
+    const { rows: [review] } = await client.query(`
+      INSERT INTO prescription_reviews (prescription_id, revision_number, reviewer_id, reviewer_role, reviewer_name, action, notes)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *
+    `, [rx.id, rx.current_revision, reviewerId, reviewerRole, reviewerName, action, cleanNotes]);
+    const { rows: [prescription] } = await client.query(`
+      UPDATE prescriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *
+    `, [decision.status, rx.id]);
+    if (rx.order_id) {
+      await client.query('UPDATE orders SET prescription_status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [
+        decision.status, rx.order_id
+      ]);
+    }
+    await logAuditEvent({
+      actorId: reviewerId, actorRole: reviewerRole, ipAddress, action: decision.audit,
+      entity: 'Prescription', entityId: rx.id, metadata: { revision: rx.current_revision, orderId: rx.order_id }
+    }, client);
+    return { prescription, review };
   });
 
-  // Notify customer of clinical approval
+  // The notice points to the account and excludes examination findings.
+  const rx = result.prescription;
   try {
-    const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [rx.user_id]);
-    const u = userRes.rows[0];
-    const recipient = u?.phone || u?.email;
-    const channel = u?.phone ? 'SMS' : 'EMAIL';
+    const { rows: [user] } = await query('SELECT phone, email FROM users WHERE id = $1', [rx.user_id]);
+    const recipient = user?.phone || user?.email;
     if (recipient) {
-      notificationService.sendTransactionalNotification({
-        userId: rx.user_id,
-        recipient,
-        channel,
-        templateId: 'PRESCRIPTION_APPROVED',
-        payload: { prescriptionId: rx.id, reviewerName },
-        resourceId: rx.id,
-        ipAddress
-      }).catch(() => {});
+      await notificationService.sendTransactionalNotification({
+        userId: rx.user_id, recipient, channel: user.phone ? 'SMS' : 'EMAIL', templateId: decision.message,
+        payload: { prescriptionId: rx.id }, resourceId: rx.id, ipAddress
+      });
     }
-  } catch {}
-
-  return {
-    prescription: updatedRx,
-    review
-  };
-}
-
-/**
- * Optometrist Rejects Prescription
- */
-async function rejectPrescription({
-  prescriptionId,
-  reviewerId,
-  reviewerRole,
-  reviewerName,
-  notes,
-  ipAddress = null
-}) {
-  verifyReviewerRole(reviewerRole);
-
-  if (!notes || typeof notes !== 'string' || notes.trim().length < 3) {
-    const err = new Error('A clear clinical explanation is required when rejecting a prescription.');
-    err.statusCode = 400;
-    err.code = 'REJECTION_REASON_REQUIRED';
-    throw err;
+  } catch (error) {
+    console.warn('[Review] Status notice failed:', error.code || 'NOTIFICATION_ERROR');
   }
-
-  const rxRes = await query(`SELECT * FROM prescriptions WHERE id = $1`, [prescriptionId]);
-  if (rxRes.rows.length === 0) {
-    const err = new Error('Prescription not found.');
-    err.statusCode = 404;
-    err.code = 'PRESCRIPTION_NOT_FOUND';
-    throw err;
-  }
-  const rx = rxRes.rows[0];
-
-  if (rx.status === RX_STATES.REJECTED) {
-    const err = new Error('Prescription is already rejected.');
-    err.statusCode = 400;
-    err.code = 'ALREADY_REJECTED';
-    throw err;
-  }
-
-  if (rx.status !== RX_STATES.PENDING_OPTOMETRIST_REVIEW && rx.status !== RX_STATES.SUBMITTED) {
-    const err = new Error(`Cannot reject prescription in state '${rx.status}'. Only pending prescriptions may be rejected.`);
-    err.statusCode = 400;
-    err.code = 'ILLEGAL_PRESCRIPTION_STATE_TRANSITION';
-    throw err;
-  }
-
-  // 1. Record immutable review event
-  const reviewRes = await query(
-    `INSERT INTO prescription_reviews (
-      prescription_id, revision_number,
-      reviewer_id, reviewer_role, reviewer_name,
-      action, notes
-    ) VALUES ($1, $2, $3, $4, $5, 'REJECT', $6)
-    RETURNING *`,
-    [
-      rx.id,
-      rx.current_revision,
-      reviewerId,
-      reviewerRole,
-      reviewerName,
-      notes.trim()
-    ]
-  );
-  const review = reviewRes.rows[0];
-
-  // 2. Update prescription status
-  const updatedRxRes = await query(
-    `UPDATE prescriptions 
-     SET status = $1, updated_at = CURRENT_TIMESTAMP 
-     WHERE id = $2 
-     RETURNING *`,
-    [RX_STATES.REJECTED, rx.id]
-  );
-  const updatedRx = updatedRxRes.rows[0];
-
-  // 3. Synchronize linked order
-  if (rx.order_id) {
-    await query(
-      `UPDATE orders 
-       SET prescription_status = 'REJECTED',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1`,
-      [rx.order_id]
-    );
-  }
-
-  // 4. Clinical Audit Log
-  await logAuditEvent({
-    actorId: reviewerId,
-    actorRole: reviewerRole,
-    ipAddress,
-    action: 'PRESCRIPTION_REJECTED',
-    entity: 'Prescription',
-    entityId: rx.id,
-    metadata: {
-      revision: rx.current_revision,
-      reviewerName,
-      reason: notes.trim(),
-      orderId: rx.order_id
-    }
-  });
-
-  // Notify customer of clinical rejection
-  try {
-    const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [rx.user_id]);
-    const u = userRes.rows[0];
-    const recipient = u?.phone || u?.email;
-    const channel = u?.phone ? 'SMS' : 'EMAIL';
-    if (recipient) {
-      notificationService.sendTransactionalNotification({
-        userId: rx.user_id,
-        recipient,
-        channel,
-        templateId: 'PRESCRIPTION_REJECTED',
-        payload: { prescriptionId: rx.id, notes: notes.trim() },
-        resourceId: rx.id,
-        ipAddress
-      }).catch(() => {});
-    }
-  } catch {}
-
-  return {
-    prescription: updatedRx,
-    review
-  };
-}
-
-/**
- * Optometrist Requests Clarification from Customer
- */
-async function requestClarification({
-  prescriptionId,
-  reviewerId,
-  reviewerRole,
-  reviewerName,
-  notes,
-  ipAddress = null
-}) {
-  verifyReviewerRole(reviewerRole);
-
-  if (!notes || typeof notes !== 'string' || notes.trim().length < 3) {
-    const err = new Error('Clinical clarification instructions are required.');
-    err.statusCode = 400;
-    err.code = 'CLARIFICATION_NOTES_REQUIRED';
-    throw err;
-  }
-
-  const rxRes = await query(`SELECT * FROM prescriptions WHERE id = $1`, [prescriptionId]);
-  if (rxRes.rows.length === 0) {
-    const err = new Error('Prescription not found.');
-    err.statusCode = 404;
-    err.code = 'PRESCRIPTION_NOT_FOUND';
-    throw err;
-  }
-  const rx = rxRes.rows[0];
-
-  if (rx.status !== RX_STATES.PENDING_OPTOMETRIST_REVIEW && rx.status !== RX_STATES.SUBMITTED) {
-    const err = new Error(`Cannot request clarification for prescription in state '${rx.status}'. Only pending prescriptions may be placed on hold for clarification.`);
-    err.statusCode = 400;
-    err.code = 'ILLEGAL_PRESCRIPTION_STATE_TRANSITION';
-    throw err;
-  }
-
-  // 1. Record immutable review event
-  const reviewRes = await query(
-    `INSERT INTO prescription_reviews (
-      prescription_id, revision_number,
-      reviewer_id, reviewer_role, reviewer_name,
-      action, notes
-    ) VALUES ($1, $2, $3, $4, $5, 'REQUEST_CLARIFICATION', $6)
-    RETURNING *`,
-    [
-      rx.id,
-      rx.current_revision,
-      reviewerId,
-      reviewerRole,
-      reviewerName,
-      notes.trim()
-    ]
-  );
-  const review = reviewRes.rows[0];
-
-  // 2. Update prescription status
-  const updatedRxRes = await query(
-    `UPDATE prescriptions 
-     SET status = $1, updated_at = CURRENT_TIMESTAMP 
-     WHERE id = $2 
-     RETURNING *`,
-    [RX_STATES.CLARIFICATION_REQUIRED, rx.id]
-  );
-  const updatedRx = updatedRxRes.rows[0];
-
-  // 3. Synchronize linked order
-  if (rx.order_id) {
-    await query(
-      `UPDATE orders 
-       SET prescription_status = 'CLARIFICATION_REQUIRED',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1`,
-      [rx.order_id]
-    );
-  }
-
-  // 4. Clinical Audit Log
-  await logAuditEvent({
-    actorId: reviewerId,
-    actorRole: reviewerRole,
-    ipAddress,
-    action: 'PRESCRIPTION_CLARIFICATION_REQUESTED',
-    entity: 'Prescription',
-    entityId: rx.id,
-    metadata: {
-      revision: rx.current_revision,
-      reviewerName,
-      notes: notes.trim(),
-      orderId: rx.order_id
-    }
-  });
-
-  // Notify customer of clinical clarification request
-  try {
-    const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [rx.user_id]);
-    const u = userRes.rows[0];
-    const recipient = u?.phone || u?.email;
-    const channel = u?.phone ? 'SMS' : 'EMAIL';
-    if (recipient) {
-      notificationService.sendTransactionalNotification({
-        userId: rx.user_id,
-        recipient,
-        channel,
-        templateId: 'PRESCRIPTION_CLARIFICATION_REQUIRED',
-        payload: { prescriptionId: rx.id, notes: notes.trim() },
-        resourceId: rx.id,
-        ipAddress
-      }).catch(() => {});
-    }
-  } catch {}
-
-  return {
-    prescription: updatedRx,
-    review
-  };
+  return result;
 }
 
 module.exports = {
   getReviewQueue,
-  approvePrescription,
-  rejectPrescription,
-  requestClarification
+  approvePrescription: data => reviewPrescription('APPROVE', data),
+  rejectPrescription: data => reviewPrescription('REJECT', data),
+  requestClarification: data => reviewPrescription('REQUEST_CLARIFICATION', data)
 };

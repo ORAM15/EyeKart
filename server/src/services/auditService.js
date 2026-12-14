@@ -49,7 +49,7 @@ async function logAuditEvent({
   entityId = null,
   correlationId = null,
   metadata = {}
-}) {
+}, client = null) {
   if (!action || !entity) {
     throw new Error('Audit log requires action and entity');
   }
@@ -57,8 +57,9 @@ async function logAuditEvent({
   const cleanMeta = sanitizeAuditMetadata(metadata);
   const cleanCorrelationId = correlationId ? String(correlationId).trim().substring(0, 64) : null;
 
+  const execute = client ? client.query.bind(client) : query;
   try {
-    const res = await query(
+    const res = await execute(
       `INSERT INTO audit_logs (actor_id, actor_role, ip_address, user_agent, action, entity, entity_id, correlation_id, metadata)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id, created_at, correlation_id`,
@@ -66,7 +67,8 @@ async function logAuditEvent({
     );
     return res.rows[0];
   } catch (err) {
-    // Non-blocking error for main application flow, but logged to stderr
+    if (client) throw err;
+    // Non-blocking error for legacy callers without a transaction
     console.error('[EyeKart Audit Failure] Could not persist audit log:', err.message);
     return null;
   }

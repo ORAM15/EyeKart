@@ -70,111 +70,83 @@ async function getPaymentStatus({ attemptId, userId, userRole }) {
  * @param {number} [ttlMinutes=30]
  */
 async function expirePendingPayments(ttlMinutes = 30) {
-  const client = await getClient();
-  const expiredAttempts = [];
-
-  try {
-    await client.query('BEGIN');
-
-    // Find pending attempts older than threshold
-    const findRes = await client.query(
-      `SELECT pa.id, pa.order_id, o.user_id as order_user_id, o.order_number
-       FROM payment_attempts pa
-       JOIN orders o ON pa.order_id = o.id
-       WHERE pa.status IN ('INITIATED', 'PENDING')
-         AND pa.created_at < NOW() - ($1 || ' minutes')::interval
-       FOR UPDATE OF pa`,
-      [ttlMinutes]
-    );
-
-    for (const row of findRes.rows) {
-      await client.query(
-        `UPDATE payment_attempts
-         SET status = 'EXPIRED',
-             failure_reason = 'Payment attempt timed out / expired',
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $1`,
-        [row.id]
-      );
-
-      // Check if there are other pending attempts for this order
-      const remainingPending = await client.query(
-        `SELECT id FROM payment_attempts
-         WHERE order_id = $1 AND status IN ('INITIATED', 'PENDING') AND id != $2`,
-        [row.order_id, row.id]
-      );
-
-      if (remainingPending.rows.length === 0) {
-        await client.query(
-          `UPDATE orders
-           SET payment_status = 'EXPIRED',
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = $1 AND payment_status IN ('INITIATED', 'PENDING')`,
-          [row.order_id]
-        );
-
-        // Release reserved stock
-        try {
-          await releaseStock({
-            orderId: row.order_id,
-            actorId: row.order_user_id
-          });
-        } catch (stockErr) {
-          console.error(`[expirePendingPayments] Error releasing stock for order ${row.order_id}:`, stockErr.message);
-        }
-      }
-
-      await logAuditEvent({
-        actorId: row.order_user_id,
-        actorRole: 'SYSTEM',
-        action: 'PAYMENT_EXPIRED',
-        entity: 'Order',
-        entityId: row.order_id,
-        metadata: { attemptId: row.id, ttlMinutes }
-      });
-
-      expiredAttempts.push({
-        id: row.id,
-        orderId: row.order_id,
-        userId: row.order_user_id,
-        orderNumber: row.order_number
-      });
-    }
-
-    await client.query('COMMIT');
-
-    // Trigger async payment expiration notification
-    for (const exp of expiredAttempts) {
-      (async () => {
-        try {
-          const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [exp.userId]);
-          const user = userRes.rows[0];
-          const recipient = user?.phone || user?.email;
-          const channel = user?.phone ? 'SMS' : 'EMAIL';
-          if (recipient) {
-            await notificationService.sendTransactionalNotification({
-              userId: exp.userId,
-              recipient,
-              channel,
-              templateId: 'PAYMENT_EXPIRED',
-              payload: { orderNumber: exp.orderNumber },
-              resourceId: exp.id
-            });
-          }
-        } catch {}
-      })();
-    }
-
-    return {
-      expiredCount: expiredAttempts.length,
-      expiredAttemptIds: expiredAttempts.map(e => e.id)
-    };
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
+  if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 43200) {
+    throw Object.assign(new Error('Expiration age must be between 1 and 43200 minutes.'), {
+      statusCode: 400, code: 'INVALID_EXPIRATION_AGE'
+    });
   }
+  const expiredAttempts = [];
+  const candidates = await query(`
+    SELECT DISTINCT order_id FROM payment_attempts
+    WHERE status IN ('INITIATED', 'PENDING') AND created_at < NOW() - ($1 * interval '1 minute')
+    ORDER BY order_id LIMIT 100
+  `, [ttlMinutes]);
+
+  for (const { order_id: orderId } of candidates.rows) {
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
+      const { rows: [order] } = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+      if (!order) {
+        await client.query('ROLLBACK');
+        continue;
+      }
+      const { rows: attempts } = await client.query(`
+        UPDATE payment_attempts SET status = 'EXPIRED', failure_reason = 'Payment attempt timed out',
+          updated_at = CURRENT_TIMESTAMP
+        WHERE order_id = $1 AND status IN ('INITIATED', 'PENDING') AND created_at < NOW() - ($2 * interval '1 minute')
+        RETURNING id
+      `, [orderId, ttlMinutes]);
+      if (attempts.length && ['CREATED', 'PAYMENT_PENDING'].includes(order.status) && order.payment_status !== 'SUCCESS') {
+        const result = await client.query(`
+          UPDATE orders SET status = 'EXPIRED', payment_status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP
+          WHERE id = $1 AND NOT EXISTS (
+            SELECT 1 FROM payment_attempts WHERE order_id = $1 AND status IN ('INITIATED', 'PENDING', 'SUCCESS')
+          )
+        `, [orderId]);
+        if (result.rowCount) await releaseStock({ client, orderId, actorId: order.user_id });
+      }
+      for (const { id } of attempts) {
+        await logAuditEvent({ actorId: order.user_id, actorRole: 'SYSTEM', action: 'PAYMENT_EXPIRED',
+          entity: 'Order', entityId: orderId, metadata: { attemptId: id, ttlMinutes } }, client);
+      }
+      await client.query('COMMIT');
+      expiredAttempts.push(...attempts.map(({ id }) => ({ id, orderId, userId: order.user_id, orderNumber: order.order_number })));
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  // Trigger async payment expiration notification
+  for (const exp of expiredAttempts) {
+    await (async () => {
+      try {
+        const userRes = await query(`SELECT phone, email FROM users WHERE id = $1`, [exp.userId]);
+        const user = userRes.rows[0];
+        const recipient = user?.phone || user?.email;
+        const channel = user?.phone ? 'SMS' : 'EMAIL';
+        if (recipient) {
+          await notificationService.sendTransactionalNotification({
+            userId: exp.userId,
+            recipient,
+            channel,
+            templateId: 'PAYMENT_EXPIRED',
+            payload: { orderNumber: exp.orderNumber },
+            resourceId: exp.id
+          });
+        }
+      } catch {}
+    })();
+  }
+
+  return {
+    expiredCount: expiredAttempts.length,
+    expiredAttemptIds: expiredAttempts.map(e => e.id)
+  };
+
 }
 
 module.exports = {

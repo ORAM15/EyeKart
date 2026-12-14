@@ -1250,25 +1250,8 @@
         break;
       }
       case 'booking-confirm': {
-        // QA2 — refuse offline BEFORE any validation or save: no request
-        // is created, no ref is issued, the dossier keeps "Ref issued on
-        // submit" and the form stays usable. Route through the ONE shared
-        // appointment guard in eyekart-store.js
-        // (window.EyeKartAppointmentGuard). Fallback: if the store failed
-        // to load, the same refusal applies from navigator.onLine
-        // directly, so an offline click can never save a request even
-        // without the store. (The guard definition itself lives in
-        // exactly one place: eyekart-store.js.)
-        var aptGuard = global.EyeKartAppointmentGuard;
-        if (aptGuard) { if (!aptGuard()) break; }
-        else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-          toast("You're offline — your eye-test request was not saved. Reconnect and submit again — no reference was issued.", 'wifi_off');
-          break;
-        }
-        var formC = btn.closest('form') || doc;
-        if (!validateBooking(formC)) break;
-        var dataC = gatherBooking(formC);
-        showBookingConfirmation(btn, dataC);
+        // Redirect to the authoritative server-backed booking page (#server-customer).
+        nav('book-eye-test');
         break;
       }
       case 'time-slot': {
@@ -1324,53 +1307,8 @@
         break;
       }
       case 'pay-pending': {
-        // QA1 — the LIVE click path for ALL FIVE visible payment controls
-        // (desktop checkout #trigger-stk-button; both mobile-checkout
-        // "Save pending order" buttons; the 3D studio "Express M-PESA
-        // Checkout" button; the booking-page "Save order" button) runs
-        // through this one case — the capture-phase delegation above stops
-        // propagation, so the M-PESA service's own button listeners never
-        // fire for these buttons. Route it through the ONE shared
-        // transaction guard in mpesa-service.js
-        // (window.EyeKartCheckoutGuard). While offline: refuse, show the
-        // honest message, create NO order — no quote, no order id, no
-        // localStorage order, no payment attempt. Fallback: if the M-PESA
-        // service failed to load, the same refusal applies from
-        // navigator.onLine directly, so an offline click can never create
-        // an order even without the service. (The guard definition itself
-        // lives in exactly one place: mpesa-service.js.)
-        var guard = global.EyeKartCheckoutGuard;
-        if (guard) { if (!guard()) break; }
-        else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-          toast("You're offline — checkout needs a connection. No order was created.", 'wifi_off');
-          break;
-        }
-        // AUD-1-P2-02 — the number the customer entered (readCheckoutPhone
-        // above) is the number the saved order must carry. placeOrder()
-        // accepts orderData.userPhone for exactly this; passing {} always
-        // fell back to the hardcoded demo number even after the customer
-        // typed their own line. The no-number path below is the original
-        // call, unchanged.
-        var enteredPhone = readCheckoutPhone(doc);
-        var order = null;
-        if (enteredPhone) {
-          if (store && store.placeOrder) { try { order = store.placeOrder({ userPhone: enteredPhone }); } catch (e) { order = null; } }
-        } else {
-          if (store && store.placeOrder) { try { order = store.placeOrder({}); } catch (e) { order = null; } }
-        }
-        var oid = (order && (order.orderId || order.id)) || ('EK-PENDING-' + Date.now());
-        // WKF-1: replace the previous pending notice in place instead of
-        // stacking a new one per click (two clicks used to stack two
-        // notices with different order refs).
-        var prevPending = doc.getElementById('ek-pay-pending-notice');
-        if (prevPending && prevPending.parentNode) prevPending.parentNode.removeChild(prevPending);
-        var div = doc.createElement('div');
-        div.id = 'ek-pay-pending-notice';
-        div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
-        div.innerHTML = '<p><strong>Payment pending — no M-PESA push was sent.</strong></p>' +
-          '<p>Order ' + esc(oid) + ' is saved on this device. Pay at the clinic or via M-PESA Till 889211, then show this reference.</p>';
-        btn.parentNode.insertBefore(div, btn.nextSibling);
-        toast('Payment pending — order ' + oid + ' saved. No M-PESA push was sent.', 'payments');
+        // Authoritative checkout lives on the server-backed checkout page (#server-checkout).
+        nav('checkout');
         break;
       }
       case 'download': {
@@ -1691,32 +1629,7 @@
     if (!form || !form.getAttribute || form.getAttribute('data-ek-action') !== 'booking-form') return;
     e.preventDefault();
     e.stopPropagation();
-    // QA2 — refuse offline BEFORE any validation or save (same guard as
-    // the 'booking-confirm' case above): no request is created, no ref is
-    // issued, the form stays visible and the dossier keeps "Ref issued on
-    // submit". Fallback from navigator.onLine directly if the store
-    // guard failed to load.
-    var aptGuard2 = global.EyeKartAppointmentGuard;
-    if (aptGuard2) { if (!aptGuard2()) return; }
-    else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      toast("You're offline — your eye-test request was not saved. Reconnect and submit again — no reference was issued.", 'wifi_off');
-      return;
-    }
-    if (!validateBooking(form)) return;
-    var data = gatherBooking(form);
-    var apt = store && store.bookAppointment ? store.bookAppointment(data) : null;
-    var conf = bookingConfirmation(data, apt);
-    // QA2: null means the submission was refused offline — show nothing
-    // and leave the form visible for a retry once back online.
-    if (!conf) return;
-    var div = doc.createElement('div');
-    div.className = 'bg-surface-container-low rounded-xl p-4 mt-4';
-    div.innerHTML = conf.html;
-    form.parentNode.insertBefore(div, form.nextSibling);
-    var refEl2 = doc.getElementById('dossier-ref');
-    if (refEl2) refEl2.textContent = conf.ref;
-    form.style.display = 'none';
-    if (!apt) toast('Exam request saved (' + conf.ref + ') — the clinic confirms by phone.', 'event_available');
+    nav('book-eye-test');
   }, true);
 
   // Filter changes reset pagination to page 1 (runtime filters run first:

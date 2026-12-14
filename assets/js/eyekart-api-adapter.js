@@ -11,8 +11,8 @@
    * Dynamically resolves the API base URL.
    * Priority:
    * 1. Explicit window.EYEKART_CONFIG.API_BASE or window.__EYEKART_API_BASE__
-   * 2. Local development fallback: if window.location is localhost or 127.0.0.1 on port 3000, use port 3001
-   * 3. Same-origin / production fallback: relative path '' (e.g. /api/...)
+   * 2. Same-origin Fastify on any port, including the Cloud preview on 3000.
+   * Split-port development servers must explicitly configure their API base.
    */
   function resolveDefaultApiBase(win) {
     const targetWin = win || (typeof window !== 'undefined' ? window : null);
@@ -26,21 +26,6 @@
 
     if (typeof targetWin.__EYEKART_API_BASE__ === 'string') {
       return targetWin.__EYEKART_API_BASE__;
-    }
-
-    if (targetWin.location) {
-      const hostname = targetWin.location.hostname;
-      const port = targetWin.location.port;
-
-      // Local development workflow: Python serve.py serves frontend on 3000, Fastify serves backend on 3001
-      if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '3000') {
-        const protocol = targetWin.location.protocol || 'http:';
-        return `${protocol}//${hostname}:3001`;
-      }
-
-      // Production / Staging / Same-origin reverse proxy:
-      // Return empty string to allow standard relative API requests (e.g. /api/health)
-      return '';
     }
 
     return '';
@@ -593,12 +578,15 @@
      * { success, status, receiptNumber, alreadyProcessed, attempt }.
      * Guarded: no payment while offline (QA1).
      */
-    async confirmDemoPayment(params = {}) {
+    async confirmDemoPayment(attemptIdOrParams = {}) {
       const refused = this._guarded('checkout');
       if (refused) return refused;
+      const payload = typeof attemptIdOrParams === 'string'
+        ? { attemptId: attemptIdOrParams }
+        : (attemptIdOrParams || {});
       return this._fetch('/api/payments/demo/confirm', {
         method: 'POST',
-        body: JSON.stringify(params)
+        body: JSON.stringify(payload)
       });
     }
 
@@ -677,6 +665,43 @@
         method: 'POST',
         body: JSON.stringify({ reason, notes: reason })
       });
+    }
+
+    async uploadPrescriptionForReview(file, previouslyUploadedDocumentId = null, onDocumentStored = () => {}) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Reconnect to submit a prescription.');
+      }
+      const requireSuccess = result => {
+        if (result.ok && result.data?.success) return result.data;
+        if (result.status === 401) throw new Error('Sign in to your Spexlens account before submitting a prescription.');
+        const error = result.data?.error;
+        throw new Error(error?.message || (typeof error === 'string' && error) || 'Spexlens could not save the prescription. Try again.');
+      };
+      let documentId = previouslyUploadedDocumentId;
+      if (!documentId) {
+        if (!file || file.size > 10 * 1024 * 1024) throw new Error('Choose one prescription file under 10 MB.');
+        const { intent } = requireSuccess(await this.createStorageUploadIntent({
+          fileName: file.name, mimeType: file.type, fileSize: file.size
+        }));
+        const encoded = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.onerror = () => reject(new Error('The selected file could not be read.'));
+          reader.readAsDataURL(file);
+        });
+        const { document } = requireSuccess(await this.confirmStorageUpload({
+          uploadToken: intent.uploadToken, fileContentBase64: encoded
+        }));
+        documentId = document.id;
+        onDocumentStored(documentId);
+      }
+      const { prescription } = requireSuccess(await this.createPrescription({
+        documentId, prescriptionMode: 'UPLOAD', source: 'CUSTOMER_UPLOAD', autoSubmit: true
+      }));
+      if (prescription.status !== 'PENDING_OPTOMETRIST_REVIEW') {
+        throw new Error('The prescription review request is not confirmed yet.');
+      }
+      return prescription;
     }
 
     /**

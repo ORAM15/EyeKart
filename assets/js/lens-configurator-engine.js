@@ -10,8 +10,9 @@
     constructor() {
       this.activeSku = 'EK-902';
       this.activeVariant = 'Standard';
-      this.framePrice = 18500;
+      this.framePrice = null;
       this.selectedLensType = 'Digital Single Vision';
+      this.selectedLensKey = 'Digital Single Vision';
       this.lensBasePrice = 0;
       this.selectedIndex = '1.67';
       this.indexPrice = 8200;
@@ -21,59 +22,41 @@
       this.verificationStatus = 'USER_ENTERED';
     }
 
-    init() {
-      console.info('[EyeKart Lens Engine] Initializing Lens Configurator...');
-      const DOM = (global.EyeKartDOMMap && global.EyeKartDOMMap.lensConfigurator) || {};
+    isPlanoLens() {
+      return this.selectedLensType === 'Digital Non-Rx Screen' || this.selectedLensKey === 'Blue Defense Plano';
+    }
 
-      // 1. Resolve active SKU and variant from URL or store with fallback
-      let hasUrlSku = false;
-      let activeVariant = null;
-      if (typeof window !== 'undefined' && window.location && window.location.search) {
-        const params = new URLSearchParams(window.location.search);
-        const urlSku = params.get('sku');
-        if (urlSku) {
-          this.activeSku = urlSku.replace(/[^A-Za-z0-9\-_]/g, '').trim() || 'EK-902';
-          hasUrlSku = true;
-        }
-        const urlVariant = params.get('variant');
-        if (urlVariant) {
-          activeVariant = decodeURIComponent(urlVariant).trim();
-        }
-      }
-      if (!hasUrlSku && global.EyeKartStore) {
-        this.activeSku = global.EyeKartStore.getSelectedSku() || 'EK-902';
-      }
-      if (!activeVariant && global.EyeKartStore) {
-        activeVariant = global.EyeKartStore.getActiveVariant();
-      }
+    effectiveIndexPrice() {
+      return this.isPlanoLens() ? 0 : (this.indexPrice || 0);
+    }
 
-      const frame = global.CatalogService ? global.CatalogService.getBySku(this.activeSku) : null;
-      if (frame) {
-        // GAL-1 (QA7a): the frame price is the ACTIVE VARIANT's price,
-        // not the base — a variant with its own price must flow into the
-        // frame line and the total. All variants are base-priced today,
-        // so this is a no-op on live data. (Falls back to the first
-        // variant when no variant was specified anywhere yet.)
-        this.framePrice = frame.price;
-        const vName = activeVariant || (frame.variants && frame.variants[0] && frame.variants[0].name);
-        const activeV = (frame.variants || []).find(v => v.name === vName);
-        if (activeV && typeof activeV.price === 'number') this.framePrice = activeV.price;
-        else if (activeV && typeof activeV.priceDelta === 'number') this.framePrice = frame.price + activeV.priceDelta;
-        if (!activeVariant && frame.variants && frame.variants.length > 0) {
-          activeVariant = frame.variants[0].name;
-        }
-        if (global.EyeKartStore) {
-          global.EyeKartStore.setSelectedSku(frame.sku);
-        }
+    async init() {
+      if (!document.getElementById('lens-checkout') || this.initializing) return;
+      this.initializing = true;
+      const DOM = global.EyeKartDOMMap?.lensConfigurator || {};
+      const store = global.EyeKartStore;
+      const params = new URLSearchParams(global.location.search);
+      this.activeSku = (params.get('sku') ?? store?.getSelectedSku() ?? 'EK-902').trim().toUpperCase();
+      const requestedVariant = params.get('variant')?.trim() || store?.getActiveVariant();
+      const [{ frame, status }, lensPrices, clinical] = await Promise.all([
+        global.CatalogService.getExactBySku(this.activeSku), this._getLensPrices(), this._getClinicalAvailability()
+      ]);
+      this.lensPrices = lensPrices;
+      this.clinical = clinical;
+      const verified = status === 'verified';
+      const variant = frame?.variants.find(option => option.name === requestedVariant) || frame?.variants[0];
+      this.activeVariant = variant?.name || 'Standard';
+      this.framePrice = verified ? (variant?.price ?? frame.price) : null;
+      if (verified) {
+        store?.setSelectedSku(frame.sku);
+        store?.setActiveVariant(this.activeVariant);
       }
+      const priorMode = store?.getPrescriptionMode();
+      this.prescriptionMode = ['manual', 'upload', 'saved'].includes(priorMode) ? priorMode : 'manual';
 
-      this.activeVariant = activeVariant || 'Standard';
-      if (global.EyeKartStore) {
-        global.EyeKartStore.setActiveVariant(this.activeVariant);
-        this.prescriptionMode = global.EyeKartStore.getPrescriptionMode() || 'manual';
-      }
-
-      this._bindFrameSummary(frame);
+      this._bindFrameSummary(frame, status);
+      this._bindPurchaseAvailability(frame, status);
+      this._setClinicalAvailability();
       this._bindPrescriptionTabs(DOM);
       this._bindPrescriptionGrid(DOM);
       this._bindLensOptions(DOM);
@@ -82,76 +65,96 @@
       this._bindPdSliders(DOM);
       this._bindRxUpload(DOM);
       this._bindFormReset(DOM);
-      this._bindSubmitCta(frame, DOM);
+      this._bindSubmitCta(frame);
       this._updateIndexGuidance();
       this.updateTotal();
     }
 
-    _bindFrameSummary(frame) {
-      if (!frame) return;
-      // Silhouette Confirmation card title
-      // J02: scope the rewrite away from the footer — the old document-wide
-      // match also rewrote the footer "The Nairobi Optical Gazette" heading
-      // (font-title-md + 'The ') to the frame name. The card title + badge
-      // rewrites below are the intended targets and are unaffected.
-      const cardTitles = Array.from(document.querySelectorAll('span, h2, h3, h4')).filter(s =>
-        s.textContent && (s.textContent.includes('Mara Round') || s.textContent.includes('EK-') || s.textContent.includes('The ')) &&
-        !s.closest('footer')
-      );
-      cardTitles.forEach(el => {
-        if (el.classList.contains('font-title-md') || (el.classList.contains('uppercase') && el.classList.contains('font-bold'))) {
-          el.textContent = `${frame.sku} — ${frame.name}`;
-        }
-      });
-
-      // Update frame subtitle / variant on Silhouette card
-      const cardSubtitles = document.querySelectorAll('span.font-body-sm.text-body-sm.text-outline, .font-body-sm.text-on-surface-variant');
-      cardSubtitles.forEach(el => {
-        if (el.textContent.includes('Obsidian') || el.textContent.includes('Titanium Core') || el.textContent.includes('Japanese Acetate')) {
-          el.textContent = `${this.activeVariant} • ${frame.material}`;
-        }
-      });
-
-      // Bottom bar frame title
-      const bottomBarTitle = document.querySelector('.fixed.bottom-0 .font-label-md.text-primary');
-      if (bottomBarTitle) {
-        bottomBarTitle.textContent = `${frame.sku} — ${frame.name}`;
+    async _getLensPrices() {
+      try {
+        const response = await global.fetch('/api/pricing/lens-options', {
+          signal: global.AbortSignal.timeout(3500), cache: 'no-store'
+        });
+        if (!response.ok) return null;
+        const { pricesMinor } = await response.json();
+        return pricesMinor?.type && pricesMinor?.index && pricesMinor?.coating ? pricesMinor : null;
+      } catch {
+        return null;
       }
+    }
 
-      // Update frame base price line in bottom bar
-      // QA B2 follow-up: match the <strong> price element ONLY. The old
-      // 'strong, span' query matched the outer "Frame:" label span first
-      // (its parent div contains 'Frame:'), and writing the price into
-      // it wiped the "Frame:" label — then updateTotal()'s lens finder
-      // overwrote the same span with the lens amount, so the bottom bar
-      // showed "KSh 8,200 + 1.67 BlueShield: KSh 8,200" and no frame
-      // price at all (pre-existing on main, verified on pristine
-      // 99092a7). The <strong>'s own parent is the "Frame:" span, so
-      // this still matches the right element.
-      const framePriceSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
-        s.parentElement?.textContent?.includes('Frame:') || s.textContent.includes('18,500') || s.textContent.includes('13,800')
-      );
-      if (framePriceSpan) {
-        framePriceSpan.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(this.framePrice) : `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
+    async _getClinicalAvailability() {
+      try {
+        const response = await global.fetch('/api/prescriptions/intake-status', {
+          signal: global.AbortSignal.timeout(3500), cache: 'no-store'
+        });
+        if (response.ok) return await response.json();
+      } catch {
+        // Keep clinical controls unavailable until the server confirms intake.
       }
+      return { enabled: false, uploadsEnabled: false };
+    }
 
-      // Update Base Frame display price on the Silhouette card
-      const baseFrameLabel = Array.from(document.querySelectorAll('span, p')).find(el => 
-        el.textContent.trim() === 'Base Frame' || el.textContent.includes('Frame Silhouette')
-      );
-      if (baseFrameLabel && baseFrameLabel.nextElementSibling) {
-        baseFrameLabel.nextElementSibling.textContent = global.CatalogService ? global.CatalogService.formatPriceKSh(this.framePrice) : `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
+    _setClinicalAvailability() {
+      const section = document.querySelector('[data-prescription-input]');
+      const notice = document.getElementById('lens-clinical-status');
+      if (section) section.hidden = this.clinical.enabled !== true;
+      if (notice) notice.hidden = this.clinical.enabled === true;
+      if (this.clinical.enabled) return;
+      this.prescriptionMode = 'no_rx';
+      this.verificationStatus = 'PLANO_NO_RX';
+      for (const input of document.querySelectorAll('input[name="vision_type"]')) {
+        const plano = input.value === 'screen_zeropower';
+        input.disabled = !plano;
+        input.checked = plano;
+        if (plano) input.dispatchEvent(new Event('change', { bubbles: true }));
       }
+    }
 
-      // Update thumbnail image
-      const thumbImgs = document.querySelectorAll('img');
-      thumbImgs.forEach(img => {
-        if (img.src && (img.src.includes('A-A0OcWm8xlyml') || img.src.includes('AqBDCZmb2Whb'))) {
-          if (frame.gallery && frame.gallery[0]) {
-            img.src = frame.gallery[0];
-            img.alt = `${frame.sku} ${frame.name}`;
-          }
+    _bindFrameSummary(frame, status) {
+      const name = frame?.name || 'Frame unavailable';
+      const subtitle = frame ? [this.activeVariant, frame.material].filter(Boolean).join(' · ') : '';
+      for (const element of document.querySelectorAll('[data-lens-frame-name]')) element.textContent = name;
+      for (const element of document.querySelectorAll('[data-lens-frame-variant]')) element.textContent = subtitle;
+      const skuEl = document.querySelector('[data-lens-frame-sku]');
+      if (skuEl) skuEl.textContent = frame ? `SKU: ${frame.sku}` : '';
+      const availability = document.querySelector('[data-lens-frame-availability]');
+      if (availability) {
+        availability.textContent = status === 'verified' ? (frame.stock > 0 ? 'In stock' : 'Out of stock')
+          : (status === 'preview' ? 'Catalog preview' : 'Unavailable');
+      }
+      const image = frame?.gallery?.[0];
+      for (const thumbnail of document.querySelectorAll('[data-lens-frame-photo]')) {
+        if (image) {
+          thumbnail.src = image;
+          thumbnail.alt = name;
+          thumbnail.hidden = false;
         }
+      }
+    }
+
+    _bindPurchaseAvailability(frame, status) {
+      const notice = document.getElementById('lens-frame-status');
+      const checkout = document.getElementById('lens-checkout');
+      const verified = status === 'verified';
+      const setMessage = (error = '') => {
+        this.purchasable = !error;
+        if (checkout) checkout.disabled = !!error;
+        if (notice) {
+          notice.textContent = error;
+          notice.hidden = !error;
+        }
+      };
+      if (status === 'missing') setMessage('This frame is no longer in the catalog. Choose another frame to continue.');
+      else if (!verified || !navigator.onLine) setMessage('Reconnect and reload to check the selected frame and current prices.');
+      else if (frame.stock <= 0) setMessage('This frame is out of stock. Choose another frame before checkout.');
+      else if (!this.lensPrices) setMessage('Current lens prices are unavailable. Reload to try again.');
+      else setMessage();
+
+      global.addEventListener('offline', () => {
+        this.framePrice = null;
+        setMessage('You are offline. Reconnect and reload to check current pricing.');
+        this.updateTotal();
       });
     }
 
@@ -164,12 +167,10 @@
           const method = tab.getAttribute('data-method') || 'manual';
           this.prescriptionMode = method;
 
-          if (this.selectedLensType === 'Digital Non-Rx Screen') {
+          if (this.isPlanoLens()) {
             this.verificationStatus = 'PLANO_NO_RX';
           } else if (method === 'upload') {
             this.verificationStatus = 'PENDING_OPTOMETRIST_REVIEW';
-          } else if (method === 'whatsapp') {
-            this.verificationStatus = 'PENDING_SUBMISSION';
           } else {
             this.verificationStatus = 'USER_ENTERED';
           }
@@ -182,11 +183,10 @@
           }
 
           // Tab side-effects: upload shows its file panel, saved loads the
-          // stored Rx into the OD/OS grid, WhatsApp opens the handoff.
+          // stored Rx into the OD/OS grid.
           const uploadPanel = document.getElementById('rx-upload-panel');
           if (uploadPanel) uploadPanel.classList.toggle('hidden', method !== 'upload');
           if (method === 'saved') this._loadSavedRx();
-          if (method === 'whatsapp') this._openPrescriptionWhatsApp();
         });
       });
 
@@ -215,59 +215,57 @@
       }
     }
 
-    // "WhatsApp / Email" tab: open the WhatsApp handoff with the current
-    // prescription summary, same pattern as the dispatcher's join action
-    // (wa.me link, EyeKart clinic number already used across the site).
-    _openPrescriptionWhatsApp() {
-      this._saveInputsToStore();
-      const rx = (global.EyeKartStore && global.EyeKartStore.getPrescription)
-        ? global.EyeKartStore.getPrescription() : null;
-      const frame = global.CatalogService ? global.CatalogService.getBySku(this.activeSku) : null;
-      const fmtEye = (eye) => eye
-        ? `SPH ${eye.sph || '—'} / CYL ${eye.cyl || '—'} / AXIS ${eye.axis || '—'} / ADD ${eye.add || '—'}`
-        : 'not entered';
-      const lines = [
-        'Hi Spexlens, here is my prescription for ' + (frame ? frame.sku + ' — ' + frame.name : this.activeSku) + ':',
-        'Right eye (OD): ' + fmtEye(rx && rx.od),
-        'Left eye (OS): ' + fmtEye(rx && rx.os),
-        'PD: ' + (rx && rx.pd ? rx.pd + ' mm' : 'not measured yet'),
-        'Lens: ' + this.selectedLensType + ' • ' + this.selectedIndex + ' index',
-        'Please confirm this prescription before glazing.'
-      ];
-      const url = 'https://wa.me/254700393527?text=' + encodeURIComponent(lines.join('\n'));
-      if (typeof window !== 'undefined' && window.open) window.open(url, '_blank');
-    }
-
-    // Upload tab: real file picker — list the chosen filenames and mark the
-    // prescription as pending optometrist review.
-    _bindRxUpload(dom) {
+    // A selection is provisional until storage and the clinical queue confirm it.
+    _bindRxUpload() {
       const input = document.getElementById('rx-upload-input');
       const list = document.getElementById('rx-upload-list');
       const status = document.getElementById('rx-upload-status');
-      if (!input || input.__eyekart_bound) return;
+      if (!input || !status || input.__eyekart_bound) return;
       input.__eyekart_bound = true;
+      input.multiple = false;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry prescription submission';
+      retry.hidden = true;
+      status.after(retry);
+      let documentId;
+      const submit = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (!this.clinical.uploadsEnabled) {
+          status.textContent = 'Prescription uploads are currently unavailable.';
+          retry.hidden = false;
+          input.value = '';
+          if (list) list.textContent = '';
+          return;
+        }
+        input.disabled = true;
+        retry.disabled = true;
+        status.textContent = 'Saving prescription and requesting review…';
+        try {
+          const api = new global.EyeKartApiAdapterClass('');
+          const prescription = await api.uploadPrescriptionForReview(file, documentId, id => { documentId = id; });
+          this.uploadedPrescriptionId = prescription.id;
+          global.EyeKartStore?.setPrescriptionMode('upload');
+          status.textContent = 'Prescription saved. Optometrist review requested.';
+          retry.hidden = true;
+        } catch (error) {
+          status.textContent = documentId ? 'File saved. Review request pending. ' + error.message : error.message;
+          retry.hidden = false;
+        } finally {
+          input.disabled = false;
+          retry.disabled = false;
+        }
+      };
+      retry.addEventListener('click', submit);
       input.addEventListener('change', () => {
-        const files = Array.prototype.slice.call(input.files || []);
-        this.uploadedRxFiles = files.map(f => f.name);
-        if (list) {
-          list.innerHTML = '';
-          files.forEach(f => {
-            const li = document.createElement('li');
-            li.textContent = '• ' + f.name;
-            list.appendChild(li);
-          });
-        }
-        if (status) {
-          status.textContent = files.length
-            ? files.length + ' file' + (files.length === 1 ? '' : 's') + ' chosen — our optometrist will review before glazing.'
-            : 'No file chosen yet.';
-        }
-        if (files.length && global.EyeKartStore) {
-          global.EyeKartStore.setPrescriptionMode('upload');
-          if (global.EyeKartStore.showToast) {
-            global.EyeKartStore.showToast(files.length + ' prescription file' + (files.length === 1 ? '' : 's') + ' attached for optometrist review.', 'upload_file');
-          }
-        }
+        const file = input.files?.[0];
+        this.uploadedPrescriptionId = undefined;
+        documentId = undefined;
+        retry.hidden = true;
+        if (list) list.textContent = file?.name || '';
+        if (file) submit();
+        else status.textContent = 'No file chosen yet.';
       });
     }
 
@@ -338,7 +336,7 @@
       if (uploadList) uploadList.innerHTML = '';
       const uploadStatus = document.getElementById('rx-upload-status');
       if (uploadStatus) uploadStatus.textContent = 'No file chosen yet.';
-      this.uploadedRxFiles = [];
+      this.uploadedPrescriptionId = undefined;
 
       // Vision-card highlight follows the (reset) checked radio.
       const checkedVision = document.querySelector('input[name="vision_type"]:checked');
@@ -499,7 +497,11 @@
       let suggestedLabel = 'Suggested lens index: 1.50 / 1.56 (Standard)';
       let description = `Based on your diopter load (|SPH| ${maxSph.toFixed(2)}D), standard or thin profile lenses provide excellent visual clarity with minimal thickness.`;
 
-      if (maxSph > 6.00) {
+      if (this.isPlanoLens()) {
+        suggestedIndex = '1.50';
+        suggestedLabel = 'Plano lenses: no index surcharge';
+        description = 'Plano (non-prescription) lenses have no optical power, so lens index cannot change thickness — no index surcharge applies. The KSh 1,800 is the blue-light filter lens itself.';
+      } else if (maxSph > 6.00) {
         suggestedIndex = '1.74';
         suggestedLabel = 'Suggested lens index: 1.74 (Ultra-Thin)';
         description = `Based on your high diopter load (|SPH| ${maxSph.toFixed(2)}D), 1.74 high-index lenses prevent unsightly lens edge protrusion and reduce optical weight by up to 45%.`;
@@ -517,7 +519,7 @@
 
       // Update recommendation badge in Step 4
       const badge = Array.from(document.querySelectorAll('span')).find(s => 
-        s.textContent && (s.textContent.includes('Recommendation:') || s.textContent.includes('Suggested lens index:'))
+        s.textContent && (s.textContent.includes('Recommendation:') || s.textContent.includes('Suggested lens index:') || s.textContent.includes('Plano lenses:'))
       );
       if (badge) {
         badge.textContent = suggestedLabel;
@@ -525,10 +527,20 @@
 
       // Update explanatory paragraph in Step 4
       const pDesc = Array.from(document.querySelectorAll('p')).find(p => 
-        p.textContent && (p.textContent.includes('high-index lenses prevent unsightly') || p.textContent.includes('Based on your'))
+        p.textContent && (p.textContent.includes('high-index lenses prevent unsightly') || p.textContent.includes('Based on your') || p.textContent.includes('Plano (non-prescription)'))
       );
       if (pDesc) {
         pDesc.textContent = description;
+      }
+    }
+
+    _showOptionPrice(input, minor) {
+      if (minor == null) return;
+      const price = [...(input.closest('label')?.querySelectorAll('.font-data-metric') || [])]
+        .find(node => node.textContent.includes('KSh'));
+      if (price) {
+        const amount = new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(minor / 100);
+        price.textContent = (minor ? '+ ' : '') + 'KSh ' + amount;
       }
     }
 
@@ -554,25 +566,36 @@
         'progressive': 'Free-Form Progressive'
       };
 
+      const lensKeys = {
+        single_distance: 'Single Vision (Distance)',
+        single_reading: 'Single Vision (Near)',
+        screen_zeropower: 'Blue Defense Plano',
+        anti_fatigue: 'anti_fatigue',
+        progressive: 'Free-Form Progressive'
+      };
+      const selectVision = value => {
+        this.selectedLensKey = lensKeys[value] || 'Digital Single Vision';
+        const storedPrice = this.lensPrices?.type[this.selectedLensKey];
+        this.lensBasePrice = storedPrice == null ? (visionPrices[value] || 0) : storedPrice / 100;
+        this.selectedLensType = visionTitles[value] || 'Digital Single Vision';
+      };
       visionInputs.forEach(input => {
+        this._showOptionPrice(input, this.lensPrices?.type[lensKeys[input.value] || 'Digital Single Vision']);
         if (input.checked) {
-          this.lensBasePrice = visionPrices[input.value] !== undefined ? visionPrices[input.value] : 0;
-          this.selectedLensType = visionTitles[input.value] || 'Digital Single Vision';
+          selectVision(input.value);
         }
         if (input.__eyekart_bound) return;
         input.__eyekart_bound = true;
         input.addEventListener('change', () => {
-          this.lensBasePrice = visionPrices[input.value] !== undefined ? visionPrices[input.value] : 0;
-          this.selectedLensType = visionTitles[input.value] || 'Digital Single Vision';
+          selectVision(input.value);
           if (input.value === 'screen_zeropower') {
             this.verificationStatus = 'PLANO_NO_RX';
           } else if (this.prescriptionMode === 'upload') {
             this.verificationStatus = 'PENDING_OPTOMETRIST_REVIEW';
-          } else if (this.prescriptionMode === 'whatsapp') {
-            this.verificationStatus = 'PENDING_SUBMISSION';
           } else {
             this.verificationStatus = 'USER_ENTERED';
           }
+          this._updateIndexGuidance();
           this.updateTotal();
         });
       });
@@ -581,22 +604,23 @@
       const indexInputs = document.querySelectorAll(dom.lensIndexRadios || 'input[name="lens_index"]');
       const indexPrices = {
         '1.50': 0,
-        '1.56': 2500,
-        '1.60': 5000,
+        '1.56': 2400,
+        '1.60': 4800,
         '1.61': 5000,
         '1.67': 8200,
-        '1.74': 13000
+        '1.74': 14500
       };
 
       indexInputs.forEach(input => {
+        this._showOptionPrice(input, this.lensPrices?.index[input.value]);
         if (input.checked) {
-          this.indexPrice = indexPrices[input.value] !== undefined ? indexPrices[input.value] : 8200;
+          this.indexPrice = (this.lensPrices?.index[input.value] ?? (indexPrices[input.value] ?? 8200) * 100) / 100;
           this.selectedIndex = input.value;
         }
         if (input.__eyekart_bound) return;
         input.__eyekart_bound = true;
         input.addEventListener('change', () => {
-          this.indexPrice = indexPrices[input.value] !== undefined ? indexPrices[input.value] : 8200;
+          this.indexPrice = (this.lensPrices?.index[input.value] ?? (indexPrices[input.value] ?? 8200) * 100) / 100;
           this.selectedIndex = input.value;
           this.updateTotal();
         });
@@ -609,6 +633,8 @@
         const label = cb.closest('label');
         if (!label || (!label.textContent.includes('Anti-Glare') && !label.textContent.includes('BlueShield') && !label.textContent.includes('Hard-Coat'))) return;
 
+        const title = label.querySelector('.font-title-md')?.textContent?.trim();
+        this._showOptionPrice(cb, this.lensPrices?.coating[title]);
         if (cb.__eyekart_coating_bound) return;
         cb.__eyekart_coating_bound = true;
         cb.addEventListener('change', () => {
@@ -630,7 +656,10 @@
         if (cb && cb.checked) {
           const title = lbl.querySelector('.font-title-md')?.textContent?.trim() || 'Coating';
           this.selectedCoatings.push(title);
-          if (lbl.textContent.includes('+ KSh')) {
+          const storedPrice = this.lensPrices?.coating[title];
+          if (storedPrice != null) {
+            extraCoatPrice += storedPrice / 100;
+          } else if (lbl.textContent.includes('+ KSh')) {
             const match = lbl.textContent.match(/\+\s*KSh\s*([0-9,]+)/);
             if (match) {
               extraCoatPrice += parseInt(match[1].replace(/,/g, ''), 10);
@@ -660,39 +689,16 @@
     }
 
     updateTotal() {
-      const total = this.framePrice + this.lensBasePrice + this.indexPrice + this.coatingsPrice;
-      
-      // Update bottom bar breakdown
-      // QA B2 follow-up: match <strong> price elements only (see the
-      // note above _bindFrameSummary's framePriceSpan — the old
-      // 'strong, span' queries matched the outer label spans and wiped
-      // them). The frame amount is the <strong> inside the "Frame:"
-      // label span; the lens amount is the <strong> inside the
-      // "1.67 BlueShield:" label span.
-      const frameSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
-        s.parentElement?.textContent?.includes('Frame:')
-      );
-      if (frameSpan) {
-        frameSpan.textContent = `KSh ${Number(this.framePrice).toLocaleString('en-KE')}`;
+      const lensAddons = this.lensBasePrice + this.effectiveIndexPrice() + this.coatingsPrice;
+      const hasFramePrice = Number.isFinite(this.framePrice);
+      const total = hasFramePrice && this.lensPrices ? this.framePrice + lensAddons : null;
+      for (const node of document.querySelectorAll('[data-lens-frame-price]')) {
+        node.textContent = hasFramePrice ? global.CatalogService.formatPriceKSh(this.framePrice) : 'Unavailable';
       }
-
-      const lensSpan = Array.from(document.querySelectorAll('.fixed.bottom-0 strong')).find(s =>
-        s.parentElement?.textContent?.includes('BlueShield:')
-      );
-      if (lensSpan) {
-        const lensAddons = this.lensBasePrice + this.indexPrice + this.coatingsPrice;
-        lensSpan.textContent = `KSh ${Number(lensAddons).toLocaleString('en-KE')}`;
-      }
-
-      // Update bottom bar total price and any price metric
-      const totalEls = Array.from(document.querySelectorAll('.font-data-metric, .price-display, .font-headline-sm, .font-display-lg')).filter(el => 
-        el.closest('.fixed, [class*="bottom-0"]') || el.classList.contains('font-display-lg')
-      );
-      totalEls.forEach(el => {
-        if (el.textContent.includes('KSh') || el.classList.contains('font-data-metric') || el.classList.contains('text-headline-sm')) {
-          el.textContent = `KSh ${Number(total).toLocaleString('en-KE')}`;
-        }
-      });
+      const addonEl = document.querySelector('[data-lens-addon-price]');
+      if (addonEl) addonEl.textContent = total == null ? 'Unavailable' : global.CatalogService.formatPriceKSh(lensAddons);
+      const totalEl = document.querySelector('[data-lens-total-price]');
+      if (totalEl) totalEl.textContent = total == null ? 'Unavailable' : global.CatalogService.formatPriceKSh(total);
 
       // Update bottom bar subtitle
       const bottomBarSubtitle = document.querySelector('.fixed.bottom-0 .font-body-sm.text-xs.text-on-surface-variant');
@@ -703,90 +709,93 @@
       return total;
     }
 
-    _bindSubmitCta(frame, dom) {
-      // Find bottom bar checkout CTA button specifically
-      const ctaBtns = Array.from(document.querySelectorAll('.fixed.bottom-0 a[data-path="cart"], .fixed.bottom-0 a, a[data-path="cart"]')).filter(a => 
-        a.textContent && (a.textContent.includes('Continue to Review') || a.textContent.includes('Checkout'))
-      );
+    _bindSubmitCta(frame) {
+      const checkout = document.getElementById('lens-checkout');
+      if (!checkout) return;
+      checkout.addEventListener('click', async event => {
+        event.preventDefault();
+        if (!this.purchasable || this.savingCart || !navigator.onLine) return;
+        if (!this.clinical.enabled && this.selectedLensKey !== 'Blue Defense Plano') return;
 
-      ctaBtns.forEach(btn => {
-        if (btn.__eyekart_lens_cta_bound) return;
-        btn.__eyekart_lens_cta_bound = true;
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopImmediatePropagation();
+        if (this.prescriptionMode === 'upload' && !this.uploadedPrescriptionId && !this.isPlanoLens()) {
+          global.EyeKartStore?.showToast('Submit the prescription for review before adding these lenses.', 'warning');
+          return;
+        }
 
-          // Prescription Validation Rule:
-          // If in manual mode, verify that any non-zero CYL has a valid AXIS (1-180)
-          if (this.prescriptionMode === 'manual' && this.selectedLensType !== 'Digital Non-Rx Screen') {
-            const selects = document.querySelectorAll('select');
-            const numInputs = document.querySelectorAll('input[type="number"]');
-
-            const odCyl = parseFloat(selects[1]?.value) || 0;
-            const osCyl = parseFloat(selects[4]?.value) || 0;
-            const odAxisRaw = numInputs[0]?.value ? String(numInputs[0].value).trim() : '';
-            const osAxisRaw = numInputs[1]?.value ? String(numInputs[1].value).trim() : '';
-            const odAxis = parseInt(odAxisRaw, 10);
-            const osAxis = parseInt(osAxisRaw, 10);
-
-            const odInvalid = (odCyl !== 0) && (!odAxisRaw || isNaN(odAxis) || odAxis < 1 || odAxis > 180);
-            const osInvalid = (osCyl !== 0) && (!osAxisRaw || isNaN(osAxis) || osAxis < 1 || osAxis > 180);
-
-            if (odInvalid || osInvalid) {
-              const eyeName = (odInvalid && osInvalid) ? 'both eyes (OD & OS)' : (odInvalid ? 'Right Eye (OD)' : 'Left Eye (OS)');
-              const warnMsg = `Prescription Validation Warning: Astigmatism (CYL) in ${eyeName} requires an AXIS angle between 1° and 180°.`;
-              if (global.EyeKartStore && global.EyeKartStore.showToast) {
-                global.EyeKartStore.showToast(warnMsg, 'warning');
-              }
-              if (odInvalid && numInputs[0]) {
-                numInputs[0].classList.add('border-alert-clinical', 'ring-2', 'ring-alert-clinical');
-                numInputs[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                numInputs[0].focus();
-              } else if (osInvalid && numInputs[1]) {
-                numInputs[1].classList.add('border-alert-clinical', 'ring-2', 'ring-alert-clinical');
-                numInputs[1].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                numInputs[1].focus();
-              }
-              return false;
-            }
-          }
-
-          // Clear any previous validation highlights
+        // Prescription Validation Rule:
+        // If in manual mode, verify that any non-zero CYL has a valid AXIS (1-180)
+        if (this.prescriptionMode === 'manual' && !this.isPlanoLens()) {
+          const selects = document.querySelectorAll('select');
           const numInputs = document.querySelectorAll('input[type="number"]');
-          numInputs.forEach(i => i.classList.remove('border-alert-clinical', 'ring-2', 'ring-alert-clinical'));
 
-          this._saveInputsToStore();
-          const total = this.updateTotal();
+          const odCyl = parseFloat(selects[1]?.value) || 0;
+          const osCyl = parseFloat(selects[4]?.value) || 0;
+          const odAxisRaw = numInputs[0]?.value ? String(numInputs[0].value).trim() : '';
+          const osAxisRaw = numInputs[1]?.value ? String(numInputs[1].value).trim() : '';
+          const odAxis = parseInt(odAxisRaw, 10);
+          const osAxis = parseInt(osAxisRaw, 10);
 
-          if (global.EyeKartStore) {
-            const activeFrame = frame || global.CatalogService?.getBySku(this.activeSku);
-            const lensConfigData = {
-              lensType: this.selectedLensType,
-              index: this.selectedIndex,
-              coatings: this.selectedCoatings,
-              lensPrice: this.lensBasePrice + this.indexPrice + this.coatingsPrice,
-              prescriptionMode: this.prescriptionMode,
-              verificationStatus: this.verificationStatus
-            };
-            global.EyeKartStore.setLensConfig(lensConfigData);
+          const odInvalid = (odCyl !== 0) && (!odAxisRaw || isNaN(odAxis) || odAxis < 1 || odAxis > 180);
+          const osInvalid = (osCyl !== 0) && (!osAxisRaw || isNaN(osAxis) || osAxis < 1 || osAxis > 180);
 
-            const cartItem = {
-              sku: activeFrame ? activeFrame.sku : this.activeSku,
-              name: activeFrame ? activeFrame.name : 'Precision Optical Pair',
-              variant: this.activeVariant || (activeFrame?.variants?.[0]?.name) || 'Standard',
-              lensConfig: lensConfigData,
-              framePrice: this.framePrice,
-              totalPrice: total,
-              qty: 1
-            };
-
-            global.EyeKartStore.addCartItem(cartItem);
-
-            if (global.EyeKartRouter) {
-              global.EyeKartRouter.navigate('cart');
+          if (odInvalid || osInvalid) {
+            const eyeName = (odInvalid && osInvalid) ? 'both eyes (OD & OS)' : (odInvalid ? 'Right Eye (OD)' : 'Left Eye (OS)');
+            const warnMsg = `Prescription Validation Warning: Astigmatism (CYL) in ${eyeName} requires an AXIS angle between 1° and 180°.`;
+            if (global.EyeKartStore && global.EyeKartStore.showToast) {
+              global.EyeKartStore.showToast(warnMsg, 'warning');
             }
+            if (odInvalid && numInputs[0]) {
+              numInputs[0].classList.add('border-alert-clinical', 'ring-2', 'ring-alert-clinical');
+              numInputs[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+              numInputs[0].focus();
+            } else if (osInvalid && numInputs[1]) {
+              numInputs[1].classList.add('border-alert-clinical', 'ring-2', 'ring-alert-clinical');
+              numInputs[1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+              numInputs[1].focus();
+            }
+            return false;
           }
-        }, true);
+        }
+
+        // Clear any previous validation highlights
+        const numInputs = document.querySelectorAll('input[type="number"]');
+        numInputs.forEach(i => i.classList.remove('border-alert-clinical', 'ring-2', 'ring-alert-clinical'));
+
+        if (this.clinical.enabled && this.selectedLensKey !== 'Blue Defense Plano') this._saveInputsToStore();
+        const total = this.updateTotal();
+
+        if (global.EyeKartStore) {
+          const lensConfigData = {
+            lensType: this.selectedLensKey,
+            index: this.selectedIndex,
+            coatings: this.selectedCoatings,
+            lensPrice: this.lensBasePrice + this.effectiveIndexPrice() + this.coatingsPrice,
+            prescriptionMode: this.selectedLensKey === 'Blue Defense Plano' ? 'no_rx' : this.prescriptionMode,
+            prescriptionId: this.prescriptionMode === 'upload' ? this.uploadedPrescriptionId : undefined,
+            verificationStatus: this.verificationStatus
+          };
+          global.EyeKartStore.setLensConfig(lensConfigData);
+
+          const cartItem = {
+            sku: frame.sku,
+            name: frame.name,
+            variant: this.activeVariant,
+            lensConfig: lensConfigData,
+            framePrice: this.framePrice,
+            totalPrice: total,
+            qty: 1
+          };
+
+          this.savingCart = true;
+          checkout.disabled = true;
+          try {
+            const saved = await global.EyeKartStore.addCartItem(cartItem);
+            if (saved) global.EyeKartRouter?.navigate('cart');
+          } finally {
+            this.savingCart = false;
+            checkout.disabled = !this.purchasable;
+          }
+        }
       });
     }
   }

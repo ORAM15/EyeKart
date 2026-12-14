@@ -1151,17 +1151,31 @@ header a[aria-expanded="true"] + .ek-mega-panel { display: block !important; }
 html.ek-mobile-nav-scroll-lock,
 html.ek-mobile-nav-scroll-lock body { overflow: hidden; }
 
-/* ---- Spexlens temporary typographic wordmark (GO 05) ---- */
-/* Pure typographic lockup matching the existing Plus Jakarta Sans / Saltmere
-   visual language across light & dark themes and mobile/desktop viewports.
-   Marked with data-brand-slot="spexlens-logo" in HTML for trivial replacement
-   when the permanent Spexlens logo asset is ready. */
+/* GO 06 — common lockup for navigation, footer, checkout and print. */
 .spexlens-wordmark {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  column-gap: clamp(5px, .7vw, 10px);
+  align-content: center;
+  white-space: nowrap;
   line-height: 1;
   user-select: none;
+}
+.spexlens-wordmark::before {
+  content: "";
+  grid-row: 1 / span 2;
+  width: clamp(29px, 5vw, 42px);
+  align-self: center;
+  aspect-ratio: 780 / 525;
+  background: url("../images/spexlens-black.svg") center/contain no-repeat;
+  print-color-adjust: exact;
+}
+.dark .spexlens-wordmark::before {
+  background-image: url("../images/spexlens-white.svg");
+}
+@media (max-width: 380px) {
+  header .spexlens-wordmark__name { font-size: 1rem; }
+  header .spexlens-wordmark__sub { font-size: .45rem; letter-spacing: .12em; }
 }
 .spexlens-wordmark__name {
   font-family: var(--ek-font-sans);
@@ -1201,4 +1215,49 @@ html.ek-mobile-nav-scroll-lock body { overflow: hidden; }
 }
 .dark .spexlens-wordmark__sub {
   color: #81d1f0;
+}
+
+/* ---- Local Material Symbols Outlined WOFF2 (self-hosted icon font) ---- */
+span.material-symbols-outlined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+}
+
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('/assets/fonts/material-symbols/outlined.woff2') format('woff2');
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+.ek-mobile-nav-title::before {
+  content: "";
+  display: inline-block;
+  width: 34px;
+  height: 23px;
+  margin-right: 9px;
+  vertical-align: middle;
+  background: currentColor;
+  mask: url("../images/spexlens-black.svg") center/contain no-repeat;
+}
+@media print {
+  .spexlens-wordmark::before { background-image: url("../images/spexlens-black.svg") !important; }
+  .spexlens-wordmark span { color: #111 !important; }
 }

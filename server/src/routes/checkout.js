@@ -14,12 +14,13 @@ async function checkoutRoutes(fastify, options) {
   // POST /api/checkout/quote
   fastify.post('/api/checkout/quote', { preHandler: requireAuth }, async (req, reply) => {
     const userId = req.user ? req.user.id : null;
-    const { cartId, items, deliveryOption } = req.body || {};
+    const { cartId, items, deliveryOption, promotionCode } = req.body || {};
 
     const quote = await generateCheckoutQuote({
       userId,
       cartId,
       items,
+      promotionCode,
       deliveryOption: deliveryOption || 'STANDARD_NAIROBI'
     });
 

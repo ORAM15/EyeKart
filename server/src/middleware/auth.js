@@ -51,7 +51,10 @@ function requestOriginIsTrusted(req, value) {
     return false;
   }
   try {
-    if (new URL(origin).host === req.headers.host) return true;
+    if (req.headers.host) {
+      const expectedSameOrigin = `${req.protocol}://${req.headers.host}`;
+      if (origin === expectedSameOrigin) return true;
+    }
   } catch {
     return false;
   }
@@ -71,7 +74,7 @@ function csrfCheckPassed(req) {
 
   if (hasSessionCookie) {
     // Tier 1: cookie present — origin must be present and trusted.
-    return originTrusted || refererTrusted;
+    return req.headers.origin ? originTrusted : refererTrusted;
   }
   // Tier 2: no cookie — only reject a present-but-untrusted Origin.
   if (req.headers.origin && !originTrusted) return false;
@@ -157,10 +160,10 @@ function requireRole(requiredRole) {
         userAgent: req.headers['user-agent'],
         action: 'AUTHORIZATION_FAILURE',
         entity: 'Endpoint',
-        entityId: req.url,
+        entityId: req.url.split('?')[0],
         correlationId: req.id,
         metadata: {
-          path: req.url,
+          path: req.url.split('?')[0],
           method: req.method,
           requiredRole: allowed,
           userRole: req.user.role
@@ -196,10 +199,10 @@ function requireAnyRole(allowedRoles = []) {
         userAgent: req.headers['user-agent'],
         action: 'AUTHORIZATION_FAILURE',
         entity: 'Endpoint',
-        entityId: req.url,
+        entityId: req.url.split('?')[0],
         correlationId: req.id,
         metadata: {
-          path: req.url,
+          path: req.url.split('?')[0],
           method: req.method,
           permittedRoles: allowedRoles,
           userRole: req.user.role

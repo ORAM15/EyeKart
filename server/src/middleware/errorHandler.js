@@ -20,6 +20,10 @@ function sanitizeMessage(msg) {
 }
 
 function errorHandler(error, req, reply) {
+  const [, query] = req.url.split('?');
+  const path = req.routeOptions.url || 'unmatched';
+  // Framework and provider errors can echo a request URI in the message or stack.
+  const diagnostic = query === undefined ? error.message : 'Request failed';
   const reqId = req.id || req.headers['x-correlation-id'] || req.headers['x-request-id'] || 'unknown';
 
   let statusCode = error.statusCode || (error.validation ? 400 : 500);
@@ -37,12 +41,12 @@ function errorHandler(error, req, reply) {
     req.log.warn({
       correlationId: reqId,
       method: req.method,
-      url: req.url,
+      url: path,
       statusCode,
       errorCode,
       errorCategory,
-      validation: error.validation
-    }, `[API Validation Error] ${req.method} ${req.url}: ${error.message}`);
+      validation: query === undefined ? error.validation : undefined
+    }, `[API Validation Error] ${req.method} ${path}: ${diagnostic}`);
 
     return reply.status(400).send({
       success: false,
@@ -97,6 +101,11 @@ function errorHandler(error, req, reply) {
       errorCode = 'DATABASE_ERROR';
       safeMessage = config.isProd ? 'Internal Server Error' : (sanitizeMessage(error.message) || 'Database query error');
     }
+  } else if (error.code === 'CLINICAL_INTAKE_DISABLED' || error.code === 'STORAGE_PROVIDER_DISABLED') {
+    errorCategory = 'SERVICE_DISABLED';
+    statusCode = 503;
+    safeMessage = error.code === 'CLINICAL_INTAKE_DISABLED'
+      ? 'Prescription intake is currently unavailable.' : 'Prescription uploads are currently unavailable.';
   } else if (error.isProviderError || error.code === 'PROVIDER_DISABLED' || error.code === 'PROVIDER_ERROR' || error.code === 'PROVIDER_TIMEOUT') {
     // 3. External Provider Failure Classification
     errorCategory = 'EXTERNAL_PROVIDER';
@@ -119,20 +128,20 @@ function errorHandler(error, req, reply) {
   const logPayload = {
     correlationId: reqId,
     method: req.method,
-    url: req.url,
+    route: req.routeOptions.url || 'unmatched',
     statusCode,
     errorCode,
     errorCategory,
-    errorMessage: error.message,
-    stack: config.isProd ? undefined : error.stack,
+    errorMessage: diagnostic,
+    stack: config.isProd || query !== undefined ? undefined : error.stack,
     actorId: req.user?.id || 'ANONYMOUS',
     actorRole: req.user?.role || 'ANONYMOUS'
   };
 
   if (statusCode >= 500) {
-    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${path} (${errorCode}): ${diagnostic}`);
   } else {
-    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.url} (${errorCode}): ${error.message}`);
+    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${path} (${errorCode}): ${diagnostic}`);
   }
 
   reply.status(statusCode).send({

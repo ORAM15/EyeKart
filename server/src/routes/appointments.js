@@ -114,7 +114,7 @@ async function appointmentRoutes(fastify, options) {
     const { clinicId, practitionerId, status, date, limit, offset } = req.query || {};
     const result = await listOperationalAppointments({
       clinicId,
-      practitionerId,
+      practitionerId: req.user.role === 'ADMIN' ? practitionerId : req.user.id,
       status,
       date,
       limit,

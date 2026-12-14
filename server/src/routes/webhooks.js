@@ -2,6 +2,7 @@
  * EyeKart Phase 6.6 Webhook Ingress Routes
  * Handles incoming payment callbacks from external gateways (e.g. Safaricom Daraja).
  */
+const crypto = require('node:crypto');
 const webhookService = require('../services/webhookService');
 const { darajaInstance } = require('../services/payment');
 
@@ -31,7 +32,11 @@ async function webhookRoutes(fastify, options) {
       return 'none';
     }
     const incomingSecret = req.headers['x-webhook-secret'];
-    if (incomingSecret !== configuredSecret) {
+    const incomingBuf = typeof incomingSecret === 'string' ? Buffer.from(incomingSecret, 'utf8') : null;
+    const configuredBuf = Buffer.from(configuredSecret, 'utf8');
+    const matched = Boolean(incomingBuf) && incomingBuf.length === configuredBuf.length
+      && crypto.timingSafeEqual(incomingBuf, configuredBuf);
+    if (!matched) {
       reply.status(401).send({
         ResultCode: 1,
         ResultDesc: 'Unauthorized: Invalid webhook secret token'

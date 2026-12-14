@@ -6,10 +6,12 @@
 const { requireRole } = require('../middleware/auth');
 const { getRecentAuditLogs, queryAuditLogs, getAuditLogStats } = require('../services/auditService');
 const { listAllOrders, getOrderById, updateOrderStatus, cancelOrder } = require('../services/orderService');
-const { getAdminProducts, updateProduct } = require('../services/catalogService');
+const { getAdminProducts, updateProduct, createDraftProduct, listProductVariants, saveProductVariant } = require('../services/catalogService');
 const { adjustStock } = require('../services/inventoryService');
 const notificationService = require('../services/notification/notificationService');
-const { query } = require('../db/pool');
+const { importCatalog } = require('../db/seedCatalog');
+const { logAuditEvent } = require('../services/auditService');
+const { query, withTransaction } = require('../db/pool');
 
 async function adminRoutes(fastify, options) {
   // ==========================================
@@ -155,6 +157,48 @@ async function adminRoutes(fastify, options) {
     });
   });
 
+  fastify.post('/api/admin/products', {
+    preHandler: requireRole('ADMIN'),
+    schema: { body: {
+      type: 'object', required: ['sku', 'name', 'brand', 'shape', 'material', 'dimensions', 'basePrice'],
+      additionalProperties: false,
+      properties: {
+        sku: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,63}$' },
+        name: { type: 'string', maxLength: 128, pattern: '\\S' },
+        brand: { type: 'string', maxLength: 64, pattern: '\\S' },
+        shape: { type: 'string', maxLength: 32, pattern: '\\S' },
+        material: { type: 'string', maxLength: 255, pattern: '\\S' },
+        dimensions: { type: 'string', maxLength: 32, pattern: '\\S' },
+        categoryId: { type: 'string', maxLength: 64 },
+        basePrice: { type: 'number', minimum: 0, maximum: 9999999999.99, multipleOf: 0.01 }
+      }
+    } }
+  }, async (req, reply) => reply.code(201).send({
+    success: true, product: await createDraftProduct(req.body, req.user, req.ip)
+  }));
+
+  fastify.get('/api/admin/products/:sku/variants', { preHandler: requireRole('ADMIN') }, async req => ({
+    data: await listProductVariants(req.params.sku)
+  }));
+
+  fastify.put('/api/admin/products/:sku/variants/:suffix', {
+    preHandler: requireRole('ADMIN'),
+    schema: {
+      params: { type: 'object', required: ['sku', 'suffix'], properties: {
+        sku: { type: 'string', pattern: '^[A-Z0-9][A-Z0-9-]{1,63}$' },
+        suffix: { type: 'string', pattern: '^-[A-Z0-9]{1,15}$' }
+      } },
+      body: { type: 'object', additionalProperties: false, required: ['name', 'colorHex', 'priceDelta', 'active'], properties: {
+        name: { type: 'string', pattern: '\\S', maxLength: 64 },
+        colorHex: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
+        priceDelta: { type: 'number', minimum: 0, maximum: 9999999999.99, multipleOf: 0.01 },
+        active: { type: 'boolean' }
+      } }
+    }
+  }, async req => ({ data: await saveProductVariant(req.params.sku, {
+    ...req.body, suffix: req.params.suffix
+  }, req.user, req.ip) }));
+
   // Update product catalog attributes (price in KES >= 0, active state, etc.)
   fastify.patch('/api/admin/products/:sku', { preHandler: requireRole('ADMIN') }, async (req, reply) => {
     const updatedProduct = await updateProduct(
@@ -243,11 +287,105 @@ async function adminRoutes(fastify, options) {
   // ==========================================
   // 6. NOTIFICATION OUTBOX RELIABILITY MONITORING
   // ==========================================
+  fastify.post('/api/admin/notifications/outbox/process', { preHandler: requireRole('ADMIN') }, async () => {
+    const results = await notificationService.processOutbox();
+    return { success: true, count: results.length, completed: results.filter(row => row.success).length };
+  });
+
   fastify.get('/api/admin/notifications/outbox', { preHandler: requireRole('ADMIN') }, async (req, reply) => {
     const metrics = await notificationService.getOutboxMetrics();
     return reply.send({
       success: true,
       outbox: metrics
+    });
+  });
+
+  // ==========================================
+  // 7. CATALOG IMPORT TRIGGER (PR #119) & PAYMENTS RECONCILIATION
+  // ==========================================
+  fastify.post('/api/admin/catalog/import', {
+    preHandler: requireRole('ADMIN'),
+    schema: {
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          dryRun: { type: 'boolean', default: true },
+          confirm: { type: 'boolean', default: false }
+        }
+      }
+    }
+  }, async (req, reply) => {
+    if (!require('../config/env').isDemo) {
+      return reply.code(403).send({ success:false, code:'BUNDLED_CATALOG_DISABLED' });
+    }
+    const dryRun = req.body?.dryRun !== false;
+    const confirm = req.body?.confirm === true;
+    if (!dryRun && !confirm) {
+      return reply.status(400).send({
+        success: false,
+        code: 'CONFIRMATION_REQUIRED',
+        error: 'Set confirm=true to apply the catalog import.'
+      });
+    }
+    const result = await importCatalog({
+      db: dryRun ? null : { withTransaction },
+      dryRun,
+      allowLive: !dryRun && confirm
+    });
+    if (!dryRun) {
+      await logAuditEvent({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        ipAddress: req.ip,
+        correlationId: req.id,
+        action: 'CATALOG_IMPORTED',
+        entity: 'Catalog',
+        entityId: 'canonical-13',
+        metadata: result.summary
+      });
+    }
+    return reply.send({ success: true, summary: result.summary });
+  });
+
+  fastify.get('/api/admin/payments', {
+    preHandler: requireRole('ADMIN'),
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+          offset: { type: 'integer', minimum: 0, maximum: 100000, default: 0 },
+          status: { type: 'string', maxLength: 32 },
+          provider: { type: 'string', maxLength: 32 }
+        }
+      }
+    }
+  }, async (req, reply) => {
+    const limit = req.query.limit || 25;
+    const offset = req.query.offset || 0;
+    const status = req.query.status ? String(req.query.status).trim().toUpperCase() : null;
+    const provider = req.query.provider ? String(req.query.provider).trim().toUpperCase() : null;
+    const { rows } = await query(`
+      SELECT pa.id, pa.order_id, o.order_number, o.status AS order_status,
+        pa.provider, pa.payment_rail, pa.amount, pa.currency, pa.status,
+        pa.transaction_ref, pa.mpesa_receipt_number, pa.failure_reason,
+        pa.callback_received_at, pa.created_at, pa.updated_at,
+        count(*) OVER ()::int AS total
+      FROM payment_attempts pa
+      JOIN orders o ON o.id = pa.order_id
+      WHERE ($1::text IS NULL OR pa.status = $1)
+        AND ($2::text IS NULL OR pa.provider = $2)
+      ORDER BY pa.created_at DESC, pa.id DESC
+      LIMIT $3 OFFSET $4
+    `, [status, provider, limit, offset]);
+    const total = rows[0]?.total ?? 0;
+    return reply.send({
+      success: true,
+      data: rows.map(({ total: _total, ...row }) => row),
+      total,
+      limit,
+      offset
     });
   });
 }

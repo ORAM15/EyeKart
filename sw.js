@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). GO 03 caches the inference bundle and model
  * on their first use so ordinary storefront visits skip that download.
  */
-const VERSION = 'v6';
+const VERSION = 'v8';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -74,11 +74,14 @@ const PROTECTED_SEGMENTS = [
 // icons, and /favicon.ico (linked on every page; the fetch handler only
 // caches /assets/, so the root favicon would otherwise never be cached).
 const PRECACHE_STATIC = [
-  // CSS (all 5 stylesheets the 4 pages load).
+  // CSS (all stylesheets the core pages load).
+  '/assets/css/eyekart-tailwind.css',
+  '/assets/fonts/material-symbols/outlined.woff2',
   '/assets/css/eyekart-dark.css',
   '/assets/css/eyekart-design-system.css',
   '/assets/css/eyekart-editorial.css',
   '/assets/css/eyekart-flow.css',
+  '/assets/css/eyekart-hero-carousel.css',
   '/assets/css/eyekart-premium.css',
   '/assets/css/spexlens-aurora.css',
   // JS — every script the 4 pages load on start (static tags + the dynamic
@@ -90,14 +93,16 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-router.js',
   '/assets/js/eyekart-runtime.js',
   '/assets/js/eyekart-theme.js',
+  '/assets/js/eyekart-accessibility.js',
+  '/assets/js/eyekart-site-content.js',
   '/assets/js/eyekart-actions.js',
   '/assets/js/eyekart-dom-map.js',
-  '/assets/js/eyekart-tailwind-config.js',
   '/assets/js/eyekart-api-adapter.js',
   '/assets/js/account-engine.js',
   '/assets/js/booking-engine.js',
   '/assets/js/lens-configurator-engine.js',
   '/assets/js/mpesa-service.js',
+  '/assets/js/server-product-reviews.js',
   '/assets/js/vto-engine.js',
   '/assets/js/eyekart-vto-fit.js',
   '/assets/js/eyekart-vto-renderer.js',
@@ -109,6 +114,7 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-collection-tryon.js',
   '/assets/js/eyekart-clinic-map.js',
   '/assets/js/eyekart-feature-shelf.js',
+  '/assets/js/eyekart-hero-carousel.js',
   '/assets/js/eyekart-lenskart-sections.js',
   '/assets/js/eyekart-motion-3d.js',
   '/assets/js/eyekart-photo-hero.js',
@@ -117,9 +123,13 @@ const PRECACHE_STATIC = [
   '/assets/js/eyekart-envmap.js',
   '/assets/js/spexlens-aurora/aurora-controller.js',
   '/assets/js/spexlens-aurora/aurora-ui.js',
-  // Images, manifest, icons, favicon.
+  // Aurora posters (never MP4s), brand images, manifest, icons, favicon.
+  '/assets/aurora/web/01-daylight-coast.webp',
+  '/assets/aurora/web/02-eyewear-discovery.webp',
+  '/assets/aurora/web/03-aurora-coast.webp',
   '/assets/images/spexlens-wordmark.svg',
-  '/assets/images/eyekart-logo.svg',
+  '/assets/images/spexlens-black.svg',
+  '/assets/images/spexlens-white.svg',
   '/assets/img/hero-model.jpg',
   '/assets/manifest.webmanifest',
   '/assets/icons/icon-192.png',
@@ -161,7 +171,15 @@ const PRECACHE_PAGES = [
 ];
 
 function isProtected(pathname) {
+  try { pathname = decodeURIComponent(pathname); } catch (_) { return true; }
+  if (/^\/(?:api|admin|health|ready)(?:\/|$)/.test(pathname) ||
+      /^\/(?:Stitch\/)?assets\/admin(?:\/|$)/.test(pathname)) return true;
   return PROTECTED_SEGMENTS.some(function (seg) { return pathname.indexOf(seg) !== -1; });
+}
+
+function isCacheable(response) {
+  const policy = response?.headers?.get?.('cache-control') || '';
+  return Boolean(response?.ok) && !/\b(?:no-store|private)\b/i.test(policy);
 }
 
 function isPublicPage(pathname) {
@@ -219,7 +237,7 @@ self.addEventListener('fetch', function (event) {
     // Page navigation: network first, then the cached page, then homepage.
     event.respondWith(
       fetch(req).then(function (res) {
-        if (res && res.ok && isPublicPage(url.pathname)) {
+        if (isCacheable(res) && isPublicPage(url.pathname)) {
           const copy = res.clone();
           caches.open(PAGES_CACHE).then(function (cache) { cache.put(req, copy); });
         }
@@ -238,11 +256,25 @@ self.addEventListener('fetch', function (event) {
   // Only /assets/ and the public pages are cached here; everything else
   // falls through to the network untouched.
   if (url.pathname.indexOf('/assets/') !== 0) return;
+  // Keep JavaScript current online while retaining the audited offline shell.
+  if (url.pathname.endsWith('.js')) {
+    event.respondWith(fetch(req, { cache: 'no-cache' }).then(async function (res) {
+      if (res.ok) {
+        try {
+          const cache = await caches.open(STATIC_CACHE);
+          if (isCacheable(res)) await cache.put(req, res.clone());
+          else await cache.delete(req);
+        } catch (_) { /* Cache failure must not invalidate a network response. */ }
+      }
+      return res;
+    }).catch(async () => (await caches.match(req)) || Response.error()));
+    return;
+  }
   event.respondWith(
     caches.match(req).then(function (cached) {
       if (cached) return cached;
       return fetch(req).then(function (res) {
-        if (res && res.ok) {
+        if (isCacheable(res)) {
           const copy = res.clone();
           caches.open(STATIC_CACHE).then(function (cache) { cache.put(req, copy); });
         }

@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db/pool');
 const config = require('../config/env');
+const { isStaffRole, verifyStaffMfa } = require('./staffMfaService');
 const notificationService = require('./notification/notificationService');
 
 const SCRYPT_PARAMS = {
@@ -72,19 +73,36 @@ function hashToken(rawToken) {
 /**
  * Create a new authenticated session in database
  */
-async function createSession(userId, ipAddress, userAgent) {
+async function createSession(userId, ipAddress, userAgent, { client = null, staffMfaVerified = false } = {}) {
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
   const ttlMs = config.session.ttlHours * 60 * 60 * 1000;
   const expiresAt = new Date(Date.now() + ttlMs);
 
-  await query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, user_agent)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [tokenHash, userId, expiresAt.toISOString(), ipAddress, userAgent]
+  const execute = client ? client.query.bind(client) : query;
+  await execute(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, ip_address, user_agent, staff_mfa_verified)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tokenHash, userId, expiresAt.toISOString(), ipAddress, userAgent, staffMfaVerified]
   );
 
   return { rawToken, expiresAt };
+}
+
+async function createLoginSession(user, code, ipAddress, userAgent) {
+  return withTransaction(async client => {
+    const { rows: [current] } = await client.query(
+      'SELECT is_active, role, password_hash FROM users WHERE id = $1 FOR UPDATE',
+      [user.id]
+    );
+    if (!current?.is_active || current.role !== user.role || current.password_hash !== user.password_hash) {
+      return { status: 'credentials-changed' };
+    }
+    const status = isStaffRole(user.role) ? await verifyStaffMfa(client, user.id, code) : 'optional';
+    if (!['verified', 'optional'].includes(status)) return { status };
+    const session = await createSession(user.id, ipAddress, userAgent, { client, staffMfaVerified: status === 'verified' });
+    return { status, session };
+  });
 }
 
 /**
@@ -95,9 +113,10 @@ async function resolveSession(rawToken) {
 
   const tokenHash = hashToken(rawToken);
   const res = await query(
-    `SELECT s.id AS session_id, s.expires_at, s.is_revoked,
+    `SELECT s.id AS session_id, s.expires_at, s.is_revoked, s.staff_mfa_verified,
             u.id AS user_id, u.email, u.phone, u.full_name, u.role, u.is_active, u.created_at,
-            u.default_shipping_address, u.preferences
+            u.default_shipping_address, u.preferences,
+            EXISTS (SELECT 1 FROM staff_mfa_credentials WHERE user_id = u.id) AS has_staff_mfa
      FROM sessions s
      JOIN users u ON s.user_id = u.id
      WHERE s.token_hash = $1`,
@@ -110,6 +129,9 @@ async function resolveSession(rawToken) {
   if (row.is_revoked || new Date(row.expires_at) < new Date() || !row.is_active) {
     return null;
   }
+
+  const staffMfaRequired = isStaffRole(row.role) && (!config.isDemo || config.isProd || row.has_staff_mfa);
+  if (staffMfaRequired && !row.staff_mfa_verified) return null;
 
   return {
     sessionId: row.session_id,
@@ -331,8 +353,8 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
     throw err;
   }
 
-  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
-    const err = new Error('New password must be at least 8 characters in length.');
+  if (!newPassword || typeof newPassword !== 'string' || (newPassword.length < 8 || newPassword.length > 128)) {
+    const err = new Error('New password must be 8 to 128 characters.');
     err.statusCode = 400;
     err.code = 'PASSWORD_TOO_SHORT';
     throw err;
@@ -372,10 +394,18 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
   // the device they are using — the standard "sign out other devices"
   // behaviour. Pass null to revoke all sessions, including the current one.
   const revokedOtherSessions = await withTransaction(async (client) => {
-    await client.query(
-      `UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [newHash, userId]
+    const updated = await client.query(
+      `UPDATE users SET password_hash = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND password_hash = $3 AND is_active`,
+      [newHash, userId, userRes.rows[0].password_hash]
     );
+    if (!updated.rowCount) {
+      const error = new Error('Current password is incorrect.');
+      error.statusCode = 400;
+      error.code = 'INVALID_CURRENT_PASSWORD';
+      throw error;
+    }
+    await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
     return invalidateSessionsForUser(userId, currentSessionId, client);
   });
 
@@ -406,6 +436,7 @@ async function changeUserPassword(userId, currentPassword, newPassword, ipAddres
 }
 
 module.exports = {
+  createLoginSession,
   hashPassword,
   verifyPassword,
   createSession,

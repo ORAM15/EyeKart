@@ -12,7 +12,7 @@
  * 2. LENS OPTIONS & SURCHARGES (Lens Types, Indices, Coatings):
  *    CLASSIFICATION: CONFIGURATION REQUIRED / ENGINEERING DEFAULTS (UNVERIFIED)
  *    SOURCE: Scaffolding defaults inherited from pricingService.js / lens-configurator-engine.js.
- *    NOTE: These prices (e.g. 1800, 6500, 12500 KES) are engineering configuration defaults,
+ *    NOTE: These prices (e.g. 1800, 6500, 8500 KES) are engineering configuration defaults,
  *    NOT verified EyeKart Healthcare Limited commercial contracts. Formal commercial sign-off
  *    by the business owner is required before production freeze.
  * 
@@ -50,14 +50,19 @@ const LENS_TYPES = {
   'Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Digital Single Vision': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
   'Blue Defense Plano': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
+  'Digital Non-Rx Screen': { price: 1800, requiresPrescription: false, classification: 'ENGINEERING_DEFAULT' },
   'Office Near-Variable': { price: 6500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
-  'Digital Free-Form Progressive': { price: 12500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
+  'Single Vision (Distance)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Single Vision (Near)': { price: 0, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'Free-Form Progressive': { price: 8500, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' },
+  'anti_fatigue': { price: 1800, requiresPrescription: true, classification: 'ENGINEERING_DEFAULT' }
 };
 
 const LENS_INDICES = {
   '1.50': { price: 0, minIndex: 1.50, classification: 'ENGINEERING_DEFAULT' },
   '1.56': { price: 2400, minIndex: 1.56, classification: 'ENGINEERING_DEFAULT' },
   '1.60': { price: 4800, minIndex: 1.60, classification: 'ENGINEERING_DEFAULT' },
+  '1.61': { price: 5000, minIndex: 1.61, classification: 'ENGINEERING_DEFAULT' },
   '1.67': { price: 8200, minIndex: 1.67, classification: 'ENGINEERING_DEFAULT' },
   '1.74': { price: 14500, minIndex: 1.74, requiresHighIndexSupport: true, classification: 'ENGINEERING_DEFAULT' }
 };
@@ -66,9 +71,9 @@ const COATINGS = {
   // Neutralized standard descriptions
   'Anti-Glare AR': { price: 1500, classification: 'ENGINEERING_DEFAULT' },
   'BlueShield 420nm': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'BlueShield UV420 High-Energy Filter': { price: 1800, classification: 'ENGINEERING_DEFAULT' },
-  'Crizal-Grade Hydrophobic Anti-Glare': { price: 1500, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
-  'Diamond Hard-Coat Scratch Armour': { price: 1400, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
+  'BlueShield UV420 High-Energy Filter': { price: 0, classification: 'ENGINEERING_DEFAULT' },
+  'Crizal-Grade Hydrophobic Anti-Glare': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Third-party trademark alias retained for backward compatibility' },
+  'Diamond Hard-Coat Scratch Armour': { price: 0, classification: 'ENGINEERING_DEFAULT_ALIAS', note: 'Marketing label alias retained for backward compatibility' }
 };
 
 /**
@@ -252,11 +257,19 @@ function validateLensConfig(product, lensConfig) {
 /**
  * Determine whether a lens configuration or product requires a prescription
  */
+const NON_RX_LENS_TYPES = new Set(['Blue Defense Plano', 'Digital Non-Rx Screen']);
+function isNonRxLensConfig(lensConfig) {
+  if (!lensConfig || typeof lensConfig !== 'object') return false;
+  if (NON_RX_LENS_TYPES.has(lensConfig.lensType)) return true;
+  const mode = String(lensConfig.prescriptionMode || lensConfig.prescription_mode || '').toLowerCase();
+  return mode === 'plano' || mode === 'no_rx';
+}
+
 function isPrescriptionRequired(lensConfig) {
   if (!lensConfig || typeof lensConfig !== 'object') return false;
   const mode = String(lensConfig.prescriptionMode || lensConfig.prescription_mode || '').toLowerCase();
   if (mode === 'plano' || mode === 'no_rx') return false;
-  if (lensConfig.lensType === 'Blue Defense Plano') return false;
+  if (NON_RX_LENS_TYPES.has(lensConfig.lensType)) return false;
   if (lensConfig.lensType && LENS_TYPES[lensConfig.lensType]?.requiresPrescription) return true;
   if (mode === 'prescription' || mode === 'rx') return true;
   return false;
@@ -270,5 +283,6 @@ module.exports = {
   validateVariant,
   validateLensConfig,
   validateRefractivePowers,
-  isPrescriptionRequired
+  isPrescriptionRequired,
+  isNonRxLensConfig
 };
