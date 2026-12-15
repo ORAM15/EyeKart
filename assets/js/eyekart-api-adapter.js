@@ -431,10 +431,12 @@
      * Add item to server cart
      */
     async addToCart(sku, variant = 'Standard', qty = 1, lensConfig = null) {
-      return this._fetch('/api/cart/items', {
+      const result = await this._fetch('/api/cart/items', {
         method: 'POST',
         body: JSON.stringify({ sku, variant, qty, lensConfig })
       });
+      if (result.ok && result.data?.success === true) global.spexlensCartAddition?.(sku, qty);
+      return result;
     }
 
     /**

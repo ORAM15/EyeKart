@@ -71,6 +71,7 @@
     details.replaceChildren();
     eventList.replaceChildren();
     const order = select.value;
+    delete select.dataset.loaded;
     if (!order) {
       summary.textContent = 'No orders available.';
       return;
@@ -80,6 +81,7 @@
       const result = required(await api.getOrderTracking(order));
       if (select.value !== order) return;
       const delivery = result.tracking;
+      select.dataset.loaded = 'true';
       const label = value => value.replaceAll('_', ' ').toLowerCase();
       summary.textContent = 'Status: ' + label(delivery.status);
       for (const [key, value] of [

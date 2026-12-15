@@ -114,14 +114,20 @@ function buildApp(opts = {}) {
     } else if (pathname === '/sw.js') {
       reply.header('Cache-Control', 'no-cache');
     }
-    reply.header('X-Frame-Options', 'SAMEORIGIN');
+    if (request.routeOptions.url !== '/api/analytics/frame') reply.header('X-Frame-Options', 'SAMEORIGIN');
     // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
     // ignored by Chrome/Edge; Content-Security-Policy below is its
     // replacement. Sending it can even re-enable a buggy legacy filter.
     if (!reply.hasHeader('Referrer-Policy')) reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     const strictAdminPage = adminResource && pathname !== '/admin/catalog.html';
-    reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY);
+    if (!reply.hasHeader('Content-Security-Policy')) {
+      const storefront = pathname === '/' || pathname === '/index.html' ||
+        /^\/Stitch\/stitch_eyekart_optical_commerce_platform\/eyekart_(?:grand_|3d_|optical_|live_camera_|mobile_|split_screen_|catalog_|integrated_|precision_lens_|desktop_m_|order_confirmation_)[a-z0-9_]+\/code\.html$/.test(pathname);
+      const frame = storefront && require('./services/analytics').enabled(request)
+        ? "; frame-src 'self' https://eyekart-web.onrender.com/api/analytics/frame" : '';
+      reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY + frame);
+    }
     if (config.isProd) {
       reply.header('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
     }
@@ -214,6 +220,8 @@ function buildApp(opts = {}) {
   app.register(storageRoutes);
   app.register(notificationRoutes);
   app.register(require('./routes/googleHub'));
+  app.register(require('./services/analytics').routes);
+  app.register(require('./routes/analyticsPurchase'));
 
   // 7. Static Asset Serving (Frontend Unified Same-Origin Deployment)
   const projectRoot = path.resolve(__dirname, '../../');

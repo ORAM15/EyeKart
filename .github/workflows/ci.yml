@@ -51,6 +51,9 @@ jobs:
           done
           exit $fail
 
+      - name: Check storefront analytics isolation and conversion policy
+        run: NODE_ENV=test node --test tests/analytics/*.test.cjs
+
       - name: Run storefront unit and contract suites
         run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs
 
@@ -115,7 +118,7 @@ jobs:
           node-version: "22"
       - run: npm ci --ignore-scripts
         working-directory: server
-      - run: node --test --test-concurrency=1 tests/go04/*.test.cjs
+      - run: node --test --test-concurrency=1 tests/go04/*.test.cjs tests/analytics/conversion-db.cjs
         env:
           NODE_ENV: test
           GO04_TEST_DATABASE_URL: postgres://postgres:local-test-only@127.0.0.1:5432/google_hub_test
