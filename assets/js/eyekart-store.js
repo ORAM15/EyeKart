@@ -343,6 +343,7 @@
       this._recalculateCart();
       this.notify('cart');
       this.showToast(`Added ${newItem.name} (${newItem.variant}) to Optical Bag`, 'shopping_bag');
+      global.spexlensCartAddition?.(newItem.sku, item.qty || 1);
       return newItem;
     }
 
