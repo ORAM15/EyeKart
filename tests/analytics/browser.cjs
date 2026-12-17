@@ -15,7 +15,7 @@ assert.match(fixture,/"vtp_destinationId":"G-HBTS0V59SP"/);
  const browser=await chromium.launch({executablePath:process.env.QA_CHROMIUM});
  try {
  const p=await browser.newPage({serviceWorkers:'block',viewport:{width:1440,height:900},reducedMotion:'reduce'});
- const log=[],events=[],errors=[];
+ const log=[],events=[],errors=[],views=[];
  p.on('pageerror',e=>errors.push(e.message));
  p.on('console',m=>{if(m.type()==='error' && /violates/.test(m.text()))console.log(m.text().slice(0,95))});
  const host='https://spexlens.com';
@@ -34,6 +34,11 @@ assert.match(fixture,/"vtp_destinationId":"G-HBTS0V59SP"/);
       for (const q of [u.search,...(req.postData()||'').split('\n')]) {
         const params=new URLSearchParams(q);
         if(params.has('en'))events.push(params.get('en'));
+        if(params.get('en')==='page_view'){
+          const get=k=>params.get(k) ?? u.searchParams.get(k);
+          views.push({client:get('cid'),session:get('sid'),start:get('_ss'),first:get('_fv'),
+            screen:get('sr'),source:get('cs'),medium:get('cm')});
+        }
       }
       assert.equal(u.searchParams.get('tid'),'G-HBTS0V59SP');
       assert.equal(u.searchParams.get('npa'),'1');
@@ -57,7 +62,7 @@ assert.match(fixture,/"vtp_destinationId":"G-HBTS0V59SP"/);
  await p.getByText('Allow analytics').waitFor();
  assert.equal(hit(),0);
  await p.getByText('Decline').click();
- await p.reload();
+ await p.goto(host+'/?token=CANARY-query#CANARY-hash',{referer:'https://www.google.com/?q=CANARY-secret'});
  await p.getByText('Cookie settings').click();
  assert.equal(hit(),0);
  await p.getByText('Allow analytics').click();
@@ -74,9 +79,23 @@ assert.match(fixture,/"vtp_destinationId":"G-HBTS0V59SP"/);
  for (const name of ['view_item_list','view_item','add_to_cart','try_on_start'])assert.equal(events.filter(n=>n===name).length,1,name);
  assert(!events.includes('scroll'));
  assert(!/CANARY/i.test(decodeURIComponent(log.join('\n'))));
+ // Same visitor on a second document must not create a second GA session.
+ const saved=()=>p.evaluate(()=>!!localStorage.getItem('spexlens.analytics.session.v1'));
+ assert(await saved());
+ await p.goto(host+'/?next=CANARY-query',{referer:host+'/'});
+ await p.waitForTimeout(8000);
+ assert.equal(hit(),2);assert.equal(visits(),2);
+ assert.ok(views[0].client && views[0].session && views[0].screen);
+ assert.equal(views[0].source,'google');assert.equal(views[0].medium,'organic');
+ assert.equal(views[0].client,views[1].client);
+ assert.equal(views[0].session,views[1].session);
+ assert.equal(views.filter(v=>v.start==='1').length,1);
+ assert.equal(views.filter(v=>v.first==='1').length,1);
+ assert(!/CANARY/i.test(decodeURIComponent(log.join('\n'))));
+ console.log('Two page views, one visitor and one session. Source and screen metadata present.');
  await p.getByText('Cookie settings').click();await p.getByText('Withdraw').click();
  await p.waitForFunction(()=>!document.querySelector('iframe') && !window.spexlensCartAddition);
- await p.reload();await p.getByText('Cookie settings').waitFor();assert.equal(hit(),1);
+ await p.reload();await p.getByText('Cookie settings').waitFor();assert.equal(hit(),2);assert.equal(await saved(),false);
  console.log('Opt-in, decline persistence, withdrawal, deduplication and privacy passed');
  if(process.env.CAPTURE){
    home=true;
