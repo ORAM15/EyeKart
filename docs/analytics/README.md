@@ -38,3 +38,15 @@ Chromium using the same homepage with the loader omitted and enabled, intro skip
 - With Playwright and QA_CHROMIUM set, run `node tests/analytics/signals.cjs` and `GTM_FIXTURE=/path/to/reviewed-gtm.js node tests/analytics/browser.cjs`. Both passed. The latter replayed the actual published script, intercepted outbound traffic and verified one load, one page view, expected shopping and try-on events, non-personalized requests, no canary data and withdrawal. Never commit the external fixture.
 - Local consent preview checked at 320, 390 and 1440 pixels. All 23 Aurora, hero and VTO regression tests passed. [Implementation CI](https://github.com/ORAM15/EyeKart/actions/runs/49647862694) passed both jobs.
 - Tag Assistant was unavailable in the cloud browser. No live GA4 receipt, commercial purchase, physical device or production deployment is claimed.
+
+## Owner check after the approved release
+
+Open [Google Analytics](https://analytics.google.com/analytics/web/) with a Google account that can view the Spexlens property. Select **Reports → Realtime overview**. In a separate browser window, open https://spexlens.com, allow analytics and visit a product. Look for an active user and page_view, then view_item on a verified SKU. Allow a few minutes. The Realtime window covers the last 30 minutes. The measurement ID identifies the stream, not a numeric Analytics property link.
+
+Only GTM-NZH7X84Z and G-HBTS0V59SP are intended. No new tags or Google authorization are needed for local verification. Prior to activation, deploy the reviewed assets under separate approval, confirm the existing migration 014 receipt view for future conversions, and follow the activation checks above. Do not change prelaunch safeguards solely to test analytics.
+
+## Session continuity
+
+A fresh credentialless frame can cause a new GA4 session start and first visit on every document. After opt-in the frame uses Cookie Store change notifications to share only the bounded, opaque value of the stream's _ga_HBTS0V59SP cookie over its private channel. The storefront keeps that state in local storage with the consented browser ID. It restores it inside the isolated frame only for the same current consent. Withdrawal clears this state and expiry stops reuse. GA4 handles its own session timeout. No application credentials or other cookies are copied. Keep the frame credentialless and preserve the origin restrictions.
+
+The local browser regression replays the reviewed public container with collection intercepted. It checks two page views, one visitor, one session start and one first visit across document loads. Browser storage restrictions, missing Cookie Store support, simultaneous first loads, a changed Google cookie format or a blocked tag can still affect measurement. Recheck after container updates. Traffic sources are coarse and device reporting relies on standard browser metadata. Only users who already consented can contribute opening interactions before the consent panel appears. These results do not establish live receipt.

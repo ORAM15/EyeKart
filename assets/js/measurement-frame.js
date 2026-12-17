@@ -9,6 +9,20 @@
         !ports[0] || !pages.includes(data?.page) || !/^[a-f0-9]{32}$/.test(data.client)) return;
     removeEventListener('message', start);
     const port = ports[0];
+    // A credentialless frame has a new cookie jar on each navigation. Restore
+    // only this stream's state so GA4 can apply its own inactivity timeout.
+    const name = '_ga_HBTS0V59SP';
+    const valid = value => typeof value === 'string' && /^GS[0-9][.][A-Za-z0-9.$%_-]{1,480}$/.test(value);
+    try {
+      if (valid(data.session)) {
+        document.cookie = name + '=' + data.session + '; Path=/; SameSite=None; Secure; Partitioned';
+      }
+      window.cookieStore?.addEventListener('change', event => {
+        for (const cookie of event.changed) {
+          if (cookie.name === name && valid(cookie.value)) port.postMessage(cookie.value);
+        }
+      });
+    } catch { /* Storage restrictions may limit session continuity. */ }
     const layer = window.dataLayer = [];
     function gtag() { layer.push(arguments); }
     const denied = {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};

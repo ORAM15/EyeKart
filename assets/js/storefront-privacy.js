@@ -3,6 +3,18 @@
   const page = document.currentScript.dataset.page;
   const host = 'https://eyekart-web.onrender.com';
   const preference = 'spexlens.analytics.v1';
+  const sessionKey = 'spexlens.analytics.session.v1';
+  // Treat the stream state as opaque. Never accept cookie names or attributes.
+  const validState = value => typeof value === 'string' && /^GS[0-9][.][A-Za-z0-9.$%_-]{1,480}$/.test(value);
+  function clearSession() {
+    try { localStorage.removeItem(sessionKey); } catch { /* Storage may be blocked. */ }
+  }
+  function sessionFor(client) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(sessionKey));
+      if (saved?.client === client && validState(saved.value)) return saved.value;
+    } catch { /* Private browsing or invalid state starts a fresh session. */ }
+  }
   const preview = location.pathname === '/privacy-preview' && document.currentScript.dataset.preview === 'offline';
   const allowed = ['https://spexlens.com','https://www.spexlens.com'].includes(location.origin);
   if ((!allowed && !preview) || window !== top || document.getElementById('spexlens-privacy')) return;
@@ -51,6 +63,12 @@
     const current = () => active === generation && read()?.client === client;
     const channel = new MessageChannel();
     port = channel.port1;
+    port.onmessage = ({data}) => {
+      if (!current() || !validState(data)) return;
+      try {
+        localStorage.setItem(sessionKey, JSON.stringify({client, value:data}));
+      } catch { /* Measurement must not interrupt shopping. */ }
+    };
     const send = (name,params={}) => {
       if (!current()) return false;
       port.postMessage({name,params});
@@ -81,7 +99,7 @@
     frame.referrerPolicy = 'no-referrer';
     frame.onload = () => {
       if (!current()) return;
-      frame.contentWindow.postMessage({client,page,source:source()},host,[channel.port2]);
+      frame.contentWindow.postMessage({client,page,source:source(),session:sessionFor(client)},host,[channel.port2]);
 
     };
     frame.src = host+'/api/analytics/frame';
@@ -94,7 +112,10 @@
     });
     signals.then(()=>{if(current()) window.dispatchEvent(new CustomEvent('spexlens:measure',{detail:emit}));});
     const expire = () => {
-      if (!current()) return stop();
+      if (!current()) {
+        if (!read()?.client) clearSession();
+        return stop();
+      }
       timer = setTimeout(expire,Math.min(86400000,read().until-Date.now()));
     };
     expire();
@@ -136,6 +157,7 @@
       stop();
       const client=allow ? crypto.randomUUID().replaceAll('-','') : null;
       try {
+        localStorage.removeItem(sessionKey);
         localStorage.setItem(preference,JSON.stringify({client,until:Date.now()+180*86400000}));
         if (!allow) for (const key of Object.keys(localStorage)) if(key.startsWith('spexlens.counted.')) localStorage.removeItem(key);
       } catch {
@@ -152,6 +174,7 @@
     });
     function sync() {
       const choice=read();
+      if (!choice?.client) clearSession();
       show(!choice);
       if (choice?.client) start(choice.client); else stop();
     }
