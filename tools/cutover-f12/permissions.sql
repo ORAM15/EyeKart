@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.google_backfill(text), public.google_capture_order(), public.google_claim_mail(text,integer), public.google_enqueue(text,text,text,jsonb), public.google_projection(text,text) FROM PUBLIC;
