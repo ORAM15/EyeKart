@@ -1271,6 +1271,9 @@ body > #spexlens-preview {
   background:#102336; border-radius:16px; padding:6px 12px; pointer-events:none;
 }
 [data-spexlens-browse] header > .bg-graphite:first-child { background:#102336; }
+[data-spexlens-browse] :is([data-ek-action="location"],[data-path="cart"],[data-path="wishlist"],
+  [data-path="book-eye-test"],[data-path="upload-prescription"],[data-path="nairobi-clinics"],
+  [data-path="user-profile"],[data-path="profile-portal"],[data-ek-action="homebox"],[data-product-reviews]),
 [data-spexlens-browse] footer :has(> input[type=email]),
 [data-spexlens-browse] [data-ek-action="buy-frame"],
 [data-spexlens-browse] [data-ek-stock],

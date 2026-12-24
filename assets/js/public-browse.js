@@ -1,14 +1,6 @@
 // Only included on the public preview. The server independently denies private routes.
 (() => {
   'use strict';
-  const message = document.createElement('aside');
-  message.setAttribute('role', 'status');
-  message.id = 'spexlens-preview';
-  const label = 'Collection preview · Sample prices · Online orders closed';
-  message.textContent = label;
-  const ribbon = document.querySelector('header > .bg-graphite:first-child');
-  if (ribbon) ribbon.replaceChildren(message);
-  else document.body.appendChild(message);
   for (const field of document.querySelectorAll('footer input[type=email]')) {
     field.parentElement.replaceChildren();
   }
