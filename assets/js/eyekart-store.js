@@ -250,6 +250,7 @@
     }
 
     addCartItem(item) {
+      if (global.document?.documentElement?.hasAttribute('data-spexlens-browse')) return false;
       const id = 'cart_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
       const activeSku = item.sku || this.getSelectedSku();
       const frameData = global.CatalogService ? global.CatalogService.getBySku(activeSku) : null;
@@ -1003,7 +1004,7 @@
   global.EyeKartStoreClass = Store;
 
   // Phase 6.1: Non-destructive asynchronous API adapter bootstrap
-  if (typeof document !== 'undefined' && !document.querySelector('script[src*="eyekart-api-adapter"]')) {
+  if (typeof document !== 'undefined' && !document.documentElement?.hasAttribute('data-spexlens-browse') && !document.querySelector('script[src*="eyekart-api-adapter"]')) {
     const s = document.createElement('script');
     s.src = '/assets/js/eyekart-api-adapter.js';
     s.async = true;

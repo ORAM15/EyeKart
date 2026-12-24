@@ -1261,3 +1261,16 @@ span.material-symbols-outlined {
   .spexlens-wordmark::before { background-image: url("../images/spexlens-black.svg") !important; }
   .spexlens-wordmark span { color: #111 !important; }
 }
+
+/* Match the existing announcement strip during public browsing. */
+#spexlens-preview {
+  text-align:center; color:#fff; font:500 clamp(10px,2.5vw,12px)/1.4 system-ui,sans-serif;
+}
+body > #spexlens-preview {
+  position:fixed; bottom:8px; left:50%; transform:translateX(-50%);
+  background:#102336; border-radius:16px; padding:6px 12px; pointer-events:none;
+}
+[data-spexlens-browse] header > .bg-graphite:first-child { background:#102336; }
+[data-spexlens-browse] footer :has(> input[type=email]),
+[data-spexlens-browse] [data-ek-action="buy-frame"],
+[data-spexlens-browse] #ek-availability { display:none !important; }

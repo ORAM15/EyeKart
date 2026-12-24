@@ -2,6 +2,49 @@
 
 <html class="scroll-smooth" lang="en"><head>
 <script>try{var t=localStorage.getItem("eyekart-theme");if(t!=="light")document.documentElement.classList.add("dark")}catch(e){}</script><script>(function(){try{var s=location.search||"",h=location.hash||"",p=new URLSearchParams(s),i=p.get("intro"),k=p.get("skip-intro"),sc=p.get("scene"),f=i==="1",sn=sc!==null&&/^[1-5]$/.test(sc.trim())?parseInt(sc,10):0;if(i==="0"||k==="1"||k==="true")return;var v=document.createElement("video");if(!v||typeof v.canPlayType!=="function"||(v.canPlayType('video/mp4; codecs="avc1.64001f"')===""&&v.canPlayType("video/mp4")===""))return;if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;var seen=false;try{seen=sessionStorage.getItem("spexlens_aurora_seen")==="1"}catch(e){}var sd=false;try{sd=!!(navigator.connection&&navigator.connection.saveData===true)}catch(e){}var dl=p.has("cat")||p.has("sku")||p.has("vto")||(h&&h!=="#"&&h.toLowerCase()!=="#top");if((dl||sd||seen)&&!f&&!sn)return;var d=document.documentElement;d.classList.add("spexlens-aurora-active","spexlens-aurora-lock");d.dataset.ekFilm="loading";d.dataset.spexlensAurora="arrival";var l=document.createElement("link");l.rel="preload";l.as="image";l.href=(sn===4||sn===5)?"/assets/aurora/web/03-aurora-coast.webp":"/assets/aurora/web/02-eyewear-discovery.webp";l.setAttribute("fetchpriority","high");document.head.appendChild(l)}catch(e){}})()</script><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><title>Spexlens — Luxury Optical &amp; Eye Care</title>
+<!-- Arm before remote fonts, the storefront runtime and the film scripts. -->
+<script>
+(() => {
+  const html = document.documentElement;
+  if (!html.classList.contains('spexlens-aurora-active')) return;
+  let finished = false;
+  const init = setTimeout(() => {
+    if (!document.getElementById('spexlens-aurora-root')?.dataset.auroraPhase) release();
+  }, 8000);
+  const limit = setTimeout(release, 36000);
+  function earlySkip(event) {
+    if (event.target.closest?.('[data-aurora-skip]') &&
+        !document.getElementById('spexlens-aurora-root')?.dataset.auroraPhase) release();
+  }
+  function finish() {
+    finished = true;
+    clearTimeout(init);
+    clearTimeout(limit);
+    document.removeEventListener('click', earlySkip, true);
+  }
+  function release() {
+    if (finished) return;
+    html.dataset.auroraBypass = '1';
+    try { sessionStorage.setItem('spexlens_aurora_seen', '1'); } catch {}
+    try { window.SpexlensAurora?.onSkip('opening-timeout'); } catch {}
+    html.classList.remove('spexlens-aurora-lock', 'spexlens-aurora-active');
+    delete html.dataset.ekFilm;
+    html.style.overflow = html.style.overscrollBehavior = '';
+    if (document.body) document.body.style.overflow = '';
+    const root = document.getElementById('spexlens-aurora-root');
+    if (root) root.hidden = true;
+    if (!finished) {
+      for (const el of document.querySelectorAll('body > [inert]')) {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+      }
+      window.dispatchEvent(new CustomEvent('eyekart:opening-finished', {detail:{reason:'opening-timeout'}}));
+    }
+  }
+  document.addEventListener('click', earlySkip, true);
+  window.addEventListener('eyekart:opening-finished', finish, {once:true});
+})();
+</script>
 <!-- SEO (J03a): unique description + Open Graph/Twitter; domain-independent (relative URLs) -->
 <meta name="description" content="Spexlens — Nairobi&#x27;s precision optical atelier. Japanese titanium and Mazzucchelli acetate frames, virtual try-on, and 28-point eye exams in Westlands.">
 <meta property="og:type" content="website">
@@ -16,7 +59,7 @@
 <meta name="theme-color" content="#05070d">
 <link rel="manifest" href="/assets/manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/assets/icons/icon-192.png"><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png"><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="/assets/css/eyekart-premium.css" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><link rel="stylesheet" href="/assets/css/eyekart-editorial.css">
 <link rel="stylesheet" href="/assets/css/eyekart-flow.css">
 <link rel="stylesheet" href="/assets/css/eyekart-hero-carousel.css">
@@ -516,6 +559,7 @@
 </div>
 </div>
 </section>
+<!-- preview:omit -->
 <!-- AI Frame Finder & Instant PD Scanner Banner -->
 <section class="w-full py-12 bg-graphite text-on-primary relative overflow-hidden">
 <div class="absolute right-0 top-0 w-1/3 h-full bg-gradient-to-l from-cyan-accent/20 to-transparent pointer-events-none"></div>
@@ -577,6 +621,7 @@
 </div>
 </div>
 </section>
+<!-- preview:resume -->
 <!-- Featured 8 Flagship Optical SKUs Grid -->
 <section class="w-full py-16 bg-surface">
 <div class="max-w-7xl mx-auto px-gutter space-y-10">
@@ -1078,6 +1123,7 @@
 </div>
 </div>
 </section>
+<!-- preview:omit -->
 <!-- Nairobi Physical Clinics & Slot Booking -->
 <section class="w-full py-16 bg-surface-ivory">
 <div class="max-w-7xl mx-auto px-gutter">
@@ -1356,6 +1402,7 @@
 </div>
 </div>
 </section>
+<!-- preview:resume -->
 <!-- Interactive JavaScript Engine -->
 <script>
     (function () {
@@ -1508,7 +1555,8 @@
 
     })();
   </script>
-</div></main><!-- Atelier trust strip: real clinics, hours and phone from the footer -->
+</div></main><!-- preview:omit -->
+<!-- Atelier trust strip: real clinics, hours and phone from the footer -->
 <section aria-label="Visit the atelier" class="w-full bg-graphite text-on-primary py-10">
 <div class="max-w-7xl mx-auto px-gutter flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
 <div>
@@ -1521,6 +1569,7 @@
 </div>
 
 <div class="relative w-[170px] h-[130px] shrink-0 rounded-xl overflow-hidden bg-optical-white/85 backdrop-blur-md shadow-lg border border-white/20" data-ek-3d data-ek-3d-mode="turntable" data-model="/assets/models/ek915.glb" data-tint="#D4AF37" style="touch-action:pan-y;"><canvas data-ek-3d-canvas aria-label="3D view of The Safari Aviator Wire" style="position:absolute;inset:0;width:100%;height:100%;display:block;"></canvas><div data-ek-3d-fallback class="hidden" style="position:absolute;inset:0;align-items:center;justify-content:center;color:#888;font-size:12px;">3D preview unavailable</div><span data-ek-3d-hint style="position:absolute;left:8px;bottom:6px;z-index:2;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#8b93a3;pointer-events:none;">Hover to turn</span><button type="button" data-ek-3d-turn="-1" aria-label="Turn frame left" style="position:absolute;top:6px;left:6px;z-index:2;width:24px;height:24px;border-radius:9999px;background:rgba(11,18,32,0.72);color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;cursor:pointer;">‹</button><button type="button" data-ek-3d-turn="1" aria-label="Turn frame right" style="position:absolute;top:6px;right:6px;z-index:2;width:24px;height:24px;border-radius:9999px;background:rgba(11,18,32,0.72);color:#fff;border:1px solid rgba(255,255,255,0.25);font-weight:700;cursor:pointer;">›</button></div> </div> </section>
+<!-- preview:resume -->
 <footer class="w-full bg-surface-ivory pt-16 pb-12 shadow-[0_-1px_12px_rgba(0,0,0,0.02)]"><div class="max-w-7xl mx-auto px-gutter"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12"><div class="lg:col-span-2 space-y-4"><div class="flex items-center gap-3"><!-- Temporary typographic Spexlens wordmark (GO 05); replace with permanent logo asset later --><span class="spexlens-wordmark spexlens-wordmark--footer" data-brand-slot="spexlens-logo"><span class="spexlens-wordmark__name">Spexlens</span><span class="spexlens-wordmark__sub">Nairobi Atelier</span></span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Nairobi's foremost precision optometry house and handcrafted eyewear dispensary. Clinical accuracy calibrated for equatorial light, verified by registered East African optometrists.</p><div class="pt-2 space-y-2"><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-mpesa-green text-[20px]">schedule</span><span>Clinics open Mon – Sat: 08:30 – 19:30 | Sun: 10:00 – 17:00</span></div><div class="flex items-center gap-2 text-on-surface font-label-md text-label-md"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span>Licensed by Pharmacy and Poisons Board &amp; Optometrists Council</span></div></div></div><div><h2 class="font-title-md text-title-md text-primary font-bold mb-4">Nairobi Clinics &amp; Lounges</h2><ul class="space-y-2 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Westlands Square</a><p class="text-outline text-xs">Ground Floor, Opp. The Mall</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Sarit Centre</a><p class="text-outline text-xs">New Wing, 2nd Floor (Eye Lab)</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Junction Mall</a><p class="text-outline text-xs">Ngong Road, 1st Level</p></li><li><a class="hover:text-primary transition-colors font-medium text-on-surface" data-path="nairobi-clinics" href="#">Village Market</a><p class="text-outline text-xs">Limuru Rd, Gigiri Courtyard</p></li></ul></div><div><h2 class="font-title-md text-title-md text-primary font-bold mb-4">Diagnostic Services</h2><ul class="space-y-2.5 font-body-sm text-body-sm text-on-surface-variant"><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Book 28-Point Optical Exam</a></li><li><a class="hover:text-primary transition-colors" data-path="upload-prescription" href="#">Optical Prescription Verification</a></li><li><a class="hover:text-primary transition-colors" data-path="lens-customizer" href="#">Custom Lens Configurator (OD/OS)</a></li><li><a class="hover:text-primary transition-colors" data-path="vto-calibration" href="#">Pupillary Distance (PD) Scanner</a></li><li><a class="hover:text-primary transition-colors" data-path="book-eye-test" href="#">Contact Lens Corneal Fitting</a></li><li><a class="hover:text-primary transition-colors" data-path="order-tracking" href="#">Track M-PESA Optical Delivery</a></li></ul></div><div><h2 class="font-title-md text-title-md text-primary font-bold mb-4">The Nairobi Optical Gazette</h2><p class="font-body-sm text-body-sm text-on-surface-variant mb-3">Receive private atelier release notifications and eye care wellness essays.</p><div class="flex flex-col gap-2"><input class="px-3 py-2 bg-optical-white text-on-surface rounded font-body-sm text-body-sm placeholder:text-outline focus:outline-none shadow-[0_1px_4px_rgba(0,0,0,0.04)] focus:shadow-[0_2px_8px_rgba(0,0,0,0.08)]" placeholder="Your email address..." type="email" aria-label="Your email address"/><button class="px-4 py-2 bg-graphite hover:bg-primary text-on-primary font-label-sm text-label-sm rounded transition-colors text-center" type="button" data-ek-action="join">Join Inner Circle</button></div></div></div><div class="pt-8 mt-8 border-t border-outline-variant/30 flex flex-col md:flex-row items-center justify-between gap-6 font-body-sm text-body-sm text-on-surface-variant"><div class="flex flex-wrap items-center gap-6"><span class="flex items-center gap-1.5 font-label-md text-label-md text-mpesa-green font-bold"><span class="material-symbols-outlined text-[18px]">payments</span>Verified M-PESA STK • Buy Goods 889211</span><span class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface"><span class="material-symbols-outlined text-[18px]">credit_card</span>Visa • Mastercard Accepted</span><span class="text-xs text-outline">© 2025 Spexlens • EYE KART HEALTHCARE LIMITED. All Rights Reserved.</span></div><div class="flex items-center gap-4 text-xs"><a class="hover:text-primary" data-path="privacy-policy" href="#">Privacy Policy</a><a class="hover:text-primary" data-path="terms-conditions" href="#">Clinical Disclaimers</a><a class="hover:text-primary" data-path="warranty-protocol" href="#">Warranty Protocol</a></div></div><section aria-labelledby="site-content-footer-note" class="mt-6 rounded border border-outline-variant bg-surface-cream px-4 py-3" data-site-content="footer-note" hidden><h2 class="font-semibold text-on-surface" data-content-title id="site-content-footer-note"></h2><p class="text-sm text-on-surface-variant" data-content-body style="white-space: pre-wrap; overflow-wrap: anywhere"></p></section></div></footer>
 <!-- Spexlens Universal Application Runtime v1.1 -->
 <script src="/assets/js/catalog-data.js"></script>

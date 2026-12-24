@@ -160,6 +160,17 @@
     }
   }
 
+  // Keep GO 02 interactive, but also carry idle visitors through both looping scenes.
+  // The normal transition/teardown clears these timers on manual input or skip.
+  function advanceIdleScene(state) {
+    if (state !== STATES.DAYLIGHT && state !== STATES.AURORA) return;
+    addTimer(function () {
+      if (currentState.state !== state || currentState.isTerminal) return;
+      if (state === STATES.DAYLIGHT) onTriggerEyewear();
+      else onExploreStorefront();
+    }, state === STATES.DAYLIGHT ? 7000 : 5000);
+  }
+
   function setState(patch) {
     var prev = currentState.state;
     var next = patch.state || prev;
@@ -169,6 +180,7 @@
         currentState[key] = patch[key];
       }
     }
+    if (next !== prev) advanceIdleScene(next);
     syncDocumentDatasets();
     notify();
   }
@@ -318,6 +330,7 @@
   }
 
   function evaluateGate() {
+    if (docEl?.dataset?.auroraBypass === '1') return { play: false, reason: 'opening-timeout' };
     var search = '';
     var hash = '';
     try {

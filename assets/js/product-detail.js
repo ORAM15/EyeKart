@@ -267,7 +267,9 @@
       available,
       verified
         ? (available ? '' : 'This frame is out of stock.')
-        : 'Catalog preview only. Reconnect and reload to check current pricing and stock.'
+        : document.documentElement.hasAttribute('data-spexlens-browse')
+          ? 'Preview frame. Pricing and availability will be confirmed at launch.'
+          : 'Catalog preview only. Reconnect and reload to check current pricing and stock.'
     );
 
     if (verified) {
@@ -554,7 +556,7 @@
         activeVariantName = nextName;
       });
       bindAvailability(frame, verified, available);
-      bindTryOn(frame, verified, function () { return activeVariantName; });
+      bindTryOn(frame, verified || document.documentElement.hasAttribute('data-spexlens-browse'), function () { return activeVariantName; });
       bindActionButtons(frame, available, function () { return activeVariantName; });
       bindGallery();
       bindFitModal();

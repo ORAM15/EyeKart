@@ -190,7 +190,11 @@ function buildApp(opts = {}) {
   });
 
   // 4. Global Authentication Pre-Handler
-  app.addHook('preHandler', authenticate);
+  const browse = require('./publicBrowse');
+  app.addHook('preHandler', async (req, reply) => {
+    // Only explicitly public static GET/HEAD requests are session-independent.
+    if (!browse.publicFile(req)) return authenticate(req, reply);
+  });
   if (config.prelaunch) app.addHook('preHandler', require('./prelaunch').restrict);
 
   // 5. Centralized Error Handler
@@ -323,7 +327,13 @@ function buildApp(opts = {}) {
 
   app.get('/sw.js', async (request, reply) => {
     if (config.prelaunch) return reply.header('Cache-Control','no-store').type('application/javascript').send(
-      "self.oninstall=()=>self.skipWaiting();self.onactivate=e=>e.waitUntil(self.registration.unregister());");
+      `self.oninstall=()=>self.skipWaiting();
+       self.onactivate=e=>e.waitUntil((async()=>{
+         await self.clients.claim();
+         try {
+           for(const name of await caches.keys()) if(name.startsWith('eyekart-')) await caches.delete(name);
+         } finally { await self.registration.unregister(); }
+       })());`);
     return reply.header('Cache-Control', 'no-cache')
       .type('application/javascript').sendFile('sw.js', projectRoot);
   });
