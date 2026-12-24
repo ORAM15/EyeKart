@@ -288,6 +288,15 @@ test('Chromium E2E: full Aurora journey, bypasses, skips, blocked-media fallback
     assert.equal(done.mainInert, false);
     assert.equal(done.rootHidden, true);
     assert.equal(done.allPaused, true);
+    if (await page.locator('html[data-spexlens-browse]').count()) {
+      // A normal reload must not start GPU work for the offscreen shelves.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => window.SpexlensAurora?.getState().reason === 'session-seen');
+      await page.waitForTimeout(1000);
+      assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+        .some(r => r.name.endsWith('.glb'))), false);
+      assert.equal(await page.locator('#spexlens-preview').count(), 1);
+    }
     assert.deepEqual(pageErrors, []);
     await ctx.close();
   }

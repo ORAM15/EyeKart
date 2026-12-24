@@ -11,16 +11,24 @@ test('browse-only release serves public panels and media independent of sessions
   const app = buildApp({logger:false});
   t.after(() => app.close());
   for (const url of ['/', '/index.html', panel('grand_optical_homepage'), panel('optical_catalog_faceted_filters'),
-    panel('live_camera_virtual_try_on_vto_studio'), panel('3d_product_detail_studio')]) {
+    panel('live_camera_virtual_try_on_vto_studio'), panel('3d_product_detail_studio'),
+    panel('catalog_collection_live_try_on_studio_active_mode'), panel('optical_catalog_quick_view_dimension_blueprint'),
+    panel('split_screen_comparison_vto_frame_a_vs_frame_b'), panel('mobile_split_screen_vto_comparison'),
+    panel('optical_comparison_matrix_multi_sku_technical_spec_studio')]) {
     const res = await app.inject({url,headers:{cookie:'eyekart_session=outdated'}});
     assert.equal(res.statusCode,200,url);
     assert.match(res.headers['x-robots-tag'],/noindex/);
     assert.match(res.body, /<html data-spexlens-browse/);
     assert.match(res.body, /public-browse.js/);
+    assert.equal(res.body.split('id="spexlens-preview"').length, 2, url);
+    assert.match(res.body,/Sample prices · Online orders closed/);
+    assert.doesNotMatch(res.body,/Certified MOH|Free Nairobi Express Delivery|Pay via M-PESA &amp; All Major Cards/);
     assert.doesNotMatch(res.body,/id="clinic-booking-form"|Opening online soon|Book Exam with Dr. Maina|White-Glove Lifetime Service/);
   }
   const home = await app.inject('/');
   assert.match(home.body,/data-aurora-skip/);
+  assert.ok(home.body.includes(`data-path="catalog" href="${panel('optical_catalog_faceted_filters')}"`));
+  assert.ok(home.body.includes(`data-path="virtual-try-on" href="${panel('live_camera_virtual_try_on_vto_studio')}"`));
   for (const url of ['/assets/js/spexlens-aurora/aurora-controller.js','/assets/js/spexlens-aurora/aurora-ui.js',
     '/assets/js/catalog-data.js','/assets/js/public-browse.js','/assets/css/spexlens-aurora.css']) {
     assert.equal((await app.inject(url)).statusCode,200,url);

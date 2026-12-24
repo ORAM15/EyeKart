@@ -35,11 +35,20 @@ function publicFile(req) {
 async function sendPage(file, reply) {
   // Only the exact panel names above reach the filesystem. No session or catalog lookup.
   const html = await fs.readFile(path.join(__dirname, '../../Stitch', file), 'utf8');
+  // The preview must be truthful and navigable before deferred scripts run.
+  const notice = '<aside id="spexlens-preview" role="status">Collection preview · Sample prices · Online orders closed</aside>';
+  const ribbon = /(<header\b[^>]*>\s*<div class="bg-graphite [^"]*">)[\s\S]*?<\/div><\/div><\/div>/;
+  const page = ribbon.test(html) ? html.replace(ribbon, '$1' + notice + '</div>')
+    : html.replace(/<body\b[^>]*>/, '$&' + notice);
   return reply.header('Cache-Control','no-store').type('text/html; charset=utf-8')
-    .send(html
+    .send(page
       // Do not deliver booking forms, sample endorsements or clinic claims to visitors.
       .replace(/<!-- preview:omit -->[\s\S]*?<!-- preview:resume -->/g, '')
       .replace(/<html\b/i, '<html data-spexlens-browse')
+      .replaceAll('data-path="home" href="#"', 'data-path="home" href="/"')
+      .replaceAll('data-path="catalog" href="#"', `data-path="catalog" href="/Stitch/${directory}eyekart_optical_catalog_faceted_filters/code.html"`)
+      .replaceAll('data-path="virtual-try-on" href="#"', `data-path="virtual-try-on" href="/Stitch/${directory}eyekart_live_camera_virtual_try_on_vto_studio/code.html"`)
+      .replaceAll('View Full 120+ Inventory', 'View the collection')
       .replaceAll('MOH Registered', 'Preview')
       .replaceAll('Nairobi Same-Day Courier: Orders by 14:00', 'Browse the collection')
       .replaceAll('M-PESA / Card', 'Preview price')
