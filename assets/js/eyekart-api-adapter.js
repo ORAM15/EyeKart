@@ -934,7 +934,8 @@
   // runtime-caches the file under /assets/ after the first online
   // fetch. The consumers are online-only features and degrade to an
   // honest "backend unavailable" state when the fetch fails.
-  if (typeof document !== 'undefined' && !document.querySelector('script[src*="eyekart-backend"]')) {
+  if (typeof document !== 'undefined' && !document.documentElement?.hasAttribute('data-spexlens-browse') &&
+      !document.querySelector('script[src*="eyekart-backend"]')) {
     var backendScript = document.createElement('script');
     backendScript.src = '/assets/js/eyekart-backend.js';
     backendScript.async = true;

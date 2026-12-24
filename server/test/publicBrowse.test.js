@@ -17,7 +17,7 @@ test('browse-only release serves public panels and media independent of sessions
     assert.match(res.headers['x-robots-tag'],/noindex/);
     assert.match(res.body, /<html data-spexlens-browse/);
     assert.match(res.body, /public-browse.js/);
-    assert.doesNotMatch(res.body,/id="clinic-booking-form"|Opening online soon/);
+    assert.doesNotMatch(res.body,/id="clinic-booking-form"|Opening online soon|Book Exam with Dr. Maina|White-Glove Lifetime Service/);
   }
   const home = await app.inject('/');
   assert.match(home.body,/data-aurora-skip/);

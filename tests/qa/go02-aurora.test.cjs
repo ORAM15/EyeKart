@@ -340,3 +340,31 @@ test('Chromium E2E: full Aurora journey, bypasses, skips, blocked-media fallback
     await ctx.close();
   }
 });
+
+test('Aurora unlocks with a missing UI, denied playback or no interaction', {
+  skip: !hasBrowserOrigin, timeout: 140000
+}, async () => {
+  for (const failure of ['missing-ui', 'denied-play', 'idle']) {
+    const ctx = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    try {
+      const page = await ctx.newPage();
+      await page.route('**/api/**', route => route.abort());
+      if (failure === 'missing-ui') await page.route('**/aurora-ui.js', route => route.abort());
+      if (failure === 'denied-play') await page.addInitScript(() => {
+        HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('Autoplay blocked','NotAllowedError'));
+      });
+      await page.goto(new URL('/',process.env.QA_ORIGIN).href, {waitUntil:'domcontentloaded'});
+      await page.waitForFunction(() => !document.documentElement.classList.contains('spexlens-aurora-lock')
+        && !document.documentElement.dataset.ekFilm && !document.querySelector('main').inert,
+      null, {timeout:41000});
+      const result = await page.evaluate(() => ({
+        phase:window.SpexlensAurora.getState().state,
+        visible:!!document.getElementById('spexlens-aurora-root').getClientRects().length,
+        locked:getComputedStyle(document.documentElement).overflowY==='hidden'
+      }));
+      assert.equal(result.visible,false,failure);
+      assert.equal(result.locked,false,failure);
+      assert.equal(result.phase,{'missing-ui':'SKIPPED','denied-play':'FALLBACK',idle:'HANDOVER'}[failure],failure);
+    } finally { await ctx.close(); }
+  }
+});

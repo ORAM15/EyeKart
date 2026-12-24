@@ -10,21 +10,22 @@
   if (ribbon) ribbon.replaceChildren(message);
   else document.body.appendChild(message);
   for (const field of document.querySelectorAll('footer input[type=email]')) {
-    field.parentElement.parentElement.replaceChildren();
+    field.parentElement.replaceChildren();
   }
   for (const control of document.querySelectorAll('[data-ek-action="location"],[data-path="profile-portal"],[data-path="user-profile"],[data-path="cart"],[data-path="book-eye-test"],[data-path="upload-prescription"],[data-path="nairobi-clinics"],[data-path="wishlist"],[data-ek-action="buy-frame"],[data-ek-action="homebox"],[data-product-reviews],#ek-availability')) {
     control.style.setProperty('display','none','important');
   }
-  document.querySelector('a[href="#clinicalNotes"]')?.parentElement?.remove();
-  const details = document.getElementById('clinicalNotes');
-  if (details) details.hidden = true;
   // Never route to the old placeholder phone or clinic list.
   document.querySelectorAll('a[href^="tel:"]').forEach(link => link.remove());
+  const alert = document.createElement('div');
+  alert.setAttribute('role', 'status');
+  alert.id = 'preview-status';
+  document.body.appendChild(alert);
   let timer;
   function unavailable() {
     clearTimeout(timer);
-    message.textContent = 'Preview only · Accounts, orders and appointments open later';
-    timer = setTimeout(() => { message.textContent = label; }, 4200);
+    alert.textContent = 'Only browsing and virtual try-on are available during preview.';
+    timer = setTimeout(() => { alert.textContent = ''; }, 4200);
   }
   document.addEventListener('click', event => {
     const control = event.target.closest('[data-path], [data-ek-action], a[href]');

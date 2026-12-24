@@ -1273,4 +1273,11 @@ body > #spexlens-preview {
 [data-spexlens-browse] header > .bg-graphite:first-child { background:#102336; }
 [data-spexlens-browse] footer :has(> input[type=email]),
 [data-spexlens-browse] [data-ek-action="buy-frame"],
+[data-spexlens-browse] [data-ek-stock],
 [data-spexlens-browse] #ek-availability { display:none !important; }
+#preview-status:not(:empty) {
+  position:fixed; z-index:10001; bottom:5rem; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:90vw; padding:12px 18px; border-radius:12px;
+  text-align:center; color:white; background:#102336; font:500 14px/1.5 system-ui,sans-serif;
+  pointer-events:none;
+}
