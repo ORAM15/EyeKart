@@ -11,6 +11,10 @@ const publicAssets = new Set(['images/spexlens-wordmark.svg', 'images/spexlens-b
 
 async function restrict(req, reply) {
   const route = req.routeOptions.url;
+  const browse = require('./publicBrowse');
+  const file = browse.publicFile(req);
+  if (typeof file === 'string') return browse.sendPage(file, reply);
+  if (file || (browse.enabled && route === '/api/analytics/eligible' && req.method === 'GET')) return;
   if (publicRoutes.has(route)) return;
   if (route === '/assets/*' && publicAssets.has(req.params['*'])) return;
   if (route === '/admin/*' && req.params['*'] === 'google-integrations.html') return;
