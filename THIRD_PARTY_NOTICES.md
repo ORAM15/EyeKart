@@ -1,6 +1,6 @@
 # Third-party attribution and licensing boundaries
 
-**Status: preliminary inventory, not a legal clearance or a new license grant.** Based on main at `b77b4dd22f5ca3b37cc42e6dacd4439da04872b4`, reviewed 25 December 2026. The repository's own intellectual-property ownership and permitted release scope remain to be confirmed. Do not interpret public GitHub hosting or a package manifest as a blanket permission to redistribute all content.
+**Status: preliminary inventory, not a legal clearance or a new license grant.** Based on main at `b77b4dd22f5ca3b37cc42e6dacd4439da04872b4`, reviewed 25 December 2026. The rights holders have authorized MIT licensing of eligible original project software; see [LICENSE-SCOPE.md](LICENSE-SCOPE.md). Separate third-party/asset rights and redistribution obligations remain subject to review. Do not interpret public GitHub hosting or a package manifest as a blanket permission to redistribute all content.
 
 ## Existing notices and dependencies
 
@@ -20,14 +20,14 @@ Do not remove existing license headers, notices or attribution marks. Before dis
 
 - Branding, marks, wordmarks, design templates, campaign and product images, photography and third-party imagery.
 - Frame geometry, GLB models, textures, MediaPipe model weights and externally sourced design assets.
-- Aurora Google Flow media: [asset inventory](docs/go02/ASSET-INVENTORY.md) records supplied masters, provenance and a retained visible attribution mark. Verify permitted commercial use and independent redistribution before any open-source release. Preserve original attribution and provenance.
+- Aurora Google Flow media: [asset inventory](docs/go02/ASSET-INVENTORY.md) records supplied masters, provenance and a retained visible attribution mark. Verify permitted commercial use and independent redistribution before using or distributing the media beyond its authorized scope. Preserve original attribution and provenance.
 - Fonts or remotely loaded assets beyond Material Symbols, and all other media embedded or served by the site.
 - Synthetic versus proprietary catalog and business content, fixtures, screenshots, historical artifacts and documentation. Real customer/clinical data, production information and private company documents must never be included in a public reusable distribution.
 
 ## Ownership and release decision
 
-No standalone root LICENSE was located in the reviewed baseline. Root and ThreeUI island manifests declare ISC; these declarations require reconciliation with actual copyright authorization. Do not replace them with MIT or claim an MIT project until the copyright holder(s) explicitly approve the scope.
+The reviewed 25 December baseline did not have a root LICENSE. The maintainer subsequently confirmed authorization from all rights holders to license the eligible original project software under MIT, with EyeKart Healthcare Limited named as the copyright holder. See the [standard MIT grant](LICENSE) and [scope and exclusions](LICENSE-SCOPE.md). Package metadata describes the project's own software license, not a blanket grant for mixed distributions.
 
-Corporate ownership, contributor agreements and third-party rights are not established by repository administration. A safer potential route is a separate, sanitized reusable module with a clearly scoped license once the actual holder(s) and dependencies are confirmed. Maintain a file-level rights inventory and exclude unrelated business materials.
+Third-party material and separately licensed or uncertain assets remain outside the project's MIT grant. Maintain a file-level rights inventory; remove or replace unrelated business materials and assets without redistribution permission when preparing reusable packages.
 
-This document does not create a software license or alter any upstream terms. Retain applicable upstream licenses and notices in their original locations. See [README license status](README.md#maintainer-and-license-status).
+This document does not create a software license or alter any upstream terms. Retain applicable upstream licenses and notices in their original locations. See [README license status](README.md#license).
