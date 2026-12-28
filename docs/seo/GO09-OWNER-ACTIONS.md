@@ -1,0 +1,17 @@
+# One owner checkpoint
+
+**Review [PR #139](https://github.com/ORAM15/EyeKart/pull/139) before authorizing a merge, deployment or indexing.** Live operations remain under the existing prelaunch controls.
+
+## What only the owner can provide
+
+1. Supply the incorporation certificate, CR-12 and tax certificate privately through restricted files. We will compare the public facts without copying records into GitHub. Confirm the public copy and approve the pages for publication. Confirm the customer-facing trading name and whether customers can visit a staffed location. For Maps, include any existing public Maps link, exact entrance and unit, approved phone, opening hours and authorized photographs. The street address is withheld until confirmed.
+2. Make the authorized account available through [Search Console](https://search.google.com/search-console) and [Business Profile Manager](https://business.google.com/locations) in a supported signed-in session. Use the owner's own device or a private handoff. Never send passwords, codes or cookies. If no shared session is available, the owner can complete verification in those dashboards. Only if Google requests a DNS proof, use [Hostinger](https://hpanel.hostinger.com/) to add the exact TXT as described in [the Search Console guide](GO09-SEARCH-CONSOLE.md). Provide verification status and the property identifier. Keep ownership evidence private.
+3. Approve the precise reviewed revision for merge and deployment and explicitly authorize public search visibility for the eight listed pages. Payments, clinical intake, Gmail, Drive, advertising and GA4 are separate decisions. Neither a physical listing nor GA4 is required for the public site to be discoverable.
+
+## Operator actions after approval
+
+- Verify exact PR head, merge compatibility and CI. Merge the approved change, check the resulting tree and post-merge CI, and deploy only the verified main commit to the existing eyekart-web service. Keep automatic deployment and Blueprint sync in their current state.
+- Retain `PRELAUNCH=true`, `PRELAUNCH_BROWSE=true`, production/live and all existing transaction restrictions. Confirm `PUBLIC_SITE_ORIGIN=https://spexlens.com` without a trailing slash. First validate the release with `SPEXLENS_PUBLIC_SEARCH=false` and `node tests/seo/live.cjs`. Check that the new pages work privately with respect to indexing. The pages are publicly readable once deployed.
+- Only after search approval, set `SPEXLENS_PUBLIC_SEARCH=true` and roll out the same verified commit. Run `node tests/seo/live.cjs --published`. Verify the root, About, Company, Contact, FAQ, Virtual Try-On guide, Privacy and Terms. Match TLS, redirects, CSP, auth, inactive analytics, closed APIs and sitemap. No schema migration is involved.
+- Complete the [Google checks](GO09-SEARCH-CONSOLE.md) including rendered HTML, URL inspection, sitemap status and appropriate indexing requests. Record actual coverage, separate from submission. Follow [the listing checklist](GO09-GOOGLE-BUSINESS-PROFILE.md) only after eligibility and duplicate review.
+- Roll back the switch to false and redeploy the same tested revision if the search policy fails. Revert to the known prior release if the site regresses. An indexing switch is not a confidentiality control. For an accidental disclosure, remove the content from the origin first and initiate the appropriate removal process. Robots caching and indexed pages can outlast a deployment.

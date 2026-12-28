@@ -6,6 +6,8 @@ const cors = require('@fastify/cors');
 const cookie = require('@fastify/cookie');
 const fastifyStatic = require('@fastify/static');
 const config = require('./config/env');
+const identity = require('./identity');
+const browse = require('./publicBrowse');
 const { authenticate } = require('./middleware/auth');
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -99,13 +101,17 @@ function buildApp(opts = {}) {
     disableRequestLogging: true
   });
 
+  const search = identity.searchPolicy(config, browse.enabled);
+
   // 1. Security Headers Hook & Request Correlation
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-EyeKart-Mode', config.mode);
     // Prelaunch protection is independent of demo/live database mode.
     // Indexing requires a separate owner-approved production activation.
-    reply.header('X-Robots-Tag', 'noindex, nofollow');
+    if (!search.eligible(request,reply.statusCode)) {
+      reply.header('X-Robots-Tag', 'noindex, nofollow');
+    }
     let pathname = request.url.split('?')[0];
     try { pathname = decodeURIComponent(pathname); } catch (_) { /* retain raw path */ }
     const adminResource = /^\/(?:admin(?:\/|$)|(?:Stitch\/)?assets\/admin(?:\/|$))/.test(pathname);
@@ -190,10 +196,9 @@ function buildApp(opts = {}) {
   });
 
   // 4. Global Authentication Pre-Handler
-  const browse = require('./publicBrowse');
   app.addHook('preHandler', async (req, reply) => {
     // Only explicitly public static GET/HEAD requests are session-independent.
-    if (!browse.publicFile(req)) return authenticate(req, reply);
+    if (!browse.publicFile(req) && !identity.isInfo(req)) return authenticate(req, reply);
   });
   if (config.prelaunch) app.addHook('preHandler', require('./prelaunch').restrict);
 
@@ -271,6 +276,8 @@ function buildApp(opts = {}) {
     });
   }
 
+  if (!config.prelaunch || browse.enabled) identity.register(app);
+
   // Root & Homepage Routes (preserve URL query/hash directly by serving 200 at / and /index.html)
   const homepagePanelRelPath = 'stitch_eyekart_optical_commerce_platform/eyekart_grand_optical_homepage/code.html';
   const homepageFullPath = path.join(stitchDir, homepagePanelRelPath);
@@ -278,6 +285,10 @@ function buildApp(opts = {}) {
   const serveRootHomepage = async (req, reply) => {
     if (config.prelaunch) return reply.header('Cache-Control','no-store').sendFile('prelaunch.html', __dirname);
     if (fs.existsSync(homepageFullPath)) {
+      if (config.mode === 'live') {
+        const html = await fs.promises.readFile(homepageFullPath, 'utf8');
+        return reply.type('text/html; charset=utf-8').send(identity.decorate(html,true));
+      }
       return reply.sendFile(homepagePanelRelPath, stitchDir);
     }
     const rootIndex = path.join(projectRoot, 'index.html');
@@ -315,14 +326,14 @@ function buildApp(opts = {}) {
   // Allowlist root resources; the showcase must not become indexable
   // simply because EYEKART_MODE is live.
   app.get('/robots.txt', async (request, reply) => {
+    if (search.publicHost(request)) return reply.type('text/plain; charset=utf-8').send(search.robots);
     return reply.type('text/plain; charset=utf-8').send('User-agent: *\nDisallow: /\n');
   });
 
   app.get('/sitemap.xml', async (request, reply) => {
-    if (config.prelaunch) return reply.type('application/xml').send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
-    if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
-    const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
-    return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
+    if (search.publicHost(request)) return reply.type('application/xml').send(search.sitemap);
+    // Do not expose the old static list of demo and operational panels.
+    return reply.type('application/xml').send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
   });
 
   app.get('/sw.js', async (request, reply) => {
