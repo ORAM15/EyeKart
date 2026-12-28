@@ -1,18 +1,18 @@
 # Contributing to Spexlens / EyeKart
 
-Thank you for reviewing the project. It is maintained by Oram Rajput (@ORAM15) for EyeKart Healthcare Limited. This is a public, company-associated repository with a controlled release process; it is not presently represented as a fully open-source project. A contribution or fork does not confer rights to company assets or production access.
+Thank you for reviewing the project. It is maintained by Oram Rajput (@ORAM15) for EyeKart Healthcare Limited. The eligible original software is licensed under [MIT](LICENSE), with [separate scope and asset exclusions](LICENSE-SCOPE.md). This is a company-associated repository with a controlled release process. A contribution or fork does not confer rights to excluded company assets or production access.
 
 ## Before you start
 
 - Read the [README](README.md), [architecture](docs/enterprise/GO07-ARCHITECTURE.md) and [security policy](SECURITY.md).
 - Discuss substantial features, changes in scope and licensing questions with the maintainer first. For security reports use the private process, not an issue.
 - Work only with synthetic local data. Do not attach patient information, order records, production logs, credentials, legal documents or unlicensed assets.
-- Only submit material you have the rights to provide. Flag third-party code, media, generated assets and their terms; do not silently import licenses or assume a project-wide license. Any permission needed for a contribution must be agreed with the maintainer before acceptance.
+- Only submit material you have the rights to provide. By submitting original software intended for inclusion, you confirm that you have permission to contribute it under the project's MIT grant. Flag third-party code, media, generated assets and their terms; do not silently import licenses or assume excluded assets share the project's MIT license. Agree any additional permission with the maintainer before acceptance.
 
 ## Development workflow
 
 1. Update a clean local checkout of main and create a focused branch, e.g. `docs/...`, `fix/...` or `feat/...`. Do not stack unrelated work or overwrite someone else's branch.
-2. Follow [local development](README.md#local-development). A new contributor needs Node.js 22, npm and a dedicated local PostgreSQL database. Use separate demo/test databases. The integration test suites may drop tables.
+2. Follow [local development](docs/maintainers/DEVELOPMENT.md). A new contributor needs Node.js 22, npm and a dedicated local PostgreSQL database. Use separate demo/test databases. The integration test suites may drop tables.
 3. Make small, reviewable changes. Preserve the current Spexlens visual identity, VTO and Aurora flows, localization and the existing prelaunch gates unless explicitly assigned.
 4. Run applicable tests listed below. Document why any check was skipped, and provide reproducible evidence from local or CI environments.
 5. Open a PR against main with a concise description and risk assessment. Wait for maintainer review and CI. Merging and deploying are separate approvals; do not deploy from contributor branches.

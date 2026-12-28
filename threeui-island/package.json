@@ -8,7 +8,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "@designcodeio/threeui": "^1.2.0",
     "react": "^18.3.1",
