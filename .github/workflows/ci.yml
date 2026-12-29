@@ -46,7 +46,7 @@ jobs:
       - name: Syntax-check all JavaScript and test modules
         run: |
           fail=0
-          for f in sw.js $(find server/src server/scripts server/test server/qa assets/admin assets/js threeui-island/src tests/qa tests/go04 \( -name "*.js" -o -name "*.cjs" \) -not -path "*node_modules*"); do
+          for f in sw.js $(find server/src server/scripts server/test server/qa assets/admin assets/js threeui-island/src tests/qa tests/go04 tests/analytics \( -name "*.js" -o -name "*.cjs" \) -not -path "*node_modules*"); do
             node --check "$f" || fail=1
           done
           exit $fail

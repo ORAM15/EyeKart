@@ -1,8 +1,8 @@
 # Spexlens Final Launch Verification & Branding Integration Report
 
 **Branch:** `feature/spexlens-final-launch-baseline`  
-**Base (`origin/main`):** `ea86455f5bb81c4295d85ed64f3d74be551f3254`  
-**Reconciled Merge Checkpoint:** `d36e9c1` (PR #133 GO 07 baseline + Codex PR #132 `origin/feature/go04-gmail-drive-launch` `14e772d`)  
+**Base (`origin/main`):** `88c7b4a8a5c2f95e5ab13106408f17ba77023b47` (PRs #132–#141 already merged)  
+**Reconciled Merge Checkpoint:** `b7a42a4` (merged `origin/main` `88c7b4a` onto GO 07 + GO 04 + Launch-Prep baseline)  
 **Live Preview URL:** `http://127.0.0.1:3032/` (`EYEKART_MODE=demo`, PostgreSQL 18 `eyekart_demo_launch_preview`, migrations `001`–`014` + seeded 13 SKUs)  
 **Evidence Directory:** `C:\Users\oram9\.gemini\antigravity\brain\472ab099-c5fa-4af5-b196-8b75157877d4\launch_evidence\`  
 
@@ -16,7 +16,7 @@
   - Transparent SVGs: `assets/images/spexlens-emblem-black.svg` (`#090b0e`, `viewBox="0 0 638 430"`), `assets/images/spexlens-emblem-white.svg` (`#ffffff`, `viewBox="0 0 638 430"`), `assets/images/spexlens-wordmark.svg` (`viewBox="0 0 260 52"`), `assets/images/spexlens-wordmark-white.svg` (`viewBox="0 0 260 52"`).
   - PNGs & OG Card: `spexlens-emblem-64.png`, `spexlens-emblem-192.png`, `spexlens-emblem-512.png`, `spexlens-og-share.png` (`1200x630`).
   - Browser & PWA Icons: `assets/icons/icon-192.png`, `assets/icons/icon-512.png`, `assets/icons/icon-maskable-512.png`, `assets/icons/apple-touch-icon.png` (`180x180`), `favicon.ico` (3 PNG-encoded sizes: `16x16`, `32x32`, `48x48`), `assets/manifest.webmanifest`.
-- **Surface Coverage:** All 24 Stitch HTML panels, GO 02 Aurora topbar & Scene 04, `/admin` console & login, `/admin/catalog.html`, `/admin/google-integrations.html` (GO 04 Hub), `server/src/config/businessAuthority.js`, `assets/js/business-authority.js`, `server/src/config/brand.js`, `server/src/services/notification/notificationTemplates.js` (inline monochrome vector mark), and `sw.js` (`VERSION = 'v8'`).
+- **Surface Coverage:** All 24 Stitch HTML panels, GO 02 Aurora topbar & Scene 04, `/admin` console & login, `/admin/catalog.html`, `/admin/google-integrations.html` (GO 04 Hub), `server/src/config/businessAuthority.js`, `assets/js/business-authority.js`, `server/src/config/brand.js`, `server/src/services/notification/notificationTemplates.js` (inline monochrome vector mark), and `sw.js` (`VERSION = 'v10'`).
 
 ---
 
@@ -24,12 +24,13 @@
 
 | Check | Command | Result |
 | --- | --- | --- |
-| **JS / CJS Syntax (`178` files)** | `node --check` across `sw.js`, `server/{src,scripts,test,qa}`, `assets/{admin,js}`, `threeui-island/src`, `tests/{qa,go04}` | **178/178 passed (`0` failures)** |
-| **Storefront Unit & Contract Suites** | `node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs tests/qa/spexlens-branding.test.cjs` | **23/23 offline passed** (`4` live-Chromium tests run separately below) |
-| **Server Runtime Dependency Audit** | `npm audit --prefix server --omit=dev --audit-level=moderate` (with `semver` bumped `7.8.5` → `7.8.6` in `server/package-lock.json`) | **Passed (`0` vulnerabilities)** |
+| **JS / CJS Syntax (`193` files)** | `node --check` across `sw.js`, `server/{src,scripts,test,qa}`, `assets/{admin,js}`, `threeui-island/src`, `tests/{qa,go04,analytics}` | **193/193 passed (`0` failures)** |
+| **Analytics Isolation & Policy** | `NODE_ENV=test node --test tests/analytics/*.test.cjs` | **4/4 passed** |
+| **Storefront Unit & Contract Suites** | `node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs tests/qa/spexlens-branding.test.cjs` | **23/23 offline passed** (`5` live-Chromium tests run separately below) |
+| **Server Runtime Dependency Audit** | `npm audit --prefix server --omit=dev --audit-level=moderate` (`semver` `7.8.6`) | **Passed (`0` vulnerabilities)** |
 | **Storefront Tailwind CSS Build** | `npm run build:storefront && git diff --exit-code assets/css/eyekart-tailwind.css` | **Passed (`0` diff)** |
-| **ThreeUI Island Vite Bundle** | `npm --prefix threeui-island exec vite build && git diff --exit-code assets/threeui/` | **Passed (`0` diff)** |
-| **Protected GO 01/03/PR #128/GO 04 Files** | `git diff --exit-code d36e9c1 -- assets/threeui ... vto-* eyekart-hero-carousel.* google-hub.js aurora-controller.js assets/models` | **Passed (`0` diff)** |
+| **ThreeUI Island Vite Bundle** | `cd threeui-island && npm ci --ignore-scripts && npx vite build && git diff --exit-code ../assets/threeui/` | **Passed (`0` diff, 88 modules)** |
+| **Protected GO 01/03/PR #128/GO 04 Files** | `git diff --exit-code origin/main -- assets/threeui ... vto-* eyekart-hero-carousel.* google-hub.js aurora-controller.js aurora-ui.js assets/models` | **Passed (`0` diff)** |
 
 ---
 
@@ -37,9 +38,9 @@
 
 | Suite | Database(s) | Result | Coverage |
 | --- | --- | --- | --- |
-| `npm test` (`runtime.test.js`, `go07-integration.test.js`, `service-worker.test.js`) | `eyekart_go07_test`, `eyekart_test_go07`, `eyekart_test_go07_upgrade` | **45/45 passed (`0` skipped)** | Fresh install `001`–`014`, concurrent advisory lock, upgrade from pre-enterprise `main`, PR #119 catalog & lens pricing, quote immutability, idempotency, pooled inventory contention, M-PESA webhook HMAC, RBAC & MFA, fail-closed live mode, `sw.js v8` precache & GO 04 endpoint isolation |
+| `npm test` (`runtime.test.js`, `go07-integration.test.js`, `service-worker.test.js`) | `eyekart_go07_test`, `eyekart_test_go07`, `eyekart_test_go07_upgrade` | **48/48 passed (`0` skipped)** | Fresh install `001`–`014`, concurrent advisory lock, upgrade from pre-enterprise `main`, PR #119 catalog & lens pricing, quote immutability, idempotency, pooled inventory contention, M-PESA webhook HMAC, RBAC & MFA, fail-closed live mode, `sw.js v10` precache & GO 04 endpoint isolation |
 | `server/qa/staff-invitations.test.cjs` | `eyekart_test_invitation` | **4/4 passed (`0` skipped)** | Owner RBAC, concurrent invitation atomicity, private mailbox redemption preserving staff MFA, live disablement |
-| `tests/go04/*.test.cjs` | `google_hub_test` | **21/21 passed (`0` skipped)** | OAuth state/CSRF/encryption, Drive provisioning & quota/uncertainty mapping, Gmail allowlist/suppressions/rate-limit, Hub RBAC & lease worker, mail operations |
+| `tests/go04/*.test.cjs` + `tests/analytics/conversion-db.cjs` | `google_hub_test` | **22/22 passed (`0` skipped)** | OAuth state/CSRF/encryption, Drive provisioning & quota/uncertainty mapping, Gmail allowlist/suppressions/rate-limit, Hub RBAC & lease worker, mail operations, verified-receipt GA4 projection |
 
 ---
 
@@ -47,7 +48,7 @@
 
 | Suite | Target Origin | Result | Notes |
 | --- | --- | --- | --- |
-| `go02-aurora.test.cjs` | `http://127.0.0.1:3032` | **5/5 passed** | Unit gating + full Aurora journey, bypasses, skips, blocked `.mp4` fallback, 7 viewports |
+| `go02-aurora.test.cjs` | `http://127.0.0.1:3032` | **6/6 passed** | Unit gating + full Aurora journey, missing-UI/denied-playback unlock, bypasses, skips, blocked `.mp4` fallback, 7 viewports |
 | `optical-homepage.test.cjs` | `http://127.0.0.1:3032` | **4/4 passed** | Aurora GLB deferral & handover (`6327 ms`), touch drawer, desktop mega-menu, featured SKU finish |
 | `spexlens-branding.test.cjs` | `http://127.0.0.1:3032` | **4/4 passed** | Asset/manifest/ICO/HTML/SW `v8`/backend contracts + live desktop/mobile/light-dark/footer/Aurora/admin emblem rendering |
 | `navigation.test.cjs` | `http://127.0.0.1:3032` | **3/3 passed** | Mega-menu Escape focus/visibility, filtered catalog breadcrumb, 360px fit |
@@ -91,6 +92,5 @@
 
 ## 6. Recommended PR Merge Sequence (Do Not Merge Automatically)
 
-1. **PR #133** (`feature/go07-enterprise-launch-integration` → `main`) — GO 07 enterprise launch integration baseline.
-2. **PR #132** (`feature/go04-gmail-drive-launch` → `main`) — Codex reduced GO 04 Gmail & private Drive Hub.
-3. **Launch-Preparation PR** (`feature/spexlens-final-launch-baseline` → `main`) — Reconciled GO 07 + GO 04 schema (`014`), Spexlens geometric emblem & lockups, Section 4/5 UX fixes, `sw.js v8`, CI dual-job gate (`verify` + `google-sandbox`), and launch/cutover documentation (`docs/launch/HOSTINGER-RENDER-DOMAIN-CUTOVER.md`, `docs/launch/PRODUCTION-READINESS-AUDIT.md`, `docs/launch/LAUNCH-VERIFICATION-REPORT.md`).
+1. **Already Merged on `main` (`88c7b4a`):** PR #133 (`feature/go07-enterprise-launch-integration`), PR #132 (`feature/go04-gmail-drive-launch`), PR #134–#138, PR #140–#141.
+2. **Sole Remaining PR to Review & Merge:** **PR #142** (`feature/spexlens-final-launch-baseline` → `main`) — Rebased onto `origin/main` (`88c7b4a`), reconciling Spexlens geometric emblem & lockups, Section 4/5 UX fixes, `sw.js v10`, `prelaunch.js` brand asset allowlist, `notificationTemplates.js` inline monochrome SVG emails, CI dual-job gate (`verify` + `google-sandbox`), and launch/cutover documentation (`docs/launch/HOSTINGER-RENDER-DOMAIN-CUTOVER.md`, `docs/launch/PRODUCTION-READINESS-AUDIT.md`, `docs/launch/LAUNCH-VERIFICATION-REPORT.md`).

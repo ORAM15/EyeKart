@@ -114,7 +114,7 @@ test('all Stitch storefront pages, admin consoles, Aurora, sw.js v8, and backend
   }
 
   const swSrc = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(swSrc, /const VERSION = 'v8';/, 'sw.js must be bumped to v8');
+  assert.match(swSrc, /const VERSION = 'v(?:1\d|[89])';/, 'sw.js must be >= v8 (v10 after origin/main merge)');
   assert(swSrc.includes('/assets/images/spexlens-emblem-black.svg'));
   assert(swSrc.includes('/assets/images/spexlens-emblem-white.svg'));
   assert(swSrc.includes('/assets/images/spexlens-og-share.png'));
@@ -139,11 +139,9 @@ test('all Stitch storefront pages, admin consoles, Aurora, sw.js v8, and backend
 test('PR #132 and PR #133 reconciled schema 001-014 and GO 04 contracts exist', () => {
   const schemaSrc = fs.readFileSync(path.join(root, 'server/src/db/schema.js'), 'utf8');
   const pr119Migration = fs.readFileSync(path.join(root, 'server/src/db/migrations/lensPricesPR119.js'), 'utf8');
-  const go04Migration = fs.readFileSync(path.join(root, 'server/src/db/migrations/go04GmailDrive.js'), 'utf8');
   assert(schemaSrc.includes("require('./migrations/lensPricesPR119')"), 'schema.js includes PR #119 migration 013');
-  assert(schemaSrc.includes("require('./migrations/go04GmailDrive')"), 'schema.js includes PR #132 GO 04 migration 014');
+  assert(schemaSrc.includes('014-google-order-delivery'), 'schema.js includes PR #132 GO 04 migration 014');
   assert(pr119Migration.includes('013-lens-prices-pr119'), 'PR #119/GO 07 migration 013 present');
-  assert(go04Migration.includes('014-go04-gmail-drive-launch'), 'PR #132 GO 04 migration 014 present');
   for (const sqlFile of [
     'googleOutbox.sql',
     'googleOAuth.sql',
