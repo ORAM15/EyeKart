@@ -1,72 +1,36 @@
-# ==============================================================================
-# Render Blueprint Specification for EyeKart (Phase 3 Deployment)
-# Legal Entity: EYE KART HEALTHCARE LIMITED (Nairobi, Kenya)
-# ==============================================================================
-
+# Reference for the existing service. Do not create a second service or
+# enable Blueprint auto-sync. See docs/launch/OPERATIONS.md before applying.
 services:
   - type: web
     name: eyekart-web
-    env: node
+    runtime: node
     plan: free
-    region: frankfurt # Low latency to East Africa (Kenya) peering
-    buildCommand: cd server && npm ci --omit=dev
+    region: frankfurt
+    autoDeployTrigger: "off"
+    buildCommand: cd server && npm ci --omit=dev --ignore-scripts
     startCommand: node server/src/server.js
-    healthCheckPath: /health
-    autoDeploy: false
+    healthCheckPath: /ready
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: 10000
+        value: "10000"
       - key: HOST
         value: 0.0.0.0
-      - key: EYEKART_MODE
-        value: live
-      - key: LIVE_CLINICAL_INTAKE_ENABLED
-        value: "false"
       - key: TRUST_PROXY
         value: "1"
-      # Neon (free, Frankfurt) replaced the expired Render free database
-      # 2026-11-30. The pooled connection string is set in the Render
-      # dashboard only (sync: false) and must never be committed here.
-      # Tables were created in Neon via the SQL Editor (88 CREATEs).
-      - key: DATABASE_URL
-        sync: false
-      - key: DB_SSL
-        value: true
-      # No DB_SSL_INSECURE_SKIP_VERIFY: Neon presents a publicly
-      # verifiable certificate, so strict verification works.
-      - key: STORAGE_PROVIDER
-        value: DISABLED # Preview mode: boots without an S3/R2 bucket; uploads fail loudly until S3 is configured
-      - key: S3_REGION
-        value: af-south-1
-      - key: S3_BUCKET
-        sync: false # Must be set securely in dashboard
-      - key: S3_ACCESS_KEY_ID
-        sync: false # Must be set securely in dashboard
-      - key: S3_SECRET_ACCESS_KEY
-        sync: false # Must be set securely in dashboard
-      - key: SESSION_SECRET
-        generateValue: true # Generates secure 32+ char secret
-      - key: COOKIE_SECRET
-        generateValue: true # Generates secure 32+ char secret
-      - key: STAFF_MFA_KEY
-        sync: false # 64-hex-character AES-256-GCM key for staff TOTP MFA in live production
-      # CORS_ORIGIN: include https://eyekart-web.onrender.com and the connected
-      # canonical custom domain origins (https://spexlens.com,https://www.spexlens.com).
-      - key: CORS_ORIGIN
-        sync: false # Set to production origin(s) in dashboard
-      - key: PUBLIC_BRAND_NAME
-        value: Spexlens
-      - key: PUBLIC_DOMAIN
-        value: spexlens.com
-      - key: PUBLIC_DOMAIN_CONNECTED
+      - key: EYEKART_MODE
+        value: live
+      - key: PRELAUNCH
+        value: "true"
+      - key: LIVE_CLINICAL_INTAKE_ENABLED
         value: "false"
-      - key: PUBLIC_SITE_ORIGIN
-        sync: false # Set to https://spexlens.com (no trailing slash) when custom domain is active
-      - key: PUBLIC_CONTACT_EMAIL
-        value: spexlens1@gmail.com
-      # GO 04 Gmail & Drive Hub (fail-closed until Business OAuth + live approval)
+      - key: STORAGE_PROVIDER
+        value: DISABLED
+      - key: MPESA_ENVIRONMENT
+        value: DISABLED
       - key: GOOGLE_MODE
         value: disabled
       - key: GOOGLE_WORKER_ENABLED
@@ -75,6 +39,25 @@ services:
         value: "false"
       - key: GOOGLE_GMAIL_ENABLED
         value: "false"
-
-# No databases block: the Render free database eyekart-db expired
-# 2026-11-24 and is gone. The database is Neon (see DATABASE_URL above).
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: SESSION_SECRET
+        sync: false
+      - key: COOKIE_SECRET
+        sync: false
+      - key: STAFF_MFA_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PUBLIC_BRAND_NAME
+        value: Spexlens
+      - key: PUBLIC_DOMAIN
+        value: spexlens.com
+      - key: PUBLIC_DOMAIN_CONNECTED
+        value: "false"
+      - key: PUBLIC_SITE_ORIGIN
+        sync: false
+      - key: PUBLIC_CONTACT_EMAIL
+        value: spexlens1@gmail.com

@@ -17,6 +17,7 @@
   <header>
     <div class="wrap bar">
       <img src="/assets/images/spexlens-wordmark.svg" alt="Spexlens" width="180" height="36" decoding="async">
+      <a href="/admin">Administration</a>
       <a href="/admin/catalog.html">Catalog</a>
       <button type="button" id="logout" hidden>Sign out</button>
     </div>
@@ -35,6 +36,7 @@
       <p>Use your website administrator account.</p>
       <label>Email address<input type="email" name="email" autocomplete="username" required></label>
       <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+      <label>Authenticator or recovery code (if required)<input name="mfaCode" autocomplete="one-time-code" maxlength="32"></label>
       <button class="primary" type="submit">Sign in</button>
     </form>
     <div id="dashboard" hidden>

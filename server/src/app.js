@@ -111,14 +111,20 @@ function buildApp(opts = {}) {
     } else if (pathname === '/sw.js') {
       reply.header('Cache-Control', 'no-cache');
     }
-    reply.header('X-Frame-Options', 'SAMEORIGIN');
+    if (request.routeOptions.url !== '/api/analytics/frame') reply.header('X-Frame-Options', 'SAMEORIGIN');
     // NOTE: X-XSS-Protection intentionally NOT set — it is deprecated and
     // ignored by Chrome/Edge; Content-Security-Policy below is its
     // replacement. Sending it can even re-enable a buggy legacy filter.
     if (!reply.hasHeader('Referrer-Policy')) reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
     const strictAdminPage = adminResource && pathname !== '/admin/catalog.html';
-    reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY);
+    if (!reply.hasHeader('Content-Security-Policy')) {
+      const storefront = pathname === '/' || pathname === '/index.html' ||
+        /^\/Stitch\/stitch_eyekart_optical_commerce_platform\/eyekart_(?:grand_|3d_|optical_|live_camera_|mobile_|split_screen_|catalog_|integrated_|precision_lens_|desktop_m_|order_confirmation_)[a-z0-9_]+\/code\.html$/.test(pathname);
+      const frame = storefront && require('./services/analytics').enabled(request)
+        ? "; frame-src 'self' https://eyekart-web.onrender.com/api/analytics/frame" : '';
+      reply.header('Content-Security-Policy', strictAdminPage ? ADMIN_STRICT_CSP : CONTENT_SECURITY_POLICY + frame);
+    }
     if (config.isProd) {
       reply.header('Strict-Transport-Security', STRICT_TRANSPORT_SECURITY);
     }
@@ -140,12 +146,11 @@ function buildApp(opts = {}) {
         correlationId: request.id,
         method: request.method,
         route: request.routeOptions.url || 'unmatched',
-        url: path,
         statusCode: reply.statusCode,
         durationMs,
         actorId,
         actorRole
-      }, `[Request Lifecycle] ${request.method} ${path} -> ${reply.statusCode} (${durationMs}ms)`);
+      }, `[Request Lifecycle] ${request.method} ${request.routeOptions.url || 'unmatched'} -> ${reply.statusCode} (${durationMs}ms)`);
     }
   });
 
@@ -182,7 +187,12 @@ function buildApp(opts = {}) {
   });
 
   // 4. Global Authentication Pre-Handler
-  app.addHook('preHandler', authenticate);
+  const browse = require('./publicBrowse');
+  app.addHook('preHandler', async (req, reply) => {
+    // Only explicitly public static GET/HEAD requests are session-independent.
+    if (!browse.publicFile(req)) return authenticate(req, reply);
+  });
+  if (config.prelaunch) app.addHook('preHandler', require('./prelaunch').restrict);
 
   // 5. Centralized Error Handler
   app.setErrorHandler(errorHandler);
@@ -211,6 +221,8 @@ function buildApp(opts = {}) {
   app.register(storageRoutes);
   app.register(notificationRoutes);
   app.register(require('./routes/googleHub'));
+  app.register(require('./services/analytics').routes);
+  app.register(require('./routes/analyticsPurchase'));
 
   // 7. Static Asset Serving (Frontend Unified Same-Origin Deployment)
   const projectRoot = path.resolve(__dirname, '../../');
@@ -261,6 +273,7 @@ function buildApp(opts = {}) {
   const homepageFullPath = path.join(stitchDir, homepagePanelRelPath);
 
   const serveRootHomepage = async (req, reply) => {
+    if (config.prelaunch) return reply.header('Cache-Control','no-store').sendFile('prelaunch.html', __dirname);
     if (fs.existsSync(homepageFullPath)) {
       return reply.sendFile(homepagePanelRelPath, stitchDir);
     }
@@ -303,12 +316,21 @@ function buildApp(opts = {}) {
   });
 
   app.get('/sitemap.xml', async (request, reply) => {
+    if (config.prelaunch) return reply.type('application/xml').send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>');
     if (!siteOrigin || config.isDemo) return reply.type('application/xml').sendFile('sitemap.xml', projectRoot);
     const sitemap = await fs.promises.readFile(path.join(projectRoot, 'sitemap.xml'), 'utf8');
     return reply.type('application/xml').send(sitemap.replaceAll('<loc>/', `<loc>${siteOrigin}/`));
   });
 
   app.get('/sw.js', async (request, reply) => {
+    if (config.prelaunch) return reply.header('Cache-Control','no-store').type('application/javascript').send(
+      `self.oninstall=()=>self.skipWaiting();
+       self.onactivate=e=>e.waitUntil((async()=>{
+         await self.clients.claim();
+         try {
+           for(const name of await caches.keys()) if(name.startsWith('eyekart-')) await caches.delete(name);
+         } finally { await self.registration.unregister(); }
+       })());`);
     return reply.header('Cache-Control', 'no-cache')
       .type('application/javascript').sendFile('sw.js', projectRoot);
   });

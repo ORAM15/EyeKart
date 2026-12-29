@@ -1,3 +1,17 @@
+-- Older order tables predate payment evidence. Keep unknown evidence null.
+ALTER TABLE payment_attempts
+ ADD COLUMN IF NOT EXISTS currency VARCHAR(8),
+ ADD COLUMN IF NOT EXISTS payment_rail VARCHAR(64),
+ ADD COLUMN IF NOT EXISTS transaction_ref VARCHAR(64),
+ ADD COLUMN IF NOT EXISTS failure_reason TEXT,
+ ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE fulfillments
+ ADD COLUMN IF NOT EXISTS notes TEXT,
+ ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ,
+ ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ,
+ ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ,
+ ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+
 -- A demo or sandbox completion must never become accounting revenue. Match
 -- the local callback evidence written by webhookService after verification.
 -- Neither receipt nor callback content leaves this projection boundary.

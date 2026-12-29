@@ -814,7 +814,12 @@ const MIGRATIONS = [
   require('./migrations/lensPrices'),
   require('./migrations/passwordReset'),
   require('./migrations/lensPricesPR119'),
-  require('./migrations/go04GmailDrive')
+  {
+    version: '014-google-order-delivery',
+    sql: ['googleOutbox','googleOAuth','googleMail','googleResources','googleEvents']
+      .map(name => require('node:fs').readFileSync(require('node:path').join(__dirname, name + '.sql'), 'utf8').replace(/\r\n/g, '\n'))
+      .join('\n')
+  }
 ];
 
 async function runMigrations() {
@@ -848,7 +853,7 @@ async function runMigrations() {
     const { mode, bound } = require('../services/google/mode');
     if (mode()) {
       await client.query('INSERT INTO google_environment(environment) VALUES($1) ON CONFLICT DO NOTHING', [mode()]);
-      if (!await bound(client)) throw new Error('Google mode does not match this database');
+      if (!await bound(client)) throw new Error('Google environment mismatch');
     }
     return { success: true, applied: completed };
   });
@@ -864,22 +869,9 @@ async function dropAllTables() {
   }
   console.warn('[EyeKart Migration] Dropping all tables (Test/Reset mode)...');
   await query(`
-    DROP VIEW IF EXISTS google_payment_projection CASCADE;
-    DROP TABLE IF EXISTS google_creation_intents CASCADE;
-    DROP TABLE IF EXISTS google_resources CASCADE;
-    DROP TABLE IF EXISTS google_mail_claims CASCADE;
-    DROP TABLE IF EXISTS google_business_grant CASCADE;
-    DROP TABLE IF EXISTS google_business_consent CASCADE;
-    DROP TABLE IF EXISTS google_provision_plans CASCADE;
-    DROP TABLE IF EXISTS google_history CASCADE;
-    DROP TABLE IF EXISTS google_jobs CASCADE;
-    DROP TABLE IF EXISTS google_services CASCADE;
-    DROP TABLE IF EXISTS google_environment CASCADE;
-    DROP FUNCTION IF EXISTS google_capture_order() CASCADE;
-    DROP FUNCTION IF EXISTS google_projection(text, text) CASCADE;
-    DROP FUNCTION IF EXISTS google_backfill(text) CASCADE;
-    DROP FUNCTION IF EXISTS google_enqueue(text, text, text, jsonb) CASCADE;
-    DROP FUNCTION IF EXISTS google_claim_mail(text, integer) CASCADE;
+    DROP TABLE IF EXISTS google_mail_claims, google_business_consent, google_business_grant,
+      google_environment, google_services, google_jobs, google_history, google_provision_plans,
+      google_resources, google_creation_intents CASCADE;
     DROP TABLE IF EXISTS password_reset_tokens;
     DROP TABLE IF EXISTS staff_mfa_recovery_codes;
     DROP TABLE IF EXISTS staff_mfa_credentials;

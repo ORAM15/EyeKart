@@ -60,9 +60,6 @@
   // Load THREE, then GLTFLoader, then the env-map helper. Resolves to
   // window.THREE, or null when anything required failed to load. The
   // promise is cached, so the shelf and the sections share one load.
-  // (The opening film is removed: documentElement.dataset.ekFilm is
-  // never set, so `opening` is false and the shelf loads immediately
-  // without waiting for an 'eyekart:opening-finished' event.)
   function load() {
     if (pending) return pending;
     var filmState = document.documentElement.dataset.ekFilm;
@@ -70,6 +67,24 @@
     var ready = opening ? new Promise(function (resolve) {
       global.addEventListener('eyekart:opening-finished', resolve, { once: true });
     }) : Promise.resolve();
+    // Avoid compiling two offscreen renderers on the preview home page while
+    // the visitor is trying to open the catalog. Other pages (including VTO)
+    // and browsers without IntersectionObserver retain the normal loader.
+    if (document.documentElement.dataset.spexlensBrowse !== undefined &&
+        document.getElementById('spexlens-aurora-root') && global.IntersectionObserver) {
+      ready = ready.then(function () {
+        var stages = document.querySelectorAll('[data-ek-shelf-stage], [data-ek-3d]');
+        if (!stages.length) return;
+        return new Promise(function (resolve) {
+          var observer = new IntersectionObserver(function (entries) {
+            if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+            observer.disconnect();
+            resolve();
+          }, { rootMargin: '80px 0px' });
+          stages.forEach(function (stage) { observer.observe(stage); });
+        });
+      });
+    }
     pending = ready.then(loadSceneScripts);
     return pending;
   }

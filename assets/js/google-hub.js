@@ -187,7 +187,7 @@
     const data = await response.json().catch(() => null);
     if (response.status === 401) {
       clearAccess();
-      throw new Error(path === '/api/auth/login' ? 'Check your email address and password.' : 'Please sign in to continue.');
+      throw new Error(path === '/api/auth/login' ? 'Check your email, password and staff verification code.' : 'Please sign in to continue.');
     }
     if (response.status === 403 && path === endpoint) {
       clearAccess(true);
@@ -326,6 +326,8 @@
     run(async () => {
       const form = get('login');
       const credentials = Object.fromEntries(new FormData(form));
+      if (!credentials.mfaCode) delete credentials.mfaCode;
+      form.elements.mfaCode.value = "";
       form.elements.password.value = '';
       await request('/api/auth/login', credentials);
       form.reset();

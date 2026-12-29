@@ -65,7 +65,7 @@ test('public scripts revalidate online, retain an offline copy, and respect no-s
 });
 
 test('service worker v8 precaches Spexlens branding/icons/manifest on disk and isolates GO 04 Google endpoints', () => {
-  assert.match(source, /const VERSION = 'v8';/);
+  assert.match(source, /const VERSION = 'v10';/);
   const h = harness(() => { throw new Error('protected request intercepted'); });
   for (const path of ['/api/google/hub', '/api/admin/google/hub', '/admin/google-integrations.html', '/admin/catalog.html']) {
     assert.equal(h.dispatch(path, 'navigate'), undefined, `${path} must bypass SW`);

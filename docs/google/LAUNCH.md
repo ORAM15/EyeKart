@@ -1,18 +1,18 @@
 # Spexlens | Gmail and private Drive
 
-Review branch `feature/go04-gmail-drive-launch` from main `ea86455`. Use this branch alone for GO 04. Do not stack #123 or #131. PostgreSQL owns every order, payment, notification decision and document reference. Google is an outbound destination. Customer authentication is unchanged.
+Review branch `feature/go04-gmail-drive-launch` from main `ea86455`. For integrated deployment use the launch candidate with GO 07 migration 014 and staff MFA. Do not stack #123 or #131. PostgreSQL owns every order, payment, notification decision and document reference. Google is an outbound destination. Customer authentication is unchanged.
 
 ## Try the Hub without Google
 
-Use Node 22 or 24 and a dedicated local PostgreSQL 17 instance. From repository root, with a local role allowed to create schemas, create an empty database called google_preview and run
+Use Node 22 or 24 and a dedicated local PostgreSQL 17 instance. From repository root, with a local role allowed to create schemas, create an empty database called eyekart_demo_google and run
 
 ```sh
 npm ci --prefix server --ignore-scripts
-export GO04_PREVIEW_DATABASE_URL=postgres://postgres@127.0.0.1:5432/google_preview
+export GO04_PREVIEW_DATABASE_URL=postgres://postgres@127.0.0.1:5432/eyekart_demo_google
 node server/scripts/google-preview.js
 ```
 
-Use local PostgreSQL authentication appropriate to your machine. Open http://127.0.0.1:3014/admin/google-integrations.html and use the two lines of the private temporary file named by the launcher. Each start creates an isolated synthetic schema. Inspect the failed quota job, retry, preview Drive setup and request order history. The worker stays paused and no Google account is connected. Stop with Ctrl+C. Remove the temporary credential file after use and retire disposable schemas only in this test database.
+Use local PostgreSQL authentication appropriate to your machine. Open http://127.0.0.1:3014/admin/google-integrations.html and use the email, password and one unused MFA recovery code of the private temporary file named by the launcher. Each start creates an isolated synthetic schema. Inspect the failed quota job, retry, preview Drive setup and request order history. The worker stays paused and no Google account is connected. Stop with Ctrl+C. Remove the temporary credential file after use and retire disposable schemas only in this test database.
 
 ## One owner handoff for Google
 

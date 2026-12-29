@@ -165,7 +165,7 @@ test('PostgreSQL delivery uses only the active order owner and durable claims ac
   assert.equal(url.search,'');
   const schema = 'mail_' + require('node:crypto').randomBytes(10).toString('hex');
   url.searchParams.set('options','-c search_path=' + schema);
-  Object.assign(process.env, { DATABASE_URL:url.href, DB_SSL:'false', GOOGLE_MODE:'disabled' });
+  Object.assign(process.env, { TEST_DATABASE_URL:url.href, DB_SSL:'false', GOOGLE_MODE:'disabled' });
   const db = require('../../server/src/db/pool');
   const client = await db.getClient();
   await client.query('CREATE SCHEMA ' + schema);
@@ -176,7 +176,6 @@ test('PostgreSQL delivery uses only the active order owner and durable claims ac
   });
   await require('../../server/src/db/schema').runMigrations();
   await client.query(`INSERT INTO google_environment(environment) VALUES ('live');
-    INSERT INTO roles(name,description) VALUES('CUSTOMER','test') ON CONFLICT (name) DO NOTHING;
     INSERT INTO users(email,password_hash,full_name) VALUES('owner@example.invalid','unused','Private');
     INSERT INTO orders(order_number,user_id,subtotal,vat,total,delivery_address,customer_snapshot)
       SELECT 'EK-NBI-12345',id,5000,0,5000,'private','{"email":"untrusted@example.invalid"}' FROM users`);

@@ -20,7 +20,8 @@ function sanitizeMessage(msg) {
 }
 
 function errorHandler(error, req, reply) {
-  const [path, query] = req.url.split('?');
+  const [, query] = req.url.split('?');
+  const path = req.routeOptions.url || 'unmatched';
   // Framework and provider errors can echo a request URI in the message or stack.
   const diagnostic = query === undefined ? error.message : 'Request failed';
   const reqId = req.id || req.headers['x-correlation-id'] || req.headers['x-request-id'] || 'unknown';
@@ -40,7 +41,6 @@ function errorHandler(error, req, reply) {
     req.log.warn({
       correlationId: reqId,
       method: req.method,
-      route: req.routeOptions.url || 'unmatched',
       url: path,
       statusCode,
       errorCode,
@@ -129,7 +129,6 @@ function errorHandler(error, req, reply) {
     correlationId: reqId,
     method: req.method,
     route: req.routeOptions.url || 'unmatched',
-    url: path,
     statusCode,
     errorCode,
     errorCategory,

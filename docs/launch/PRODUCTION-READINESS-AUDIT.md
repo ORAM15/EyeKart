@@ -2,7 +2,7 @@
 
 **Legal Entity:** `EYE KART HEALTHCARE LIMITED` (`PVT-8LU79RXX`, incorporated 5 May 2022, Kenya)  
 **Public Brand & Contact:** `Spexlens` / `spexlens1@gmail.com` / `spexlens.com`  
-**Audit Baseline Branch:** `feature/spexlens-final-launch-baseline` (reconciling GO 07 PR #133 + Codex GO 04 PR #132 + Spexlens Emblem/Brand Integration)  
+**Audit Baseline Branch:** `feature/spexlens-final-launch-baseline` (merged cleanly with `origin/main` `88c7b4a`, where PRs #132, #133, #134, #135, #136, #137, #138, #140, and #141 are already merged, plus the approved Spexlens Emblem/Brand Integration & Launch Audit)  
 **Live Service Checked:** `https://eyekart-web.onrender.com` & `https://spexlens.com` (inspected **2026-12-29**)
 
 ---
@@ -67,7 +67,7 @@ Observed `HEAD /health` and `GET /ready` responses on **2026-12-29**:
 > **Security Reminder:** Never share credentials, API keys, OTPs, or `DATABASE_URL` strings in chat or commits. Configure secrets directly in Render / Neon / Google Cloud / Safaricom portals.
 
 ### Priority 1 — Deployment, Database & Domain Cutover (Required Before Any Live Traffic)
-1. **Merge PR Sequence & Deploy to `eyekart-web`:** Land `PR #133` → `PR #132` → Launch-Preparation PR cleanly on `main`, then trigger deploy on Render `eyekart-web`.
+1. **Deploy Reconciled `main` Release to `eyekart-web`:** Land this Launch-Preparation PR cleanly on `main` (PRs #132–#141 are already merged at `origin/main` `88c7b4a`), then trigger deploy on Render `eyekart-web`. Also review [`docs/launch/OPERATIONS.md`](./OPERATIONS.md) for `PRELAUNCH` vs full-commerce cutover steps.
 2. **Neon Backup, Migrations (`001`–`014`) & Authoritative Catalog Seed:**
    - Take a Neon snapshot/branch backup first.
    - Run `npm run db:migrate` (applies `001`–`014`, including `014-go04-gmail-drive-launch`) and `npm run db:seed:catalog` (populates the 13 canonical frames & lens tariff; **never** run `db:seed` in live mode).

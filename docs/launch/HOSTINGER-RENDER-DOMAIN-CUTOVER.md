@@ -46,10 +46,11 @@ In **Hostinger hPanel → Domains → `spexlens.com` → DNS / Nameservers**:
 In **Render Dashboard → `eyekart-web`**:
 
 ### A. Build, Start & Health Check (`render.yaml`)
-- **Build Command:** `cd server && npm ci --omit=dev`
+- **Build Command:** `cd server && npm ci --omit=dev --ignore-scripts`
 - **Start Command:** `node server/src/server.js`
-- **Health Check Path:** `/health`
-- **Auto-Deploy:** `false` (manual/controlled releases after CI passes)
+- **Health Check Path:** `/ready` (liveness `/health` also active)
+- **Auto-Deploy:** `"off"` (manual/controlled releases after CI passes)
+- **Prelaunch Gate (`PRELAUNCH=true`):** Controlled release flag documented in [`docs/launch/OPERATIONS.md`](./OPERATIONS.md) and enforced by [`server/src/prelaunch.js`](../../server/src/prelaunch.js) (serves `prelaunch.html` + allowlisted public browse/branding assets while blocking mutations and keeping `robots.txt` `Disallow: /`). Set `PRELAUNCH=false` only when full live commerce is approved.
 
 > **Important Production DB Rule:** In `NODE_ENV=production`, [`server/src/server.js`](../../server/src/server.js) intentionally skips automatic schema migration (`Automatic schema migration skipped`). Before/during deployment of this release, an authorized operator must take a Neon snapshot and run:
 > ```sh
@@ -83,6 +84,7 @@ Set these in **Render → `eyekart-web` → Environment** (secret values are ent
 | `PUBLIC_SITE_ORIGIN` | `https://spexlens.com` | Validated on boot in [`app.js`](../../server/src/app.js) (must be `https://` with **no trailing slash**). |
 | `PUBLIC_WEBSITE_URL` | `https://spexlens.com` | Explicit canonical public URL for links/templates. |
 | `PUBLIC_CONTACT_EMAIL` | `spexlens1@gmail.com` | Official contact & notification sender identity. |
+| `PRELAUNCH` | `false` (once fully open; `true` during controlled preview) | Enforces [`prelaunch.js`](../../server/src/prelaunch.js) gate when `true` (`EYEKART_MODE=live`, payments/clinical/Google disabled). |
 | `CORS_ORIGIN` | `https://spexlens.com,https://www.spexlens.com` | **Never** use `*` or `localhost` in production (`env.js` fails closed). Include `https://eyekart-web.onrender.com` only if temporary smoke testing on the Render URL is still required. |
 
 ### B. External Callbacks (`https://spexlens.com/...`)

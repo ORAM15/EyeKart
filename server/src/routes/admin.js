@@ -11,7 +11,7 @@ const { adjustStock } = require('../services/inventoryService');
 const notificationService = require('../services/notification/notificationService');
 const { importCatalog } = require('../db/seedCatalog');
 const { logAuditEvent } = require('../services/auditService');
-const { query, getPool } = require('../db/pool');
+const { query, withTransaction } = require('../db/pool');
 
 async function adminRoutes(fastify, options) {
   // ==========================================
@@ -316,6 +316,9 @@ async function adminRoutes(fastify, options) {
       }
     }
   }, async (req, reply) => {
+    if (!require('../config/env').isDemo) {
+      return reply.code(403).send({ success:false, code:'BUNDLED_CATALOG_DISABLED' });
+    }
     const dryRun = req.body?.dryRun !== false;
     const confirm = req.body?.confirm === true;
     if (!dryRun && !confirm) {
@@ -326,7 +329,7 @@ async function adminRoutes(fastify, options) {
       });
     }
     const result = await importCatalog({
-      db: dryRun ? null : getPool(),
+      db: dryRun ? null : { withTransaction },
       dryRun,
       allowLive: !dryRun && confirm
     });

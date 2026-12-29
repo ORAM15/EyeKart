@@ -423,7 +423,7 @@
     function fetchSearchResults() {
       clearTimeout(searchTimer);
       searchController?.abort();
-      if (!activeFilters.query) {
+      if (!activeFilters.query || document.documentElement.hasAttribute('data-spexlens-browse')) {
         searchMatches = null;
         resolvedQuery = undefined;
         return;

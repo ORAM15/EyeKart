@@ -12,7 +12,7 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   assert.equal(url.search, '');
   const schema = 'hub_' + randomUUID().replaceAll('-', '');
   url.searchParams.set('options', '-c search_path=' + schema);
-  Object.assign(process.env, { DATABASE_URL:url.href, NODE_ENV:'test', GOOGLE_MODE:'sandbox', GOOGLE_WORKER_ENABLED:'false', DB_SSL:'false' });
+  Object.assign(process.env, { TEST_DATABASE_URL:url.href, NODE_ENV:'test', GOOGLE_MODE:'sandbox', GOOGLE_WORKER_ENABLED:'false', DB_SSL:'false' });
   const db = require('../../server/src/db/pool');
   const client = await db.getClient();
   const second = await db.getClient();
@@ -30,10 +30,9 @@ test('fresh and repeated migrations, RBAC, CSRF, concurrent lease, outage, retry
   const { runMigrations } = require('../../server/src/db/schema');
   await runMigrations();
   await runMigrations();
-  await sql("INSERT INTO roles(name,description) VALUES ('ADMIN','test'),('CUSTOMER','test') ON CONFLICT (name) DO NOTHING");
   const token = async role => {
     const {rows:[user]} = await sql("INSERT INTO users(email,password_hash,full_name,role) VALUES($1,'unused','Demo',$2) RETURNING id",[role+'@example.invalid',role]);
-    return (await require('../../server/src/services/authService').createSession(user.id,'127.0.0.1','test',{staffMfaVerified:true})).rawToken;
+    return (await require('../../server/src/services/authService').createSession(user.id,'127.0.0.1','test',{staffMfaVerified:role==='ADMIN'})).rawToken;
   };
   const path = '/api/admin/google/hub';
   const get = key => app.inject({url:path,headers:{authorization:'Bearer '+key}});

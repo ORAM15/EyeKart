@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  if (document.documentElement.hasAttribute('data-spexlens-browse')) return;
   const slots = Array.from(document.querySelectorAll('[data-site-content]'), slot => ({
     element: slot,
     key: slot.dataset.siteContent,

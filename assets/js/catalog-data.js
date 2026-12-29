@@ -541,6 +541,9 @@
     async getExactBySku(sku) {
       if (!sku || !/^[A-Z0-9_-]{1,64}$/.test(sku)) return { status: 'missing' };
       const preview = EyeKartCatalog.find(frame => frame.sku === sku);
+      if (global.document?.documentElement?.hasAttribute('data-spexlens-browse')) {
+        return preview ? { status: 'preview', frame: preview } : { status: 'missing' };
+      }
       try {
         const response = await global.fetch('/api/products/' + encodeURIComponent(sku), {
           credentials: 'same-origin', cache: 'no-store', signal: global.AbortSignal?.timeout ? global.AbortSignal.timeout(4500) : undefined
@@ -694,7 +697,9 @@
 
   global.EyeKartCatalog = EyeKartCatalog;
   global.CatalogService = CatalogService;
-  if (global.document && global.fetch) {
+  if (global.document?.documentElement?.hasAttribute('data-spexlens-browse')) {
+    CatalogService.ready = Promise.resolve(EyeKartCatalog);
+  } else if (global.document && global.fetch) {
     CatalogService.ready = new Promise(resolve => {
       const start = () => refreshCommercialCatalog().then(resolve, () => resolve(null));
       if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', start, { once: true });

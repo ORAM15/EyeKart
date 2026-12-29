@@ -110,6 +110,8 @@ async function healthRoutes(fastify, options) {
           status: 'ok',
           pendingCount: parseInt(outboxRes.rows[0]?.pending || '0', 10)
         };
+        const schema = await query("SELECT 1 FROM eyekart_schema_migrations WHERE version='014-google-order-delivery'");
+        if (!schema.rowCount) throw new Error('Migration required');
         isOutboxHealthy = true;
       } catch (err) {
         checks.outbox = { status: 'error', error: 'Outbox query failed' };
@@ -124,7 +126,10 @@ async function healthRoutes(fastify, options) {
       try {
         const catRes = await query(`SELECT COUNT(*) as count FROM products WHERE is_active = true`);
         const productCount = parseInt(catRes.rows[0]?.count || '0', 10);
-        if (productCount > 0) {
+        if (!productCount && config.prelaunch) {
+          checks.catalog = { status: 'withheld', productCount };
+          isCatalogHealthy = true;
+        } else if (productCount > 0) {
           checks.catalog = { status: 'ok', productCount };
           isCatalogHealthy = true;
         } else {

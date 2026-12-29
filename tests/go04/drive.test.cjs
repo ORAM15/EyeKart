@@ -22,7 +22,7 @@ test('private Drive provisioning, summary, payment verification and recovery wit
   assert.equal(url.search, '');
   const schema = 'providers_' + randomUUID().replaceAll('-', '');
   url.searchParams.set('options', '-c search_path=' + schema);
-  Object.assign(process.env, { DATABASE_URL: url.href, DB_SSL: 'false', NODE_ENV: 'test', GOOGLE_MODE: 'sandbox' });
+  Object.assign(process.env, { TEST_DATABASE_URL: url.href, DB_SSL: 'false', NODE_ENV: 'test', GOOGLE_MODE: 'sandbox' });
   const { Client } = require('../../server/node_modules/pg');
   const client = new Client({ connectionString: url.href });
   await client.connect();
@@ -85,7 +85,6 @@ test('private Drive provisioning, summary, payment verification and recovery wit
   assert.equal(quota.limit, '5');
 
   await sql(`
-    INSERT INTO roles(name,description) VALUES ('CUSTOMER','Test customer') ON CONFLICT (name) DO NOTHING;
     INSERT INTO users(email,password_hash,full_name) VALUES ('private@example.invalid','private-password','private-name');
     INSERT INTO orders(order_number,user_id,subtotal,vat,total,delivery_address,customer_snapshot)
       SELECT 'DEMO-ORDER',id,5800,0,5800,'private-address','{"name":"private-name"}' FROM users;
