@@ -31,7 +31,11 @@ function databaseUrl(value) {
   }
 }
 
-const dbUrl = databaseUrl(isTest ? process.env.TEST_DATABASE_URL : (process.env.DATABASE_URL || process.env.DB_URL));
+const dbUrl = databaseUrl(
+  isTest
+    ? (process.env.TEST_DATABASE_URL || (process.env.GO04_TEST_DATABASE_URL ? process.env.DATABASE_URL : null))
+    : (process.env.DATABASE_URL || process.env.DB_URL)
+);
 const loopback = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 const DEV_SESSION_SECRET = 'dev_session_secret_32_characters_minimum!';

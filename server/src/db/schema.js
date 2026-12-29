@@ -813,7 +813,8 @@ const MIGRATIONS = [
   require('./migrations/fulfillmentDefaults'),
   require('./migrations/lensPrices'),
   require('./migrations/passwordReset'),
-  require('./migrations/lensPricesPR119')
+  require('./migrations/lensPricesPR119'),
+  require('./migrations/go04GmailDrive')
 ];
 
 async function runMigrations() {
@@ -844,6 +845,11 @@ async function runMigrations() {
       );
       completed.push(version);
     }
+    const { mode, bound } = require('../services/google/mode');
+    if (mode()) {
+      await client.query('INSERT INTO google_environment(environment) VALUES($1) ON CONFLICT DO NOTHING', [mode()]);
+      if (!await bound(client)) throw new Error('Google mode does not match this database');
+    }
     return { success: true, applied: completed };
   });
 }
@@ -858,6 +864,22 @@ async function dropAllTables() {
   }
   console.warn('[EyeKart Migration] Dropping all tables (Test/Reset mode)...');
   await query(`
+    DROP VIEW IF EXISTS google_payment_projection CASCADE;
+    DROP TABLE IF EXISTS google_creation_intents CASCADE;
+    DROP TABLE IF EXISTS google_resources CASCADE;
+    DROP TABLE IF EXISTS google_mail_claims CASCADE;
+    DROP TABLE IF EXISTS google_business_grant CASCADE;
+    DROP TABLE IF EXISTS google_business_consent CASCADE;
+    DROP TABLE IF EXISTS google_provision_plans CASCADE;
+    DROP TABLE IF EXISTS google_history CASCADE;
+    DROP TABLE IF EXISTS google_jobs CASCADE;
+    DROP TABLE IF EXISTS google_services CASCADE;
+    DROP TABLE IF EXISTS google_environment CASCADE;
+    DROP FUNCTION IF EXISTS google_capture_order() CASCADE;
+    DROP FUNCTION IF EXISTS google_projection(text, text) CASCADE;
+    DROP FUNCTION IF EXISTS google_backfill(text) CASCADE;
+    DROP FUNCTION IF EXISTS google_enqueue(text, text, text, jsonb) CASCADE;
+    DROP FUNCTION IF EXISTS google_claim_mail(text, integer) CASCADE;
     DROP TABLE IF EXISTS password_reset_tokens;
     DROP TABLE IF EXISTS staff_mfa_recovery_codes;
     DROP TABLE IF EXISTS staff_mfa_credentials;

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Google Business Hub</title>
+  <link rel="stylesheet" href="/assets/css/google-hub.css">
+  <script defer src="/assets/js/business-authority.js"></script>
+  <script defer src="/assets/js/google-hub.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <img src="/assets/images/spexlens-wordmark.svg" alt="Spexlens" width="210" height="48">
+      <a href="/admin/catalog.html">Catalog</a>
+      <button type="button" id="logout" hidden>Sign out</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="bar title">
+      <div><p class="kicker">Administration</p><h1>Google Business Hub</h1></div>
+      <button id="refresh" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 4v7h-7M21 11a9 9 0 1 0-2 7"/></svg>
+        Refresh
+      </button>
+    </div>
+    <p id="message" role="status" tabindex="-1">Checking access…</p>
+    <form id="login" class="panel" hidden>
+      <h2>Administrator sign-in</h2>
+      <p>Use your website administrator account.</p>
+      <label>Email address<input type="email" name="email" autocomplete="username" required></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+    <div id="dashboard" hidden>
+      <section class="summary" aria-label="Synchronization overview">
+        <div class="bar">
+          <div><p class="kicker">Business account</p><h2 id="account"></h2></div>
+          <span id="mode"></span>
+        </div>
+        <p id="notice"></p>
+        <dl>
+          <div><dt>Connected services</dt><dd id="connected"></dd></div>
+          <div><dt>Pending jobs</dt><dd id="pending"></dd></div>
+          <div><dt>Failed jobs</dt><dd id="failed"></dd></div>
+          <div><dt>Last success · Nairobi</dt><dd id="last"></dd></div>
+        </dl>
+      </section>
+      <nav aria-label="Business Hub">
+        <a href="#services">Services</a>
+        <a href="#jobs">Sync jobs</a>
+        <a href="#resources">Drive</a>
+        <a href="#activity">Audit log</a>
+      </nav>
+      <section class="panel" id="services">
+        <div class="bar">
+          <h2>Service connections</h2>
+          <div class="actions">
+            <button data-action="revoke" id="revoke">Revoke access</button>
+            <button id="connect" class="primary">Set up access</button>
+          </div>
+        </div>
+        <p id="setup"></p>
+        <div id="connections"></div>
+        <details>
+          <summary>Connect Gmail and Drive</summary>
+          <ol>
+            <li>Ask the server operator to configure the Google OAuth client, approved callback and encrypted token storage.</li>
+            <li>Choose Set up access and sign in as <strong class="email"></strong>. Select only the services you need.</li>
+            <li>Review queued jobs before enabling a service. Gmail sends transactional messages. Drive stores private order documents.</li>
+            <li>On the Drive tab, review the folder plan. Confirm only with owner approval. A connection is verified after a successful Google operation.</li>
+          </ol>
+          <p>To change the permissions granted at Google, revoke access and reconnect. The website database remains the source of business records.</p>
+        </details>
+      </section>
+      <section class="panel" id="jobs" hidden>
+        <div class="bar"><h2>Synchronization jobs</h2><button data-action="run" class="primary">Run next job</button></div>
+        <p id="worker"></p>
+        <div class="filters">
+          <label>Search recent jobs<input type="search" id="search" placeholder="Service, reference or job ID"></label>
+          <label>State<select id="state"><option value="">All states</option></select></label>
+        </div>
+        <div id="queue"></div>
+        <p>Retry only after fixing the cause. If delivery is uncertain, check Sent in Gmail. Reconciliation cannot resend an email. An unconfirmed message stays on hold.</p>
+      </section>
+      <section id="resources" hidden>
+        <div class="panel">
+          <div class="bar"><h2>Private Drive files</h2><button data-action="plan" class="primary">Review setup plan</button></div>
+          <p id="driveHelp"></p>
+          <div class="bar storage"><span id="quota"></span><button data-action="quota">Check storage</button></div>
+          <div id="files"></div>
+        </div>
+        <div class="panel">
+          <h2>Order history</h2>
+          <p>Queue private order summaries from the website database. This export never sends customer email. Jobs wait until Drive synchronization is enabled.</p>
+          <button data-action="backfill" data-register="orders">Export order history</button>
+        </div>
+      </section>
+      <section class="panel" id="activity" hidden>
+        <h2>Recent administrative actions</h2>
+        <div id="audit"></div>
+      </section>
+    </div>
+    <noscript>JavaScript is required to manage service access and synchronizations.</noscript>
+  </main>
+  <dialog aria-labelledby="prompt" aria-describedby="explanation">
+    <form id="confirm">
+      <h2 id="prompt"></h2>
+      <p id="explanation"></p>
+      <div id="choices"></div>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary" id="accept" type="submit">Confirm</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

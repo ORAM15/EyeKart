@@ -20,6 +20,9 @@ function sanitizeMessage(msg) {
 }
 
 function errorHandler(error, req, reply) {
+  const [path, query] = req.url.split('?');
+  // Framework and provider errors can echo a request URI in the message or stack.
+  const diagnostic = query === undefined ? error.message : 'Request failed';
   const reqId = req.id || req.headers['x-correlation-id'] || req.headers['x-request-id'] || 'unknown';
 
   let statusCode = error.statusCode || (error.validation ? 400 : 500);
@@ -38,11 +41,12 @@ function errorHandler(error, req, reply) {
       correlationId: reqId,
       method: req.method,
       route: req.routeOptions.url || 'unmatched',
+      url: path,
       statusCode,
       errorCode,
       errorCategory,
-      validation: error.validation
-    }, `[API Validation Error] ${req.method} ${req.routeOptions.url || 'unmatched'}: ${error.message}`);
+      validation: query === undefined ? error.validation : undefined
+    }, `[API Validation Error] ${req.method} ${path}: ${diagnostic}`);
 
     return reply.status(400).send({
       success: false,
@@ -125,19 +129,20 @@ function errorHandler(error, req, reply) {
     correlationId: reqId,
     method: req.method,
     route: req.routeOptions.url || 'unmatched',
+    url: path,
     statusCode,
     errorCode,
     errorCategory,
-    errorMessage: error.message,
-    stack: config.isProd ? undefined : error.stack,
+    errorMessage: diagnostic,
+    stack: config.isProd || query !== undefined ? undefined : error.stack,
     actorId: req.user?.id || 'ANONYMOUS',
     actorRole: req.user?.role || 'ANONYMOUS'
   };
 
   if (statusCode >= 500 && errorCategory !== 'SERVICE_DISABLED') {
-    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
+    req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${path} (${errorCode}): ${diagnostic}`);
   } else {
-    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${req.routeOptions.url || 'unmatched'} (${errorCode}): ${error.message}`);
+    req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${path} (${errorCode}): ${diagnostic}`);
   }
 
   reply.status(statusCode).send({

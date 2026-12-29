@@ -63,21 +63,35 @@ async function adminWorkspaceRoutes(app) {
     id: req.params.id, active: req.body.active, actor: req.user, ipAddress: req.ip
   }) }));
 
-  // Read-only GO 04 Google Business Ecosystem status seam (OAuth remains disabled until PR #123 merge)
+  // Read-only GO 04 Gmail & Drive Hub status aligned with live google/mode
   app.get('/api/admin/google/integrations', { preHandler: admin }, async () => {
     const flag = name => (process.env[name] || '').trim().toLowerCase() === 'true';
+    const googleMode = require('../services/google/mode').mode();
+    const googleWorker = require('../services/google/worker');
+    const configured = Boolean(
+      process.env.GOOGLE_BUSINESS_CLIENT_ID
+      && process.env.GOOGLE_BUSINESS_CLIENT_SECRET
+      && process.env.GOOGLE_TOKEN_ENCRYPTION_KEY
+    );
     return {
       success: true,
-      handoff: 'GO04_DEFERRED',
-      handoffDoc: 'docs/enterprise/GO07-GO04-HANDOFF.md',
+      mode: googleMode || 'disabled',
+      workerEnabled: googleWorker.enabled(),
+      handoff: googleMode ? `GO04_${googleMode.toUpperCase()}` : 'GO04_READY',
+      handoffDoc: 'docs/google/LAUNCH.md',
+      hubUrl: '/admin/google-integrations.html',
       services: {
         signIn: { enabled: flag('GOOGLE_SIGN_IN_ENABLED'), configured: Boolean(process.env.GOOGLE_CLIENT_ID) },
-        gmail: { enabled: flag('GOOGLE_GMAIL_ENABLED'), provider: config.integrations.notifications.provider },
-        drive: { enabled: flag('GOOGLE_DRIVE_ENABLED') },
-        sheets: { enabled: flag('GOOGLE_SHEETS_ENABLED') },
-        calendar: { enabled: flag('GOOGLE_CALENDAR_ENABLED') },
-        ga4: { enabled: flag('GA4_ENABLED') },
-        searchConsole: { enabled: flag('GOOGLE_SEARCH_CONSOLE_ENABLED') }
+        gmail: {
+          enabled: Boolean(googleMode) && flag('GOOGLE_GMAIL_ENABLED'),
+          configured,
+          provider: googleMode ? 'GMAIL_HUB' : config.integrations.notifications.provider
+        },
+        drive: { enabled: Boolean(googleMode), configured },
+        sheets: { enabled: false },
+        calendar: { enabled: false },
+        ga4: { enabled: false },
+        searchConsole: { enabled: false }
       }
     };
   });

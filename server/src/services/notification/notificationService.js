@@ -35,6 +35,15 @@ const defaultEmailProvider = new EmailProvider();
 const defaultSmsProvider = new SmsProvider();
 const defaultWhatsAppProvider = new WhatsAppProvider();
 
+// GO 04 consumes these state transitions inside the source transaction.
+// Avoid a second delivery (or a simulated SENT) through the old channel.
+const gmailEvents = new Set(['ORDER_CREATED','ORDER_CANCELLED','ORDER_PAID',
+  'PAYMENT_SUCCESS','ORDER_SHIPPED','ORDER_DELIVERED']);
+function managedByOrderWorker(channel, templateId) {
+  return channel === CHANNELS.EMAIL && gmailEvents.has(templateId)
+    && Boolean(require('../google/mode').mode());
+}
+
 class NotificationService {
   constructor() {
     this.testProvider = defaultTestProvider;
@@ -191,6 +200,9 @@ class NotificationService {
     resourceId = null,
     idempotencyKey = null
   }) {
+    if (managedByOrderWorker(channel, templateId)) {
+      return { success: false, isRetryable: false, failureCategory: 'MANAGED_BY_GOOGLE_OUTBOX' };
+    }
     const validRecipient = this.validateRecipientAndChannel(channel, recipient);
     const rendered = renderTemplate(templateId, payload);
     const idempKey = idempotencyKey || this.generateIdempotencyKey({
@@ -264,6 +276,9 @@ class NotificationService {
     idempotencyKey = null,
     ipAddress = null
   }) {
+    if (managedByOrderWorker(channel, templateId)) {
+      return { success: false, isRetryable: false, failureCategory: 'MANAGED_BY_GOOGLE_OUTBOX' };
+    }
     const validRecipient = this.validateRecipientAndChannel(channel, recipient);
     const rendered = renderTemplate(templateId, payload);
     const idempKey = idempotencyKey || this.generateIdempotencyKey({
