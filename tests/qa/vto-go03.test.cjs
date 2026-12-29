@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test, before, after } = require('node:test');
 const { chromium } = require('playwright');
+require('./csp-wait.cjs');
 const path = require('node:path');
 const origin = new URL(process.env.QA_ORIGIN || 'http://127.0.0.1:3032');
 assert(['127.0.0.1', 'localhost'].includes(origin.hostname));

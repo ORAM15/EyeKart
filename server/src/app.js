@@ -93,10 +93,7 @@ function buildApp(opts = {}) {
     requestIdHeader: false,
     genReqId: () => randomUUID(),
     bodyLimit: 15728640, // 15MB request body limit for secure document uploads
-    ...opts,
-    // Fastify's automatic logs include the full URL (OAuth code and state).
-    // Use only the query-free lifecycle hook below.
-    disableRequestLogging: true
+    ...opts
   });
 
   // 1. Security Headers Hook & Request Correlation

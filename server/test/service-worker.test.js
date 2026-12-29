@@ -1,10 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 
-const source = readFileSync(join(__dirname, '../../sw.js'), 'utf8');
+const repoRoot = join(__dirname, '../..');
+const source = readFileSync(join(repoRoot, 'sw.js'), 'utf8');
 const origin = 'https://preview.example.invalid';
 
 function harness(network) {
@@ -61,4 +62,38 @@ test('public scripts revalidate online, retain an offline copy, and respect no-s
   assert.equal(h.stored.size, 0);
   state = 'offline';
   assert.equal((await h.dispatch(path)).type, 'error');
+});
+
+test('service worker v8 precaches Spexlens branding/icons/manifest on disk and isolates GO 04 Google endpoints', () => {
+  assert.match(source, /const VERSION = 'v10';/);
+  const h = harness(() => { throw new Error('protected request intercepted'); });
+  for (const path of ['/api/google/hub', '/api/admin/google/hub', '/admin/google-integrations.html', '/admin/catalog.html']) {
+    assert.equal(h.dispatch(path, 'navigate'), undefined, `${path} must bypass SW`);
+  }
+  const arrays = [...source.matchAll(/const PRECACHE_(?:STATIC|MODELS|PAGES) = \[([\s\S]*?)\];/g)];
+  assert.equal(arrays.length, 3, 'PRECACHE_STATIC, PRECACHE_MODELS, and PRECACHE_PAGES must be defined');
+  const entries = arrays.flatMap(m => [...m[1].matchAll(/'(\/[^']+)'/g)].map(x => x[1]));
+  assert(entries.length >= 60, `Expected full precache set, got ${entries.length}`);
+  for (const asset of [
+    '/assets/images/spexlens-emblem-black.svg',
+    '/assets/images/spexlens-emblem-white.svg',
+    '/assets/images/spexlens-wordmark.svg',
+    '/assets/images/spexlens-wordmark-white.svg',
+    '/assets/images/spexlens-emblem-64.png',
+    '/assets/images/spexlens-emblem-192.png',
+    '/assets/images/spexlens-emblem-512.png',
+    '/assets/images/spexlens-og-share.png',
+    '/assets/manifest.webmanifest',
+    '/assets/icons/apple-touch-icon.png',
+    '/assets/icons/icon-192.png',
+    '/assets/icons/icon-512.png',
+    '/assets/icons/icon-maskable-512.png',
+    '/favicon.ico',
+  ]) {
+    assert(entries.includes(asset), `sw.js v8 must precache ${asset}`);
+  }
+  for (const entry of entries) {
+    assert(!entry.endsWith('.mp4'), `sw.js must not precache MP4: ${entry}`);
+    assert(existsSync(join(repoRoot, entry.replace(/^\/+/, ''))), `Precache asset missing on disk: ${entry}`);
+  }
 });

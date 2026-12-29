@@ -4,8 +4,12 @@
 const publicRoutes = new Set(['/', '/index.html', '/robots.txt', '/sitemap.xml', '/sw.js',
   '/favicon.ico', '/health', '/ready', '/api/health', '/api/ready', '/admin', '/admin/',
   '/api/auth/login', '/api/auth/logout', '/api/auth/password-reset/status']);
-const publicAssets = new Set(['images/spexlens-wordmark.svg', 'images/spexlens-black.svg',
-  'images/spexlens-white.svg', 'aurora/web/03-aurora-coast.webp', 'admin/admin.html',
+const publicAssets = new Set(['images/spexlens-wordmark.svg', 'images/spexlens-wordmark-white.svg',
+  'images/spexlens-black.svg', 'images/spexlens-white.svg',
+  'images/spexlens-emblem-black.svg', 'images/spexlens-emblem-white.svg',
+  'images/spexlens-emblem-64.png', 'images/spexlens-emblem-192.png',
+  'images/spexlens-emblem-512.png', 'images/spexlens-og-share.png',
+  'icons/apple-touch-icon.png', 'aurora/web/03-aurora-coast.webp', 'admin/admin.html',
   'admin/admin.js', 'admin/admin.css', 'js/server-password-recovery.js',
   'js/business-authority.js', 'js/google-hub.js', 'css/google-hub.css']);
 

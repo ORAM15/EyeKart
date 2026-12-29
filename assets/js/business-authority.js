@@ -30,6 +30,25 @@
     return value.replace(/\bEyeKart\b/gi, TRADING_NAME);
   }
 
+  var BRAND_ASSETS = {
+    emblemViewBox: '0 0 638 430',
+    emblemPathD: 'M0.9 1L144.35 1L296.2 169.75C260.4 159.1 226.2 151 183.25 151.1L144.65 151.1ZM637.1 1L493.65 1L341.8 169.75C377.6 159.1 411.8 151 454.75 151.1L493.35 151.1ZM152 288.4L261.9 288.4L135.26 428.9L12.2 428.9ZM486 288.4L376.1 288.4L502.74 428.9L625.8 428.9ZM108.6 177.1C129.4 172.1 180.65 171.35 198.95 173C260.5 168.1 280.5 210.6 319 207.6C357.5 210.6 377.5 168.1 439.05 173C457.35 171.35 508.6 172.1 529.4 177.1C432.15 171.6 339.2 189.3 380.5 271.2C359.45 244.85 349.1 223.1 319 220.1C288.9 223.1 278.55 244.85 257.5 271.2C298.8 189.3 205.85 171.6 108.6 177.1Z',
+    emblemBlackSvg: '/assets/images/spexlens-emblem-black.svg',
+    emblemWhiteSvg: '/assets/images/spexlens-emblem-white.svg',
+    wordmarkLightSvg: '/assets/images/spexlens-wordmark.svg',
+    wordmarkDarkSvg: '/assets/images/spexlens-wordmark-white.svg',
+    emblemPng64: '/assets/images/spexlens-emblem-64.png',
+    emblemPng192: '/assets/images/spexlens-emblem-192.png',
+    emblemPng512: '/assets/images/spexlens-emblem-512.png',
+    ogImage: '/assets/images/spexlens-og-share.png',
+    appleTouchIcon: '/assets/icons/apple-touch-icon.png',
+    icon192: '/assets/icons/icon-192.png',
+    icon512: '/assets/icons/icon-512.png',
+    iconMaskable512: '/assets/icons/icon-maskable-512.png',
+    faviconIco: '/favicon.ico',
+    manifest: '/assets/manifest.webmanifest'
+  };
+
   var authority = {
     // 1. LEGAL / REGISTRATION INFORMATION
     legal: {
@@ -53,8 +72,14 @@
       activeOrigin: activeOrigin,
       website: 'https://spexlens.com',
       copyrightLine: '© 2025 Spexlens • EYE KART HEALTHCARE LIMITED. All Rights Reserved.',
+      emblemUrl: BRAND_ASSETS.emblemBlackSvg,
+      emblemInverseUrl: BRAND_ASSETS.emblemWhiteSvg,
+      logoUrl: BRAND_ASSETS.wordmarkLightSvg,
+      logoInverseUrl: BRAND_ASSETS.wordmarkDarkSvg,
       note: 'Current customer-facing brand, configurable domain, location, and official Gmail confirmed by business owner for website use.'
     },
+
+    brandAssets: BRAND_ASSETS,
 
     // 3. UNCONFIRMED ITEMS (Flagged for business owner confirmation; do not treat placeholders as live verified facts)
     unconfirmed: {
@@ -68,7 +93,7 @@
       kraPinAndEtims: null, // Sample KRA PIN 'P051289410Z' and eTIMS serials are test placeholders
       liveEtimsIntegration: false,
       spexlensDomainConnected: false, // spexlens.com DNS/TLS cutover pending; current hosted origin remains active
-      permanentLogoAndStudioPhotography: false // Temporary Spexlens typographic wordmark active; legacy UI-mockup thumbnails flagged for studio replacement
+      permanentLogoAndStudioPhotography: false // Approved Spexlens emblem/wordmark active; legacy UI-mockup thumbnails flagged for studio replacement
     },
 
     normalizePublicBrand: normalizePublicBrand

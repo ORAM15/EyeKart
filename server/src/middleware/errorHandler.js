@@ -138,7 +138,7 @@ function errorHandler(error, req, reply) {
     actorRole: req.user?.role || 'ANONYMOUS'
   };
 
-  if (statusCode >= 500) {
+  if (statusCode >= 500 && errorCategory !== 'SERVICE_DISABLED') {
     req.log.error(redactSensitiveData(logPayload), `[API Fatal Error] ${req.method} ${path} (${errorCode}): ${diagnostic}`);
   } else {
     req.log.warn(redactSensitiveData(logPayload), `[API Client Warning] ${req.method} ${path} (${errorCode}): ${diagnostic}`);

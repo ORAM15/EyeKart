@@ -185,11 +185,26 @@ html.spexlens-aurora-active #spexlens-aurora-root[hidden] {
   padding-left: clamp(36px, 4vw, 56px);
   background: url("../images/spexlens-white.svg") left center / clamp(28px, 3.2vw, 46px) auto no-repeat;
   display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 11px;
   color: #fdfbf6;
   text-shadow: 0 1px 14px rgba(6, 10, 16, 0.35);
   transition: opacity 420ms ease;
+}
+
+.spexlens-aurora__emblem {
+  display: block;
+  height: 24px;
+  width: auto;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 10px rgba(6, 10, 16, 0.35));
+}
+
+.spexlens-aurora__brand-text {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .spexlens-aurora__brand-name {
@@ -374,6 +389,10 @@ html.spexlens-aurora-active #spexlens-aurora-root[hidden] {
 
 .spexlens-aurora__aurora-wordmark {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
   font-size: clamp(2.15rem, 4.4vw, 3.45rem);
   font-weight: 500;
@@ -381,6 +400,15 @@ html.spexlens-aurora-active #spexlens-aurora-root[hidden] {
   line-height: 1.05;
   color: #fdfbf6;
   text-shadow: 0 4px 32px rgba(6, 10, 16, 0.52);
+}
+
+.spexlens-aurora__aurora-emblem {
+  display: block;
+  height: clamp(26px, 3.2vw, 38px);
+  width: auto;
+  flex-shrink: 0;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 20px rgba(6, 10, 16, 0.45));
 }
 
 .spexlens-aurora__subcopy {

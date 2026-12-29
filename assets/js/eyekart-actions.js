@@ -99,7 +99,10 @@
     modalLastFocused = doc.activeElement;
     var overlay = doc.createElement('div');
     overlay.id = 'ek-action-modal';
-    overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center p-4';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', title || 'Dialog');
+    overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center p-4 ek-modal-entering';
     overlay.style.background = 'rgba(0,0,0,0.5)';
     overlay.innerHTML = '<div class="bg-optical-white text-on-surface rounded-xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6">' +
       '<div class="flex items-start justify-between gap-4"><h3 class="font-bold text-lg">' + title + '</h3>' +
@@ -109,10 +112,25 @@
       if (e.target === overlay || e.target.classList.contains('ek-modal-close')) closeModal();
     });
     modalEscHandler = function (e) {
-      if (e.key === 'Escape') closeModal();
+      if (e.key === 'Escape') { closeModal(); return; }
+      if (e.key === 'Tab') {
+        var focusables = Array.prototype.slice.call(overlay.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')).filter(function (el) {
+          return el.offsetParent !== null;
+        });
+        if (!focusables.length) return;
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
     };
     doc.addEventListener('keydown', modalEscHandler);
     doc.body.appendChild(overlay);
+    if (typeof global.requestAnimationFrame === 'function') {
+      global.requestAnimationFrame(function () { overlay.classList.remove('ek-modal-entering'); });
+    } else {
+      overlay.classList.remove('ek-modal-entering');
+    }
     var closeBtn = overlay.querySelector('.ek-modal-close');
     if (closeBtn) closeBtn.focus();
   }

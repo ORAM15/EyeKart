@@ -23,6 +23,9 @@ a { color: #9cc3ff; }
 }
 .banner strong { color: #ffd94d; }
 header.page-head { padding: 8px 0 4px; }
+header.page-head .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+header.page-head .brand-link { display: inline-flex; align-items: center; text-decoration: none; }
+header.page-head .brand-row img { display: block; height: 32px; width: auto; object-fit: contain; }
 header.page-head h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
 header.page-head p { margin: 0; color: #aebdd2; font-size: 15px; }
 .toolbar {

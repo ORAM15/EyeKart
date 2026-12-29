@@ -312,12 +312,16 @@ async function overview(state) {
           el('p', {}, mode === 'demo' ? 'Delivery is simulated by TestNotificationProvider.' : 'Provider delivery status')),
         el('div', { class: 'actions' },
           button('View full log', () => { location.hash = '#notifications'; }),
-          button('Process queued jobs', async () => {
+          button('Process queued jobs', async event => {
+            const btn = event.currentTarget;
+            if (btn.disabled) return;
+            btn.disabled = true;
             try {
               const result = await api('/api/admin/notifications/outbox/process', 'POST', {});
               notify(`${result.completed} of ${result.count} jobs completed.`);
               render();
             } catch (error) { notify(error.message); }
+            finally { btn.disabled = false; }
           }))),
       el('ul', { class: 'mini-list' }, ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'].map(status =>
         el('li', {}, titleCase(status), el('strong', {}, outbox[status] || 0)))))
@@ -1224,13 +1228,18 @@ byId('login').addEventListener('submit', async event => {
   }
 });
 
-byId('logout').addEventListener('click', async () => {
+const logoutBtn = byId('logout');
+logoutBtn.addEventListener('click', async () => {
+  if (logoutBtn.disabled) return;
+  logoutBtn.disabled = true;
   try {
     await api('/api/auth/logout', 'POST', {});
     showSession(null);
     byId('login').querySelector('input').focus();
   } catch (error) {
     notify(error.message);
+  } finally {
+    logoutBtn.disabled = false;
   }
 });
 

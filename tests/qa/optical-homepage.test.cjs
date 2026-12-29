@@ -11,6 +11,7 @@
 const assert = require('node:assert/strict');
 const { before, after, test } = require('node:test');
 const { chromium } = require('playwright');
+require('./csp-wait.cjs');
 
 const base = new URL(process.env.QA_ORIGIN || 'http://127.0.0.1:3010');
 assert(['127.0.0.1', 'localhost'].includes(base.hostname), 'Use a local test storefront.');

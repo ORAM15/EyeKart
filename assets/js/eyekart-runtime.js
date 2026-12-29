@@ -1983,33 +1983,76 @@
 
   // --- F02: Desktop mega-menu keyboard and pointer behavior ---
   function initNavA11y() {
+    const groups = [];
     document.querySelectorAll('header .group > a[aria-haspopup="true"]').forEach(trigger => {
       const panel = trigger.nextElementSibling;
       if (!panel || trigger.__eyekart_nav_bound) return;
       trigger.__eyekart_nav_bound = true;
       const group = trigger.parentElement;
+      groups.push({ trigger, panel, group });
       panel.classList.add('ek-mega-panel');
-      const expand = open => trigger.setAttribute('aria-expanded', String(open));
+      let suppressFocusOpen = false;
+      let lastTouchOpenAt = 0;
+      const expand = open => {
+        if (open) group.classList.remove('ek-mega-dismissed');
+        trigger.setAttribute('aria-expanded', String(open));
+      };
       group.addEventListener('mouseenter', () => expand(true));
       group.addEventListener('mouseleave', () => {
+        group.classList.remove('ek-mega-dismissed');
         if (!group.contains(document.activeElement)) expand(false);
       });
-      trigger.addEventListener('focus', () => expand(true));
-      group.addEventListener('focusout', event => {
-        if (!group.contains(event.relatedTarget)) expand(false);
+      trigger.addEventListener('focus', () => {
+        if (suppressFocusOpen) { suppressFocusOpen = false; return; }
+        expand(true);
       });
+      group.addEventListener('focusout', event => {
+        if (!group.contains(event.relatedTarget)) {
+          group.classList.remove('ek-mega-dismissed');
+          expand(false);
+        }
+      });
+      trigger.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'touch' && trigger.getAttribute('aria-expanded') !== 'true') {
+          lastTouchOpenAt = Date.now();
+        }
+      });
+      trigger.addEventListener('click', event => {
+        if (lastTouchOpenAt && (Date.now() - lastTouchOpenAt) < 500) {
+          lastTouchOpenAt = 0;
+          if (trigger.getAttribute('aria-expanded') !== 'true') {
+            event.preventDefault();
+            event.stopPropagation();
+            groups.forEach(g => { if (g.group !== group) g.trigger.setAttribute('aria-expanded', 'false'); });
+            expand(true);
+          }
+        }
+      }, true);
       group.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown' && event.target === trigger) {
           event.preventDefault();
           expand(true);
           panel.querySelector('a[href]')?.focus();
-        } else if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+        } else if (event.key === 'Escape' && (trigger.getAttribute('aria-expanded') === 'true' || group.contains(document.activeElement))) {
           event.preventDefault();
-          trigger.focus({ preventScroll: true });
+          group.classList.add('ek-mega-dismissed');
           expand(false);
+          suppressFocusOpen = true;
+          trigger.focus({ preventScroll: true });
         }
       });
     });
+    if (groups.length && !document.__eyekart_mega_outside_bound) {
+      document.__eyekart_mega_outside_bound = true;
+      document.addEventListener('pointerdown', event => {
+        groups.forEach(({ trigger, group }) => {
+          if (!group.contains(event.target)) {
+            group.classList.remove('ek-mega-dismissed');
+            trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+      });
+    }
   }
 
   // --- NAV-1: hide-on-scroll header + mobile navigation drawer ---
@@ -2131,7 +2174,7 @@
     // Upload Rx) and My Portal.
     function cleanLink(a) {
       var c = a.cloneNode(true);
-      c.removeAttribute('aria-current');
+      if (a.getAttribute('aria-current') !== 'page') c.removeAttribute('aria-current');
       c.removeAttribute('aria-expanded');
       c.removeAttribute('aria-haspopup');
       return c;
@@ -2147,15 +2190,43 @@
       drawer.setAttribute('aria-hidden', 'true');
       var head = document.createElement('div');
       head.className = 'ek-mobile-nav-head';
-      var title = document.createElement('span');
-      title.className = 'ek-mobile-nav-title';
-      title.textContent = (global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.customerFacing && global.SpexlensBusinessAuthority.customerFacing.tradingName) || 'Spexlens';
+      var brand = document.createElement('span');
+      brand.className = 'spexlens-wordmark spexlens-wordmark--compact';
+      var embLight = document.createElement('img');
+      embLight.src = '/assets/images/spexlens-emblem-black.svg';
+      embLight.alt = '';
+      embLight.className = 'spexlens-wordmark__emblem spexlens-wordmark__emblem--light';
+      embLight.width = 36;
+      embLight.height = 24;
+      embLight.decoding = 'async';
+      embLight.setAttribute('aria-hidden', 'true');
+      var embDark = document.createElement('img');
+      embDark.src = '/assets/images/spexlens-emblem-white.svg';
+      embDark.alt = '';
+      embDark.className = 'spexlens-wordmark__emblem spexlens-wordmark__emblem--dark';
+      embDark.width = 36;
+      embDark.height = 24;
+      embDark.decoding = 'async';
+      embDark.setAttribute('aria-hidden', 'true');
+      var brandText = document.createElement('span');
+      brandText.className = 'spexlens-wordmark__text';
+      var brandName = document.createElement('span');
+      brandName.className = 'spexlens-wordmark__name';
+      brandName.textContent = (global.SpexlensBusinessAuthority && global.SpexlensBusinessAuthority.customerFacing && global.SpexlensBusinessAuthority.customerFacing.tradingName) || 'Spexlens';
+      var brandSub = document.createElement('span');
+      brandSub.className = 'spexlens-wordmark__sub';
+      brandSub.textContent = 'Nairobi Atelier';
+      brandText.appendChild(brandName);
+      brandText.appendChild(brandSub);
+      brand.appendChild(embLight);
+      brand.appendChild(embDark);
+      brand.appendChild(brandText);
       var closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ek-mobile-nav-close';
       closeBtn.setAttribute('aria-label', 'Close menu');
       closeBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
-      head.appendChild(title);
+      head.appendChild(brand);
       head.appendChild(closeBtn);
       drawer.appendChild(head);
       var list = document.createElement('div');
@@ -2303,7 +2374,7 @@
         // Light focus trap: keep Tab cycling inside the drawer.
         // Only visible controls count (accordion bodies start hidden).
         var focusables = Array.prototype.slice.call(drawer.querySelectorAll('button, a[href]')).filter(function (el) {
-          return el.offsetParent !== null;
+          return el.offsetParent !== null && !el.disabled && !el.closest('[hidden]');
         });
         if (!focusables.length) return;
         var first = focusables[0];
@@ -2316,6 +2387,9 @@
         if (drawerOpen && window.innerWidth >= 1024) closeDrawer();
       });
       window.addEventListener('pagehide', closeDrawer);
+      window.addEventListener('pageshow', function () {
+        if (!drawerOpen) lockScroll(false);
+      });
     }
 
     function lockScroll(on) {
@@ -2352,13 +2426,12 @@
         var body = b.parentElement.querySelector('.ek-mobile-nav-acc-body');
         if (body) body.hidden = true;
       });
-      // Restore focus to wherever it was before the drawer opened —
-      // unless that was <body> (programmatic open / mouse click in
-      // browsers that don't focus buttons on click), in which case the
-      // toggle is the only sensible return target. Never leave focus
-      // on a control inside the now-hidden drawer.
-      if (lastFocused && lastFocused !== document.body && lastFocused.focus) lastFocused.focus({ preventScroll: true });
-      else toggle.focus({ preventScroll: true });
+      // Restore focus safely (only if target is still attached and visible).
+      if (lastFocused && lastFocused !== document.body && document.contains(lastFocused) && lastFocused.offsetParent !== null && lastFocused.focus) {
+        lastFocused.focus({ preventScroll: true });
+      } else if (toggle && toggle.offsetParent !== null && toggle.focus) {
+        toggle.focus({ preventScroll: true });
+      }
     }
     buildDrawer();
   }

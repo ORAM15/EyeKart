@@ -57,5 +57,7 @@ services:
         value: spexlens.com
       - key: PUBLIC_DOMAIN_CONNECTED
         value: "false"
+      - key: PUBLIC_SITE_ORIGIN
+        sync: false
       - key: PUBLIC_CONTACT_EMAIL
         value: spexlens1@gmail.com

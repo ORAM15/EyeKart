@@ -246,6 +246,7 @@ let browser;
 before(async () => {
   if (!hasBrowserOrigin) return;
   const { chromium } = require('playwright');
+  require('./csp-wait.cjs');
   browser = await chromium.launch({
     executablePath: process.env.QA_CHROMIUM,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],

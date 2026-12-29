@@ -31,7 +31,7 @@
  * (see test-enterprise-qa3.js). GO 03 caches the inference bundle and model
  * on their first use so ordinary storefront visits skip that download.
  */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const STATIC_CACHE = 'eyekart-static-' + VERSION;
 const PAGES_CACHE = 'eyekart-pages-' + VERSION;
 const ALL_CACHES = [STATIC_CACHE, PAGES_CACHE];
@@ -127,11 +127,20 @@ const PRECACHE_STATIC = [
   '/assets/aurora/web/01-daylight-coast.webp',
   '/assets/aurora/web/02-eyewear-discovery.webp',
   '/assets/aurora/web/03-aurora-coast.webp',
+  '/assets/images/spexlens-emblem-black.svg',
+  '/assets/images/spexlens-emblem-white.svg',
   '/assets/images/spexlens-wordmark.svg',
+  '/assets/images/spexlens-wordmark-white.svg',
+  '/assets/images/spexlens-emblem-64.png',
+  '/assets/images/spexlens-emblem-192.png',
+  '/assets/images/spexlens-emblem-512.png',
+  '/assets/images/spexlens-og-share.png',
+  '/assets/images/eyekart-logo.svg',
   '/assets/images/spexlens-black.svg',
   '/assets/images/spexlens-white.svg',
   '/assets/img/hero-model.jpg',
   '/assets/manifest.webmanifest',
+  '/assets/icons/apple-touch-icon.png',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
   '/assets/icons/icon-maskable-512.png',
