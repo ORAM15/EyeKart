@@ -43,6 +43,23 @@ const BRAND_NAME = BUSINESS_AUTHORITY.customerFacing.tradingName;
 const WEBSITE_URL = BUSINESS_AUTHORITY.customerFacing.website;
 const CONTACT_EMAIL = BUSINESS_AUTHORITY.customerFacing.contactEmail;
 const LEGAL_ENTITY = BUSINESS_AUTHORITY.legal.legalEntityName;
+const BRAND_ASSETS = BUSINESS_AUTHORITY.brandAssets;
+
+function buildEmailEmblemMark() {
+  if (!BRAND_ASSETS?.emblemViewBox || !BRAND_ASSETS?.emblemPathD) return '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${escapeHtml(BRAND_ASSETS.emblemViewBox)}" width="32" height="22" role="img" aria-label="${escapeHtml(BRAND_NAME)}" style="display:inline-block;vertical-align:middle"><path fill="#090b0e" d="${escapeHtml(BRAND_ASSETS.emblemPathD)}"/></svg>`;
+}
+
+function wrapEmailHtml(bodyHtml) {
+  const emblemSvg = buildEmailEmblemMark();
+  return [
+    '<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;color:#0b1c30;font:15px/1.6 Arial,Helvetica,sans-serif;border:1px solid #e2e8f0;border-radius:10px">',
+    `<div style="display:flex;align-items:center;gap:10px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid #e2e8f0">${emblemSvg}<span style="font-size:18px;font-weight:700;letter-spacing:0.04em;color:#0b1c30">${escapeHtml(BRAND_NAME)}</span><span style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#006781">Nairobi Atelier</span></div>`,
+    `<div>${bodyHtml}</div>`,
+    `<div style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12px;color:#475569">${escapeHtml(BRAND_NAME)} &middot; ${escapeHtml(CONTACT_EMAIL)} &middot; ${escapeHtml(LEGAL_ENTITY)}</div>`,
+    '</div>'
+  ].join('');
+}
 const MANDATORY_TEMPLATES = Object.freeze([
   TEMPLATE_IDS.ACCOUNT_CREATED,
   TEMPLATE_IDS.PASSWORD_CHANGED,
@@ -264,7 +281,8 @@ function renderTemplate(templateId, payload = {}) {
   const safePayload = sanitizePayload(payload);
 
   const subject = tmpl.subject ? sanitizeHeader(tmpl.subject(safePayload)) : `${BRAND_NAME} Notification`;
-  const html = tmpl.emailHtml ? tmpl.emailHtml(safePayload) : `<p>${escapeHtml(subject)}</p>`;
+  const bodyHtml = tmpl.emailHtml ? tmpl.emailHtml(safePayload) : `<p>${escapeHtml(subject)}</p>`;
+  const html = wrapEmailHtml(bodyHtml);
   const text = tmpl.smsText ? tmpl.smsText(safePayload) : subject;
 
   return {

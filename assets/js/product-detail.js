@@ -210,14 +210,47 @@
 
   // ---- Fit guide ------------------------------------------------------
   function bindFitModal() {
+    var modal = document.getElementById('fitModal');
+    var lastFitFocus = null;
+    if (modal && !modal.__ek_fit_enhanced) {
+      modal.__ek_fit_enhanced = true;
+      var closeFit = function () {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex', 'ek-modal-entering');
+        if (lastFitFocus && document.contains(lastFitFocus) && typeof lastFitFocus.focus === 'function') {
+          try { lastFitFocus.focus({ preventScroll: true }); } catch (e) {}
+        }
+        lastFitFocus = null;
+      };
+      var openFit = function () {
+        lastFitFocus = document.activeElement;
+        modal.classList.add('ek-modal-entering');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function () { modal.classList.remove('ek-modal-entering'); });
+        } else {
+          modal.classList.remove('ek-modal-entering');
+        }
+        var closeBtn = modal.querySelector('button[onclick*="closeFitModal"], button');
+        if (closeBtn && typeof closeBtn.focus === 'function') {
+          try { closeBtn.focus({ preventScroll: true }); } catch (e) {}
+        }
+      };
+      global.openFitModal = openFit;
+      global.closeFitModal = closeFit;
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeFit();
+      });
+    }
     if (document.__ek_fit_modal_bound) return;
     document.__ek_fit_modal_bound = true;
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        var modal = document.getElementById('fitModal');
-        if (modal && !modal.classList.contains('hidden')) {
+        var m = document.getElementById('fitModal');
+        if (m && !m.classList.contains('hidden')) {
           if (typeof global.closeFitModal === 'function') global.closeFitModal();
-          else { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+          else { m.classList.add('hidden'); m.classList.remove('flex'); }
         }
         if (isZoomed()) setZoom(false);
       }
@@ -364,18 +397,33 @@
     global.buyFrameOnly = addFrame;
 
     var purchase = document.getElementById('product-add-frame');
+    var addBusyUntil = 0;
     if (purchase && !purchase.__ek_pd_bound) {
       purchase.__ek_pd_bound = true;
       purchase.disabled = !available;
-      purchase.addEventListener('click', addFrame);
+      purchase.addEventListener('click', function () {
+        var now = Date.now();
+        if (now < addBusyUntil) return;
+        addBusyUntil = now + 250;
+        addFrame();
+      });
     }
 
     var checkout = document.getElementById('product-review-checkout');
+    var checkoutNavigating = false;
     if (checkout && !checkout.__ek_pd_bound) {
       checkout.__ek_pd_bound = true;
       checkout.disabled = !available;
       checkout.addEventListener('click', function () {
-        if (addFrame() && router) router.navigate('checkout');
+        if (checkoutNavigating || checkout.disabled) return;
+        checkoutNavigating = true;
+        checkout.disabled = true;
+        if (addFrame() && router) {
+          router.navigate('checkout');
+        } else {
+          checkoutNavigating = false;
+          checkout.disabled = !available;
+        }
       });
     }
   }
@@ -406,6 +454,7 @@
       img.src = (f.gallery && f.gallery[0]) || '';
       img.alt = '';
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.className = 'ek-related-img w-full object-contain bg-surface-container-lowest';
       var body = document.createElement('span');
       body.className = 'block p-4';

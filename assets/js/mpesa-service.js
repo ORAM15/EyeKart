@@ -100,16 +100,28 @@
       const bagList = document.getElementById('desktopBagItems');
       if (bagList && !bagList.__eyekart_bag_bound) {
         bagList.__eyekart_bag_bound = true;
+        let bagBusyUntil = 0;
         bagList.addEventListener('click', (e) => {
           if (!global.EyeKartStore) return;
           const qtyBtn = e.target.closest('[data-ek-bag-qty]');
           const rmBtn = e.target.closest('[data-ek-bag-remove]');
+          if (!qtyBtn && !rmBtn) return;
+          e.preventDefault();
+          const now = Date.now();
+          if (now < bagBusyUntil) return;
+          bagBusyUntil = now + 150;
           if (qtyBtn) {
-            e.preventDefault();
-            global.EyeKartStore.updateCartQty(qtyBtn.getAttribute('data-ek-bag-id'), Number(qtyBtn.getAttribute('data-ek-bag-qty')) || 0);
+            const bagId = qtyBtn.getAttribute('data-ek-bag-id');
+            const delta = qtyBtn.getAttribute('data-ek-bag-qty');
+            global.EyeKartStore.updateCartQty(bagId, Number(delta) || 0);
+            const nextFocus = bagList.querySelector('[data-ek-bag-id="' + CSS.escape(String(bagId || '')) + '"][data-ek-bag-qty="' + CSS.escape(String(delta || '')) + '"]');
+            if (nextFocus && typeof nextFocus.focus === 'function') nextFocus.focus({ preventScroll: true });
           } else if (rmBtn) {
-            e.preventDefault();
-            global.EyeKartStore.removeCartItem(rmBtn.getAttribute('data-ek-bag-remove'));
+            const rmId = rmBtn.getAttribute('data-ek-bag-remove');
+            rmBtn.disabled = true;
+            global.EyeKartStore.removeCartItem(rmId);
+            const fallback = bagList.querySelector('button') || document.getElementById('desktopEmptyBag')?.querySelector('a, button');
+            if (fallback && typeof fallback.focus === 'function') fallback.focus({ preventScroll: true });
           }
         });
       }
@@ -290,7 +302,7 @@
           ? esc(it.lensConfig.lensType) + ' lenses'
           : 'Standard demo lenses';
         const thumb = img
-          ? '<img class="w-full h-full object-cover" alt="' + esc(it.name) + ' (' + esc(it.sku) + ') frame" src="' + esc(img) + '"/>'
+          ? '<img class="w-full h-full object-cover" width="96" height="80" decoding="async" alt="' + esc(it.name) + ' (' + esc(it.sku) + ') frame" src="' + esc(img) + '"/>'
           : '<span class="material-symbols-outlined text-[28px] text-on-surface-variant">shopping_bag</span>';
         return '<div class="flex items-center gap-space-md p-space-sm bg-surface-cream rounded" data-ek-bag-item="' + esc(it.id) + '">' +
           '<div class="w-24 h-20 bg-optical-white rounded overflow-hidden flex items-center justify-center shrink-0 shadow-inner">' + thumb + '</div>' +

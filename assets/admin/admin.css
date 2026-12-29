@@ -35,8 +35,13 @@ svg { display: inline-block; width: 18px; height: 18px; fill: none; stroke: curr
 .sidebar-backdrop { position: fixed; inset: 0; background: #0a102766; z-index: 3; }
 .brand { color: var(--ink); display: flex; align-items: center; gap: 12px; font-size: 21px; letter-spacing: -.055em; line-height: 1.08; }
 .brand:hover { text-decoration: none; }
-.brand-mark { display: grid; place-items: center; border-radius: 11px; width: 42px; height: 42px; background: #dce4ff; color: #253e9b; flex: none; }
+.brand-mark { display: grid; place-items: center; border-radius: 11px; width: 42px; height: 42px; background: #dce4ff; color: #253e9b; flex: none; padding: 6px; }
 .brand-mark svg { width: 24px; height: 24px; }
+.brand-mark img.brand-emblem { display: block; width: 28px; height: auto; object-fit: contain; }
+.brand-mark img.brand-emblem--dark { display: none; }
+:root[data-theme="dark"] .sidebar .brand-mark { background: #1e2d52; }
+:root[data-theme="dark"] .sidebar .brand-mark img.brand-emblem--light { display: none; }
+:root[data-theme="dark"] .sidebar .brand-mark img.brand-emblem--dark { display: block; }
 .brand strong span { display: block; font-size: 10px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; margin-top: 5px; }
 nav { display: grid; gap: 4px; margin-top: 28px; }
 nav a { display: flex; align-items: center; gap: 10px; border-radius: 8px; padding: 9px 12px; color: var(--muted); font-weight: 550; }
@@ -174,6 +179,9 @@ dialog .actions { justify-content: end; margin-top: 18px; }
 }
 @media (max-width: 360px) {
   .metrics { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none !important; }
 }
 @media print {
   body > :not(dialog) { display: none !important; }

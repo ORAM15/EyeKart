@@ -46,13 +46,13 @@ jobs:
       - name: Syntax-check all JavaScript and test modules
         run: |
           fail=0
-          for f in sw.js $(find server/src server/scripts server/test server/qa assets/admin assets/js threeui-island/src tests/qa \( -name "*.js" -o -name "*.cjs" \) -not -path "*node_modules*"); do
+          for f in sw.js $(find server/src server/scripts server/test server/qa assets/admin assets/js threeui-island/src tests/qa tests/go04 \( -name "*.js" -o -name "*.cjs" \) -not -path "*node_modules*"); do
             node --check "$f" || fail=1
           done
           exit $fail
 
       - name: Run storefront unit and contract suites
-        run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs
+        run: node --test tests/qa/vto-fit.test.cjs tests/qa/vto-renderer.test.cjs tests/qa/vto-worker.test.cjs tests/qa/hero-alignment.test.cjs tests/qa/hero-carousel.test.cjs tests/qa/go02-aurora.test.cjs tests/qa/spexlens-branding.test.cjs
 
       - name: Run Fastify and real PostgreSQL integration tests
         run: npm test

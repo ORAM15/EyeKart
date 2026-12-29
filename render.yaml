@@ -52,8 +52,8 @@ services:
         generateValue: true # Generates secure 32+ char secret
       - key: STAFF_MFA_KEY
         sync: false # 64-hex-character AES-256-GCM key for staff TOTP MFA in live production
-      # CORS_ORIGIN: keep the active hosted origin (e.g. https://eyekart.onrender.com)
-      # functional until spexlens.com is officially connected, then include https://spexlens.com.
+      # CORS_ORIGIN: include https://eyekart-web.onrender.com and the connected
+      # canonical custom domain origins (https://spexlens.com,https://www.spexlens.com).
       - key: CORS_ORIGIN
         sync: false # Set to production origin(s) in dashboard
       - key: PUBLIC_BRAND_NAME
@@ -62,8 +62,19 @@ services:
         value: spexlens.com
       - key: PUBLIC_DOMAIN_CONNECTED
         value: "false"
+      - key: PUBLIC_SITE_ORIGIN
+        sync: false # Set to https://spexlens.com (no trailing slash) when custom domain is active
       - key: PUBLIC_CONTACT_EMAIL
         value: spexlens1@gmail.com
+      # GO 04 Gmail & Drive Hub (fail-closed until Business OAuth + live approval)
+      - key: GOOGLE_MODE
+        value: disabled
+      - key: GOOGLE_WORKER_ENABLED
+        value: "false"
+      - key: GOOGLE_LIVE_APPROVED
+        value: "false"
+      - key: GOOGLE_GMAIL_ENABLED
+        value: "false"
 
 # No databases block: the Render free database eyekart-db expired
 # 2026-11-24 and is gone. The database is Neon (see DATABASE_URL above).
